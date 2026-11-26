@@ -160,7 +160,7 @@ export default function Phase0ApprovalsPage() {
                 <Stat label="Active Capabilities" value={`${activeCaps}/${capabilities.length}`} accent={activeCaps > 0} />
                 <Stat label="Approved Proofs" value={`${approvedProofs}/${totalProofs}`} sub="named client + numeric metric" />
                 <Stat label="Approved Benchmarks" value={`${approvedBms}/${benchmarks.length}`} />
-                <Stat label="Database Target" value="Replica 3" sub="adlwwkqgexykuhkdkpfu" last />
+                <Stat label="Database Target" value="tbm_prod" sub="PostgreSQL 18.6" last />
             </StatStrip>
 
             <PageBody>

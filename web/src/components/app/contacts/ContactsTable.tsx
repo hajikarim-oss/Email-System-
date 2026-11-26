@@ -1239,6 +1239,107 @@ function ContactsTableBody({
     // arrive, or a refetch of the whole list when it was the refetch that broke.
     const retry = nextPageFailed ? onLoadMore : onRetry;
     const retrying = nextPageFailed ? isFetchingNextPage : isRefetching;
+    const [pieDrawerLead, setPieDrawerLead] = React.useState<any | null>(null);
+    const [pieEditState, setPieEditState] = React.useState<{
+        pie_subject: string;
+        pie_opening_hook: string;
+        pie_playbook_body: string;
+        pie_case_study: string;
+        pie_cta: string;
+        pie_followup_1: string;
+    }>({
+        pie_subject: "",
+        pie_opening_hook: "",
+        pie_playbook_body: "",
+        pie_case_study: "",
+        pie_cta: "",
+        pie_followup_1: "",
+    });
+    const [pieSaving, setPieSaving] = React.useState(false);
+
+    const openPieDrawerForLead = async (contact: any) => {
+        const cf = (contact.custom_fields || {}) as Record<string, any>;
+        if (!cf.pie_subject && !cf.pie_opening_hook) {
+            // Generate live pitch preview on demand for this single contact
+            try {
+                const res = await fetch("/api/brain/pitch/generate", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        contact: {
+                            id: contact.id,
+                            email: contact.email,
+                            firstName: contact.first_name,
+                            lastName: contact.last_name,
+                            company: contact.company || contact.domain,
+                            role: cf.title || cf.role || "Decision Maker",
+                        },
+                    }),
+                });
+                const json = await res.json();
+                if (json?.pitch) {
+                    const mf = json.pitch.pieMergeFields || {};
+                    setPieDrawerLead({
+                        ...contact,
+                        custom_fields: {
+                            ...cf,
+                            ...mf,
+                            pie_source: json.pitch.pieSource,
+                            pie_hold_reasons: json.pitch.holdReason,
+                            pie_cited_proof: json.pitch.citedProof
+                                ? `${json.pitch.citedProof.clientName} (${json.pitch.citedProof.metricRaw})`
+                                : null,
+                        },
+                    });
+                    setPieEditState({
+                        pie_subject: mf.pie_subject || json.pitch.subject || "",
+                        pie_opening_hook: mf.pie_opening_hook || "",
+                        pie_playbook_body: mf.pie_playbook_body || "",
+                        pie_case_study: mf.pie_case_study || "",
+                        pie_cta: mf.pie_cta || "",
+                        pie_followup_1: mf.pie_followup_1 || "",
+                    });
+                    return;
+                }
+            } catch {}
+        }
+        setPieDrawerLead(contact);
+        setPieEditState({
+            pie_subject: cf.pie_subject || "",
+            pie_opening_hook: cf.pie_opening_hook || "",
+            pie_playbook_body: cf.pie_playbook_body || "",
+            pie_case_study: cf.pie_case_study || "",
+            pie_cta: cf.pie_cta || "",
+            pie_followup_1: cf.pie_followup_1 || "",
+        });
+    };
+
+    const handleSaveLeadPieCopy = async (approveLead = false) => {
+        if (!pieDrawerLead) return;
+        setPieSaving(true);
+        try {
+            const res = await fetch("/api/brain/pie/lead-copy", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    leadId: pieDrawerLead.id,
+                    ...pieEditState,
+                    ...(approveLead ? { pie_source: "GAP_DERIVED", operatorApproved: true } : {}),
+                }),
+            });
+            if (res.ok) {
+                toast.success(approveLead ? "Lead copy saved & individually approved!" : "Lead copy updated!");
+                setPieDrawerLead(null);
+                onRetry();
+            } else {
+                toast.error("Failed to save lead copy");
+            }
+        } catch {
+            toast.error("Network error saving lead copy");
+        } finally {
+            setPieSaving(false);
+        }
+    };
     const footer = isError ? (
         <div className="px-5 py-3 flex flex-col items-center gap-2 border-t border-slate-200/60">
             <p className="text-[11.5px] text-slate-500 text-center max-w-[52ch] leading-relaxed">
@@ -1447,6 +1548,42 @@ function ContactsTableBody({
                                                             <CategoryChip key={cat.id} category={cat} compact />
                                                         ))}
                                                     </span>
+                                                )}
+                                                {embedded && (customFields as any).pie_source && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openPieDrawerForLead(c);
+                                                        }}
+                                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0 cursor-pointer ${
+                                                            (customFields as any).pie_source === "GAP_DERIVED"
+                                                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                                                : (customFields as any).pie_source === "HELD"
+                                                                ? "bg-amber-50 text-amber-800 border-amber-300"
+                                                                : "bg-blue-50 text-blue-800 border-blue-200"
+                                                        }`}
+                                                        title="Click to inspect or edit this lead's personalized PIE email copy"
+                                                    >
+                                                        {(customFields as any).pie_source === "GAP_DERIVED"
+                                                            ? `🟢 Gap-Derived${(customFields as any).pie_cited_proof ? ` · ${String((customFields as any).pie_cited_proof).split(":")[0]}` : ""}`
+                                                            : (customFields as any).pie_source === "HELD"
+                                                            ? `🟡 HELD (${Array.isArray((customFields as any).pie_hold_reasons) ? (customFields as any).pie_hold_reasons[0] : "Review"})`
+                                                            : `🔵 Fallback${(customFields as any).pie_cited_proof ? ` · ${String((customFields as any).pie_cited_proof).split(":")[0]}` : ""}`}
+                                                    </button>
+                                                )}
+                                                {embedded && !(customFields as any).pie_source && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openPieDrawerForLead(c);
+                                                        }}
+                                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-slate-900 border border-slate-200 shrink-0 cursor-pointer"
+                                                        title="Preview or customize PIE email copy for this lead"
+                                                    >
+                                                        ✉️ Preview Copy
+                                                    </button>
                                                 )}
                                             </div>
                                             <div className="text-[10.5px] text-slate-400 truncate font-mono leading-tight flex items-center gap-1">
@@ -1710,6 +1847,132 @@ function ContactsTableBody({
                 </tbody>
             </table>
             {footer}
+
+            {/* Per-Lead PIE Personalized Email Preview & Individual Approval Drawer */}
+            {pieDrawerLead && (
+                <div
+                    className="fixed inset-0 z-50 bg-black/40 flex justify-end"
+                    onClick={() => setPieDrawerLead(null)}
+                >
+                    <div
+                        className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                            <div>
+                                <div className="text-[14px] font-semibold text-slate-900">
+                                    Per-Lead PIE Email Copy — {pieDrawerLead.first_name || pieDrawerLead.email} ({pieDrawerLead.company || pieDrawerLead.domain || "Brand"})
+                                </div>
+                                <div className="text-[11.5px] text-slate-500 mt-0.5 flex items-center gap-2">
+                                    <span>{pieDrawerLead.email}</span>
+                                    {pieDrawerLead.custom_fields?.pie_source && (
+                                        <span className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                                            pieDrawerLead.custom_fields.pie_source === "GAP_DERIVED"
+                                                ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                                : pieDrawerLead.custom_fields.pie_source === "HELD"
+                                                ? "bg-amber-50 text-amber-800 border-amber-300"
+                                                : "bg-blue-50 text-blue-800 border-blue-200"
+                                        }`}>
+                                            {pieDrawerLead.custom_fields.pie_source === "GAP_DERIVED"
+                                                ? "🟢 Gap-Derived (Consultant Diagnosis)"
+                                                : pieDrawerLead.custom_fields.pie_source === "HELD"
+                                                ? `🟡 HELD: ${(pieDrawerLead.custom_fields.pie_hold_reasons || ["review_required"]).join(", ")}`
+                                                : "🔵 Fast Fallback (Template-Assembled)"}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setPieDrawerLead(null)}
+                                className="px-2.5 py-1 rounded border border-slate-200 text-[12px] text-slate-600 hover:bg-slate-100"
+                            >
+                                Close
+                            </button>
+                        </div>
+
+                        <div className="p-5 overflow-y-auto flex-1 space-y-4 text-[12.5px]">
+                            <div>
+                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                    Step 1 Subject Line ({"{{pie_subject}}"})
+                                </label>
+                                <input
+                                    value={pieEditState.pie_subject}
+                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_subject: e.target.value }))}
+                                    className="w-full px-3 py-1.5 rounded border border-slate-200 text-slate-900 font-medium"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                    Opening Hook / Diagnosis ({"{{pie_opening_hook}}"})
+                                </label>
+                                <textarea
+                                    rows={3}
+                                    value={pieEditState.pie_opening_hook}
+                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_opening_hook: e.target.value }))}
+                                    className="w-full px-3 py-2 rounded border border-slate-200 text-slate-900"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                    Playbook & Proof Bullets ({"{{pie_playbook_body}}"})
+                                </label>
+                                <textarea
+                                    rows={5}
+                                    value={pieEditState.pie_playbook_body}
+                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_playbook_body: e.target.value }))}
+                                    className="w-full px-3 py-2 rounded border border-slate-200 text-slate-900 font-mono text-[11.5px]"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                    Verified Approved Proof Cited ({"{{pie_case_study}}"})
+                                </label>
+                                <input
+                                    value={pieEditState.pie_case_study}
+                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_case_study: e.target.value }))}
+                                    className="w-full px-3 py-1.5 rounded border border-slate-200 bg-slate-50 text-slate-700 font-mono text-[11.5px]"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                    Step 2 Follow-Up Body ({"{{pie_followup_1}}"})
+                                </label>
+                                <textarea
+                                    rows={4}
+                                    value={pieEditState.pie_followup_1}
+                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_followup_1: e.target.value }))}
+                                    className="w-full px-3 py-2 rounded border border-slate-200 text-slate-900"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-slate-500">
+                                Individual review gate — updates this lead's customData in Postgres
+                            </span>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    disabled={pieSaving}
+                                    onClick={() => handleSaveLeadPieCopy(false)}
+                                    className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[12px] font-medium"
+                                >
+                                    Save Draft
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={pieSaving}
+                                    onClick={() => handleSaveLeadPieCopy(true)}
+                                    className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-semibold"
+                                >
+                                    {pieSaving ? "Saving…" : "✓ Save & Approve This Lead"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </>
     );
 }

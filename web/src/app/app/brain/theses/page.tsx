@@ -143,7 +143,7 @@ export default function ThesisReviewPage() {
                 <Stat label="Total Theses" value={theses.length} />
                 <Stat label="HIGH Tier" value={highCount} accent={highCount > 0} sub="custom-pitch candidates" />
                 <Stat label="Owner Approved" value={approvedCount} sub={`${theses.length - approvedCount} pending`} />
-                <Stat label="Database Target" value="Replica 3" sub="adlwwkqgexykuhkdkpfu" last />
+                <Stat label="Database Target" value="tbm_prod" sub="PostgreSQL 18.6" last />
             </StatStrip>
 
             <PageBody>

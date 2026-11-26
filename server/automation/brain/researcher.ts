@@ -68,12 +68,12 @@ function sanitizeClaim(raw: string, maxLen = 200): string {
 }
 
 /**
- * Fast direct HTTP scrape with 3.0 second timeout (Principle 5 / Section 4.1).
+ * Fast direct HTTP scrape with 3.5 second timeout (Principle 5 / Section 4.1).
  */
-async function directHttpScrape(domain: string): Promise<{ text: string; meta: any; statusCode: number } | null> {
+async function directHttpScrape(domain: string): Promise<{ text: string; html: string; meta: any; statusCode: number } | null> {
   const url = `https://${domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '')}`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3000);
+  const timeout = setTimeout(() => controller.abort(), 3500);
 
   try {
     const res = await fetch(url, {
@@ -95,7 +95,8 @@ async function directHttpScrape(domain: string): Promise<{ text: string; meta: a
     const cleanText = stripHtmlToCleanText(html);
 
     return {
-      text: cleanText.slice(0, 15000),
+      text: cleanText.slice(0, 20000),
+      html: html.slice(0, 60000),
       meta,
       statusCode: res.status,
     };
@@ -103,6 +104,132 @@ async function directHttpScrape(domain: string): Promise<{ text: string; meta: a
     clearTimeout(timeout);
     return null;
   }
+}
+
+export interface HarvestedProductItem {
+  title: string;
+  productType?: string;
+  publishedAt?: string;
+  url?: string;
+  price?: string;
+}
+
+export interface HarvestedPortfolio {
+  heroProducts: string[];
+  latestLaunches: HarvestedProductItem[];
+  productCategories: string[];
+  subBrands: string[];
+  sourceUrl: string;
+}
+
+/**
+ * Multi-Source Portfolio & New-Launch Harvester:
+ * 1. Probes Shopify /products.json?limit=15 (returns structured newest SKUs, launch dates, product types)
+ * 2. Parses JSON-LD (application/ld+json) Product / ItemList schemas from homepage HTML
+ * 3. Extracts hero products, sub-brands, and recent launches from page headings & text
+ */
+export async function harvestBrandPortfolioAndLaunches(domain: string, html = '', cleanText = ''): Promise<HarvestedPortfolio> {
+  const cleanDom = domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim().toLowerCase();
+  const baseUrl = `https://${cleanDom}`;
+  const heroProducts: string[] = [];
+  const latestLaunches: HarvestedProductItem[] = [];
+  const productCategoriesSet = new Set<string>();
+  const subBrandsSet = new Set<string>();
+  let sourceUrl = baseUrl;
+
+  if (!cleanDom || cleanDom.includes('gmail.') || cleanDom.includes('yahoo.')) {
+    return { heroProducts, latestLaunches, productCategories: [], subBrands: [], sourceUrl };
+  }
+
+  // 1. Try Shopify /products.json?limit=15 (fast 2.5s timeout)
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 2500);
+    const res = await fetch(`${baseUrl}/products.json?limit=15`, {
+      signal: ctrl.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+        Accept: 'application/json',
+      },
+    });
+    clearTimeout(t);
+    if (res.ok) {
+      const json: any = await res.json().catch(() => null);
+      if (json && Array.isArray(json.products) && json.products.length > 0) {
+        sourceUrl = `${baseUrl}/products.json`;
+        const sorted = [...json.products].sort((a: any, b: any) =>
+          String(b.published_at || b.created_at || '').localeCompare(String(a.published_at || a.created_at || ''))
+        );
+        for (const p of sorted.slice(0, 8)) {
+          const title = String(p.title || '').trim();
+          if (!title) continue;
+          const pType = String(p.product_type || '').trim();
+          const vendor = String(p.vendor || '').trim();
+          if (pType) productCategoriesSet.add(pType);
+          if (vendor) subBrandsSet.add(vendor);
+          if (heroProducts.length < 6 && !heroProducts.includes(title)) {
+            heroProducts.push(title);
+          }
+          if (latestLaunches.length < 5) {
+            latestLaunches.push({
+              title,
+              productType: pType || undefined,
+              publishedAt: p.published_at ? String(p.published_at).slice(0, 10) : undefined,
+              url: p.handle ? `${baseUrl}/products/${p.handle}` : baseUrl,
+              price: p.variants?.[0]?.price ? `INR ${p.variants[0].price}` : undefined,
+            });
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-Shopify site; continue to JSON-LD and HTML extraction
+  }
+
+  // 2. Parse JSON-LD Product / ItemList from homepage HTML if present
+  if (html) {
+    const ldMatches = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) || [];
+    for (const block of ldMatches) {
+      const inner = block.replace(/<script[^>]*>|<\/script>/gi, '').trim();
+      try {
+        const parsed = JSON.parse(inner);
+        const items = Array.isArray(parsed) ? parsed : parsed['@graph'] ? parsed['@graph'] : [parsed];
+        for (const item of items) {
+          if (!item || typeof item !== 'object') continue;
+          if (item['@type'] === 'Product' && item.name) {
+            const name = String(item.name).trim();
+            if (name && !heroProducts.includes(name) && heroProducts.length < 8) heroProducts.push(name);
+            if (item.brand?.name) subBrandsSet.add(String(item.brand.name).trim());
+          } else if (item['@type'] === 'ItemList' && Array.isArray(item.itemListElement)) {
+            for (const el of item.itemListElement.slice(0, 6)) {
+              const name = String(el?.name || el?.item?.name || '').trim();
+              if (name && !heroProducts.includes(name) && heroProducts.length < 8) heroProducts.push(name);
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+
+  // 3. Regex fallback on cleanText for product lines & new launches
+  if (cleanText) {
+    const launchRegex = /(?:new launch|newly launched|just launched|introducing|new arrival|latest collection|now available)[:\s\-]+([^.?!|]{8,110})/gi;
+    let m: RegExpExecArray | null;
+    while ((m = launchRegex.exec(cleanText)) !== null && latestLaunches.length < 5) {
+      const title = m[1].replace(/\s+/g, ' ').trim();
+      if (title && !latestLaunches.some((l) => l.title === title)) {
+        latestLaunches.push({ title, url: baseUrl });
+      }
+    }
+  }
+
+  return {
+    heroProducts,
+    latestLaunches,
+    productCategories: Array.from(productCategoriesSet).slice(0, 6),
+    subBrands: Array.from(subBrandsSet).slice(0, 8),
+    sourceUrl,
+  };
 }
 
 /**
@@ -237,16 +364,48 @@ export async function researchBrand(brandId: string): Promise<BrandResearchResul
   let summary = `${companyName} (${domain}) operating in ${brandCat || 'consumer products'}.`;
 
   if (domain && !domain.includes('gmail.') && !domain.includes('yahoo.')) {
-    const direct = await directHttpScrape(domain);
+    const [direct, portfolio] = await Promise.all([
+      directHttpScrape(domain),
+      harvestBrandPortfolioAndLaunches(domain),
+    ]);
     if (direct && direct.text.length > 200) {
       signals = extractSignalsFromText(domain, direct.text, direct.meta);
+      const extraPortfolio = await harvestBrandPortfolioAndLaunches(domain, direct.html, direct.text);
+      if (extraPortfolio.heroProducts.length > portfolio.heroProducts.length) {
+        portfolio.heroProducts = extraPortfolio.heroProducts;
+      }
+      if (extraPortfolio.latestLaunches.length > portfolio.latestLaunches.length) {
+        portfolio.latestLaunches = extraPortfolio.latestLaunches;
+      }
     } else {
       const firecrawl = await firecrawlScrape(domain);
       if (firecrawl && firecrawl.markdown.length > 100) {
         signals = extractSignalsFromText(domain, firecrawl.markdown, firecrawl.metadata);
-      } else {
+      } else if (portfolio.heroProducts.length === 0) {
         status = 'THIN_CONTENT';
       }
+    }
+
+    if (portfolio.heroProducts.length > 0) {
+      signals.push({
+        type: 'HERO_PRODUCT',
+        claim: sanitizeClaim(`Active product portfolio: ${portfolio.heroProducts.slice(0, 5).join(', ')}`),
+        confidence: 0.92,
+        sourceUrl: portfolio.sourceUrl,
+      });
+    }
+    if (portfolio.latestLaunches.length > 0) {
+      signals.push({
+        type: 'RECENT_NEWS',
+        claim: sanitizeClaim(
+          `Latest product launches: ${portfolio.latestLaunches
+            .slice(0, 3)
+            .map((l) => (l.publishedAt ? `${l.title} (${l.publishedAt})` : l.title))
+            .join(', ')}`
+        ),
+        confidence: 0.95,
+        sourceUrl: portfolio.latestLaunches[0]?.url || portfolio.sourceUrl,
+      });
     }
   }
 

@@ -370,7 +370,47 @@ All three roles are now live on `tbm_prod`:
 
 ---
 
-## 6. Hardened Operations & Developer Runbook
+## 7. Master-Only MCP Server & ChatGPT OpenAPI 3.1 Connector (`server/mcp/`)
+
+### 7.1 Overview & Multi-Transport Architecture
+To give **Master (`Monu`)** full conversational and programmatic command over the outreach system from **Claude (Desktop, Web, Mobile)**, **ChatGPT (Custom GPT Actions & Voice Mode)**, and **Antigravity / Cursor**, the backend includes a unified Master-Only MCP & OpenAPI Gateway in `server/mcp/index.ts` and `server/mcp/stdio.ts`:
+
+| Transport Surface | Endpoint / Command | Target AI Clients |
+| :--- | :--- | :--- |
+| **MCP JSON-RPC 2.0 over HTTP** | `POST /api/mcp` & `GET /api/mcp` | Claude Desktop, Claude Web, ChatGPT MCP Connectors, Antigravity |
+| **Local Stdio MCP Server** | `npx tsx server/mcp/stdio.ts` | Claude Desktop (`claude_desktop_config.json`), Antigravity, Cursor |
+| **OpenAPI 3.1 Specification** | `GET /api/mcp/openapi.json` | ChatGPT Custom GPT Actions schema import |
+| **REST Tool Action Dispatcher** | `POST /api/mcp/tools/:toolName` | ChatGPT Custom GPT Actions & Voice Mode |
+
+### 7.2 Master-Only Security & Two-Step Mutation Guardrails
+1. **Strict Master Role Enforcement (`authenticateMasterMcp`):**
+   - Every request to `/api/mcp` or `/api/mcp/tools/*` requires either a valid `Authorization: Bearer <token>` (or `X-TBM-Master-Key`) matching `process.env.TBM_MASTER_MCP_KEY` (>= 24 chars) or a live database session token where `user.role === "MASTER"`.
+   - Unauthenticated requests receive **`401 Unauthorized`**; non-master team member tokens receive **`403 Forbidden`**.
+2. **Human-in-the-Loop Dry-Run Previews (`confirm: false` by default):**
+   - Mutating actions in `preview_or_execute_master_action` (`pause_campaign`, `resume_campaign`, `complete_zombie_campaigns`, `suppress_email`, `reclassify_reply`) default to `confirm: false`, executing a 100% read-only dry-run preview showing exact affected rows before any database write can occur.
+   - In local development (`tbm_readonly`), even if `confirm: true` is passed, PostgreSQL enforces `default_transaction_read_only = on` and returns `READONLY_GUARD_BLOCKED`.
+
+### 7.3 The 14 Master MCP Tools
+| Tool Name | Domain | Purpose |
+| :--- | :--- | :--- |
+| `get_morning_briefing` | Executive Overview | Single call returning 3,400 daily limit utilization, free slots today/tomorrow, team leaderboard, 2,667 hot openers, 47,062 idle leads, collisions, zombie campaigns, IST replies, and Tally CFO summary. |
+| `get_capacity_runway` | Capacity (`3,400` Limit) | Today's Window, Tomorrow's Forecast, 7-day rolling lead-pool depletion runway, and aligned campaigns roster. |
+| `simulate_campaign_launch` | Capacity Simulator | Simulates launching $N$ leads on Today or Tomorrow against the `3,400` cap and computes utilization %, overflow, and days to deplete. |
+| `get_team_scorecard` | Team Auditing | Side-by-side performance scorecard for Monu, Snehal, Vatsal, Riya, Sanika, and Simran over `7d`, `30d`, `90d`, or custom `from`..`to`. |
+| `get_dashboard_telemetry` | Analytics & Heatmap | Full `overall_stats`, `daily_trend`, IST `heatmap`, and `top_campaigns` for workspace (`all`) or any specific team member. |
+| `list_inbound_replies` | Unibox & Sentiment | Verified inbound replies in IST with both stored and AI-inferred sentiment (`INTERESTED`, `NOT_NOW`, `WRONG_PERSON`, `OOO`, `UNSUBSCRIBE`). |
+| `get_conversation_thread` | Unibox Dossier | Full prospect profile, enrolled campaigns, chronological event/reply timeline in IST, and PIE AI drafts for any email address. |
+| `harvest_hot_unreplied_openers` | Revenue Expansion | Queries the **2,667+ active prospects** who opened emails 3+ times (`openCount >= 3`) without replying yet, grouped by owner and domain. |
+| `audit_lead_collisions_and_zombies` | Hygiene & Collision Shield | Detects the **10,940 cross-campaign duplicate emails** (highlighting cross-team overlaps) and lists the **8 zombie `ACTIVE` campaigns** with `0` uncontacted leads left. |
+| `search_idle_lead_inventory` | Lead Monetization | Searches the **47,062 idle active leads** (`23,549 NEVER_REACHED` + `23,513 COLD_REENGAGEMENT`), pre-filtered against `SuppressedEmail` (`5,350` records). |
+| `get_pie_brand_intelligence` | PIE Brain v2.2 | Queries `15,135` Brands, `BrandDossier`, `5` agency Capabilities, `15` Capability Proofs, and `345` AI Drafts. |
+| `get_creator_and_harvest_status` | Creator Engine | Queries `6,979` Creators, `10` Creator Campaigns, `1,419` Enrollments, and `288` Instagram Harvest Queue items. |
+| `get_tally_cfo_summary` | Tally CFO Finance | Queries `1,855` Tally vouchers, `700` payments, `164` receipts, and `2` open reconciliation discrepancies. |
+| `preview_or_execute_master_action` | Safe Mutation Control | Two-step dry-run preview (`confirm: false`) and execution (`confirm: true`) for pausing/resuming campaigns, completing zombie campaigns, suppressing emails, and reclassifying replies. |
+
+---
+
+## 8. Hardened Operations & Developer Runbook
 
 ### 6.1 Running Local Development (Read-Only Against `tbm_prod`)
 ```bash

@@ -120,7 +120,7 @@ export default function BrainReviewPage() {
                     value={approvedCount}
                     sub={`${totalCount - approvedCount} pending/rejected`}
                 />
-                <Stat label="Database Target" value="Replica 3" sub="adlwwkqgexykuhkdkpfu" last />
+                <Stat label="Database Target" value="tbm_prod" sub="PostgreSQL 18.6" last />
             </StatStrip>
 
             <PageBody>

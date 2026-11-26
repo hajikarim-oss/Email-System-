@@ -23,9 +23,9 @@ function bool(key: string, def = false): boolean {
 export function getPieFlags(): PieFlags {
   return {
     DB_TARGET: getBrainFlags().BRAIN_DB_TARGET,
-    PIE_ENABLED: bool('PIE_ENABLED', false),
+    PIE_ENABLED: bool('PIE_ENABLED', true),
     PIE_AUTOSEND_ENABLED: bool('PIE_AUTOSEND_ENABLED', false),
-    AD_LIBRARY_SCRAPE_ENABLED: bool('AD_LIBRARY_SCRAPE_ENABLED', false),
+    AD_LIBRARY_SCRAPE_ENABLED: bool('AD_LIBRARY_SCRAPE_ENABLED', true),
     GAP_ENGINE_STRICT: bool('GAP_ENGINE_STRICT', true),
   };
 }

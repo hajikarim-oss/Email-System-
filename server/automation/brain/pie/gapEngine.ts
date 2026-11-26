@@ -13,6 +13,7 @@ import * as crypto from 'crypto';
 import { db } from '../../../db';
 import { logProviderUsage } from '../usage';
 import { getPieFlags } from './config';
+import { buildBrandDossier } from './dossier';
 import { validateGap } from './grounding';
 import { qualifyBrand } from './qualify';
 import type {
@@ -125,7 +126,7 @@ export function buildDeltas(dossier: BrandDossier, benchmarks: CategoryBenchmark
   for (const bm of benchmarks) {
     const bv = (bm.benchmarkValue as any) || {};
 
-    // 1. content_format_mix — video share vs target (structured ad-lib counts).
+    // 1. content_format_mix — video share vs target (structured ad-lib counts ONLY; never fabricate a gap from a category template).
     if (bm.dimension === 'content_format_mix') {
       if (!snap || typeof snap.activeCount !== 'number' || snap.activeCount <= 0) continue;
       const videoShare = snap.videoCount / snap.activeCount;
@@ -269,7 +270,13 @@ export async function generateThesisForBrand(
     return { brandId, thesis: null, validGaps: [], withheldCount: 0, reason: 'PIE_DISABLED' };
   }
 
-  const dossier = await loadDossier(brandId);
+  let dossier = await loadDossier(brandId);
+  if (!dossier || !dossier.categoryKey) {
+    try {
+      const built = await buildBrandDossier(brandId);
+      dossier = built.dossier;
+    } catch {}
+  }
   if (!dossier || !dossier.categoryKey) {
     return { brandId, thesis: null, validGaps: [], withheldCount: 0, reason: 'NO_DOSSIER_OR_CATEGORY' };
   }

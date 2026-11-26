@@ -9,8 +9,51 @@
 // ============================================================================
 
 import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { db } from '../../../db';
 import { validateEmailDraft } from '../validator';
+
+// Load canonical Indian & Global Enterprise Registry (enterprise_domains.json)
+let ENTERPRISE_DOMAINS_SET: Set<string> | null = null;
+let ENTERPRISE_NAMES_SET: Set<string> | null = null;
+
+function loadEnterpriseRegistry(): { domains: Set<string>; names: Set<string> } {
+  if (ENTERPRISE_DOMAINS_SET && ENTERPRISE_NAMES_SET) {
+    return { domains: ENTERPRISE_DOMAINS_SET, names: ENTERPRISE_NAMES_SET };
+  }
+  const domains = new Set<string>();
+  const names = new Set<string>();
+  try {
+    const candidates = [
+      path.resolve(process.cwd(), 'server/automation/brain/pie/enterprise_domains.json'),
+      path.resolve(process.cwd(), '../server/automation/brain/pie/enterprise_domains.json'),
+    ];
+    for (const p of candidates) {
+      if (fs.existsSync(p)) {
+        const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+        for (const d of parsed.domains || []) domains.add(String(d).toLowerCase().trim());
+        for (const n of parsed.brandNames || []) names.add(String(n).toLowerCase().trim());
+        break;
+      }
+    }
+  } catch {}
+  ENTERPRISE_DOMAINS_SET = domains;
+  ENTERPRISE_NAMES_SET = names;
+  return { domains, names };
+}
+
+export function isEnterpriseBrand(brandRow?: any, emailDomain?: string, companyName?: string): boolean {
+  const tier = String(brandRow?.tier || '').toUpperCase();
+  if (tier === 'LARGE' || tier === 'ENTERPRISE') return true;
+  const { domains, names } = loadEnterpriseRegistry();
+  const dom = String(brandRow?.domain || emailDomain || '').toLowerCase().trim();
+  if (dom && domains.has(dom)) return true;
+  const rawName = String(brandRow?.name || companyName || '').toLowerCase().trim();
+  const cleanName = rawName.replace(/\b(pvt|private|ltd|limited|india|inc|corp|llp|co)\b\.?/gi, '').replace(/\s+/g, ' ').trim();
+  if ((rawName && names.has(rawName)) || (cleanName && names.has(cleanName))) return true;
+  return false;
+}
 
 const SUPER_MAP: Record<string, string[]> = {
   luggage_travel: ['luggage_travel', 'travel'],
@@ -93,9 +136,94 @@ function personaBullets(persona: Persona): { label: string; text: string }[] {
 }
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-// Plain text -> simple paragraph HTML (for follow-up steps).
+
+const TBM_OFFICIAL_SIGNATURE_HTML = `<div style="margin-top: 20px; font-family: Arial, Helvetica, sans-serif; font-size: 13.5px; color: #555555; line-height: 1.5;">
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Kind Regards,</p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Influencer Relations Team</p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Contact: <a href="tel:+919136852949" style="color: #1155cc; text-decoration: underline;">+91 9136852949</a></p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">TheBoredMonkey</p>
+  <p style="margin: 0 0 12px 0; color: #666666; font-size: 13.5px;">Website: <a href="https://www.theboredmonkey.com/" target="_blank" style="color: #1155cc; text-decoration: underline;">https://www.theboredmonkey.com/</a></p>
+  <div style="margin-top: 8px;">
+    <a href="https://www.theboredmonkey.com/" target="_blank" style="display: block; text-decoration: none; margin-bottom: 8px;">
+      <img referrerpolicy="no-referrer" src="https://ci3.googleusercontent.com/mail-sig/AIorK4yodueS0TJvwOgcLdSfhmbwGCiLGM59x4KSMKgSGehDUu_WTpJpBePnKhA1bVnk-WyVGDPD32XEmmRF" width="175" alt="TheBoredMonkey Creations & Connections" style="display: block; border: 0; height: auto;" />
+    </a>
+    <img referrerpolicy="no-referrer" src="https://ci3.googleusercontent.com/mail-sig/AIorK4yht7X8br1K9tiI9YpjWY1Sg1ZD2BCFODhgKUeB3_U66VPxN0_6OTgPAJJu7lecH356Qyh6L-rkKMOY" width="340" alt="TheBoredMonkey Portfolio Showcase" style="display: block; border: 0; height: auto;" />
+  </div>
+</div>`;
+
+// Plain text -> official TBM spaced paragraph HTML + Logo & 4-Panel Showcase Banner signature
 const paraHtml = (plain: string): string =>
-  '<p>' + plain.split(/\n\n+/).map((seg) => esc(seg).replace(/\n/g, '<br/>')).join('</p><p>') + '</p>';
+  plain
+    .split(/\n\n+/)
+    .map((seg) => `<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">${esc(seg).replace(/\n/g, '<br/>')}</p>`)
+    .join('\n') +
+  '\n' +
+  TBM_OFFICIAL_SIGNATURE_HTML;
+
+export type TMinusWindowDays = 30 | 45 | 60 | 75 | 90 | 120;
+
+export interface TMinusMilestonePlan {
+  demandWindowName: string;
+  demandWindowStartDate: string;
+  leadTimeTMinusDays: TMinusWindowDays;
+  formula: string;
+  outreachStartDate: string;
+  expectedDealClosureDate: string;
+  productionPrepStartDate: string;
+  campaignLaunchDate: string;
+}
+
+/**
+ * Dynamic T-minus-N Demand-Window & 4-Milestone Planner (Master Knowledge Base Section 3):
+ * Formula: Outreach Start = Demand Window Start - T, where T in {30, 45, 60, 75, 90, 120}.
+ * Separates Outreach Start, Expected Deal Closure, Production Preparation, and Campaign Launch.
+ */
+export function computeTMinusSchedule(opts: {
+  demandWindowStartDate?: string;
+  demandWindowName?: string;
+  leadTimeDays?: number;
+  campaignComplexity?: 'FESTIVE_MULTISERVICE' | 'REGIONAL_SEASONAL' | 'STANDARD_PLAYBOOK' | 'SINGLE_SKU_LAUNCH' | 'TOPICAL_EVENT';
+} = {}): TMinusMilestonePlan {
+  const validT: TMinusWindowDays[] = [30, 45, 60, 75, 90, 120];
+  let tDays: TMinusWindowDays = 60;
+  if (opts.leadTimeDays && validT.includes(opts.leadTimeDays as TMinusWindowDays)) {
+    tDays = opts.leadTimeDays as TMinusWindowDays;
+  } else if (opts.campaignComplexity === 'FESTIVE_MULTISERVICE') {
+    tDays = 120;
+  } else if (opts.campaignComplexity === 'REGIONAL_SEASONAL') {
+    tDays = 75;
+  } else if (opts.campaignComplexity === 'SINGLE_SKU_LAUNCH') {
+    tDays = 45;
+  } else if (opts.campaignComplexity === 'TOPICAL_EVENT') {
+    tDays = 30;
+  }
+
+  const baseTarget = opts.demandWindowStartDate && /^\d{4}-\d{2}-\d{2}$/.test(opts.demandWindowStartDate)
+    ? new Date(`${opts.demandWindowStartDate}T00:00:00Z`)
+    : new Date(Date.now() + tDays * 86_400_000);
+
+  const shiftDays = (d: Date, delta: number): string => {
+    const copy = new Date(d.getTime());
+    copy.setUTCDate(copy.getUTCDate() + delta);
+    return copy.toISOString().slice(0, 10);
+  };
+
+  const demandStartIso = shiftDays(baseTarget, 0);
+  const outreachStartIso = shiftDays(baseTarget, -tDays);
+  const closureOffset = Math.round(tDays * 0.65);
+  const prepOffset = Math.round(tDays * 0.4);
+
+  return {
+    demandWindowName: opts.demandWindowName || 'Target Brand Launch / Seasonal Demand Window',
+    demandWindowStartDate: demandStartIso,
+    leadTimeTMinusDays: tDays,
+    formula: `Outreach Start (${outreachStartIso}) = Demand Window Start (${demandStartIso}) - T-${tDays} days`,
+    outreachStartDate: outreachStartIso,
+    expectedDealClosureDate: shiftDays(baseTarget, -closureOffset),
+    productionPrepStartDate: shiftDays(baseTarget, -prepOffset),
+    campaignLaunchDate: demandStartIso,
+  };
+}
 
 export interface PitchContactInput {
   id?: string;
@@ -117,6 +245,18 @@ export interface GeneratedPitchStep {
   validationIssues: string[];
 }
 
+export interface PieLeadMergeFields {
+  pie_source: 'GAP_DERIVED' | 'FAST_FALLBACK_ASSEMBLY' | 'HELD';
+  pie_subject: string;
+  pie_opening_hook: string;
+  pie_playbook_body: string;
+  pie_case_study: string;
+  pie_cta: string;
+  pie_followup_1: string;
+  pie_followup_2: string;
+  pie_hold_reasons?: string[];
+}
+
 export interface GeneratedPitchResult {
   contactEmail: string;
   contactName: string;
@@ -127,6 +267,8 @@ export interface GeneratedPitchResult {
   bodyHtml?: string;
   steps: GeneratedPitchStep[];
   hasGroundedThesis: boolean;
+  pieSource: 'GAP_DERIVED' | 'FAST_FALLBACK_ASSEMBLY' | 'HELD';
+  pieMergeFields: PieLeadMergeFields;
   benchmarkDim?: string;
   impliedProblem?: string;
   businessImpact?: string;
@@ -187,11 +329,11 @@ export async function generateGroundedPitchForContact(
 
   // --- Pre-generation guards: route to a human HOLD instead of auto-drafting. ---
   // These catch problems the email validator cannot (it only checks the email, not
-  // the inputs): large/enterprise brands, an unresolved category (classifier didn't
-  // land a vertical), and lead data whose title names a different company.
+  // the inputs): large/enterprise brands (e.g. ITC, P&G, HUL), an unresolved category
+  // (classifier didn't land a specific vertical), and lead data whose title names a different company.
   const holdReasons: string[] = [];
-  const brandTier = String(brandRow?.tier || '').toUpperCase();
-  if (brandTier === 'LARGE' || brandTier === 'ENTERPRISE') holdReasons.push('enterprise_tier');
+  const emailDom = contact.email.includes('@') ? contact.email.split('@')[1].toLowerCase().trim() : '';
+  if (isEnterpriseBrand(brandRow, emailDom, brandName)) holdReasons.push('enterprise_tier');
   if (!brandRow?.categoryKey || brandCategoryKey === 'general_b2c') holdReasons.push('category_uncertain');
   const atMatch = rawRole.match(/\bat\s+(.{2,})$/i);
   if (atMatch) {
@@ -212,6 +354,18 @@ export async function generateGroundedPitchForContact(
       body: '',
       steps: [],
       hasGroundedThesis: false,
+      pieSource: 'HELD',
+      pieMergeFields: {
+        pie_source: 'HELD',
+        pie_subject: '',
+        pie_opening_hook: '',
+        pie_playbook_body: '',
+        pie_case_study: '',
+        pie_cta: '',
+        pie_followup_1: '',
+        pie_followup_2: '',
+        pie_hold_reasons: holdReasons,
+      },
       held: true,
       holdReason: holdReasons,
       valid: false,
@@ -241,36 +395,62 @@ export async function generateGroundedPitchForContact(
     gap = gaps[0] || null;
   }
 
-  // The brand's own observed ad-library counts (from its dossier) are grounded facts
-  // about the recipient — allow them so a gap observation can cite them back
-  // (e.g. "you run 14 ads, 12 static") without tripping the proof numeric whitelist.
+  // Fetch dossier portfolio/launches + adLibrarySnapshot
   const brandObserved: Record<string, number> = {};
+  let dossierHeroProducts: string[] = [];
+  let dossierSubBrands: string[] = [];
+  let dossierLaunches: string[] = [];
   if (brandId) {
-    const dres = await db.query(`SELECT "adLibrarySnapshot" AS snap FROM "BrandDossier" WHERE "brandId" = $1 LIMIT 1`, [brandId]);
+    const dres = await db.query(
+      `SELECT "adLibrarySnapshot" AS snap, "contentFormats" AS cf, "recentLaunches" AS rl FROM "BrandDossier" WHERE "brandId" = $1 LIMIT 1`,
+      [brandId]
+    );
     const snap = dres.rows[0]?.snap;
     if (snap && typeof snap === 'object') {
       for (const key of ['activeCount', 'staticCount', 'videoCount', 'longestRunningDays', 'monthlyOutput']) {
         if (typeof (snap as any)[key] === 'number') brandObserved[key] = (snap as any)[key];
       }
     }
+    const cf = dres.rows[0]?.cf;
+    if (cf?.productPortfolio) {
+      if (Array.isArray(cf.productPortfolio.heroProducts)) dossierHeroProducts = cf.productPortfolio.heroProducts;
+      if (Array.isArray(cf.productPortfolio.subBrands)) dossierSubBrands = cf.productPortfolio.subBrands;
+    }
+    const rl = dres.rows[0]?.rl;
+    const rawL = Array.isArray(rl) ? rl : Array.isArray(rl?.items) ? rl.items : [];
+    dossierLaunches = rawL.map((x: any) => (typeof x === 'string' ? x : x?.title || '')).filter(Boolean);
   }
 
-  // 3. Grounding Verification: Can we cite the proof?
-  const isProofCategoryMatch = gap?.proofCategory
-    ? isCategoryCompatible(brandCategoryKey, gap.proofCategory)
+  // 3. Grounding Verification: Can we cite the proof from the gap, or fallback to an approved category proof?
+  let resolvedProofRow: any = gap?.clientName
+    ? { clientName: gap.clientName, metricRaw: gap.metricRaw, proofCategory: gap.proofCategory, approvedToMention: gap.approvedToMention }
+    : null;
+  if (!resolvedProofRow) {
+    const fallbackProofRes = await db.query(
+      `SELECT "clientName", "metricRaw", "categoryKey" AS "proofCategory", "approvedToMention"
+       FROM "CapabilityProof"
+       WHERE "approvedToMention" = true AND "categoryKey" = $1
+       ORDER BY "metricValue" DESC NULLS LAST LIMIT 1`,
+      [brandCategoryKey]
+    );
+    if (fallbackProofRes.rows[0]) resolvedProofRow = fallbackProofRes.rows[0];
+  }
+
+  const isProofCategoryMatch = resolvedProofRow?.proofCategory
+    ? isCategoryCompatible(brandCategoryKey, resolvedProofRow.proofCategory)
     : false;
   const canCiteProof = Boolean(
-    gap?.clientName &&
-    gap?.metricRaw &&
-    gap?.approvedToMention &&
+    resolvedProofRow?.clientName &&
+    resolvedProofRow?.metricRaw &&
+    resolvedProofRow?.approvedToMention &&
     isProofCategoryMatch
   );
 
   const citedProof = canCiteProof
     ? {
-        clientName: gap.clientName,
-        metricRaw: gap.metricRaw,
-        categoryKey: gap.proofCategory,
+        clientName: resolvedProofRow.clientName,
+        metricRaw: resolvedProofRow.metricRaw,
+        categoryKey: resolvedProofRow.proofCategory,
       }
     : null;
 
@@ -282,7 +462,6 @@ export async function generateGroundedPitchForContact(
   // 5. Synthesize Subject Line (Strictly <= 6 words so Re: is <= 7 words)
   let subject = '';
   if (gap?.benchmarkDim) {
-    // Humanize the raw dimension key (e.g. "channel_mix" -> "channel mix").
     const dimLabel = gap.benchmarkDim.replace(/_/g, ' ').trim().toLowerCase();
     subject = `${brandName} + ${dimLabel}`;
   } else if (isMarketing) {
@@ -290,18 +469,12 @@ export async function generateGroundedPitchForContact(
   } else {
     subject = `${brandName} + creator growth`;
   }
-  // Safety: trim to 6 words max so Re: subject stays <= 7 words
   const subjectWords = subject.split(/\s+/).filter(Boolean);
   if (subjectWords.length > 6) {
     subject = subjectWords.slice(0, 6).join(' ');
   }
 
-  // 6. Synthesize Step 1 body. When the brand has a researched gap AND a citeable proof,
-  //    the body is GAP-DERIVED: the opener states THIS brand's specific problem (from the
-  //    gap's impliedProblem), and the lead bullet names that gap and the proof that
-  //    resolves it. Otherwise it falls back to the category-framed persona template
-  //    (withhold, never fabricate). The gap-derived body is only used if it passes the
-  //    validator — so no ungrounded number from an LLM-written gap field can ship.
+  // 6. Synthesize Step 1 body with Portfolio / Launch hooks & official TBM HTML signature
   const categoryLabel = categoryLabelFor(brandCategoryKey);
   const proofMetric = citedProof ? citedProof.metricRaw.replace(/\s*\([^)]*\)\s*$/, '').trim() : '';
   const persona: Persona = isFounder ? 'FOUNDER' : isMarketing ? 'MARKETING' : 'GENERAL';
@@ -310,10 +483,12 @@ export async function generateGroundedPitchForContact(
   const dimLabel = (d?: string | null) => (d || '').replace(/_/g, ' ').trim();
 
   const PLAYBOOK_URL = 'https://theboredmonkey.in';
-  // Low-friction permission ask (never a meeting demand — the validator blocks those).
   const cta = isFounder
     ? `Worth a quick look at what this could mean for ${brandName}?`
     : `Open to seeing how this would work for ${brandName}?`;
+
+  const pTag = (inner: string) =>
+    `<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">${inner}</p>`;
 
   const assemble = (openerLine: string, leadIn: string, bl: { label: string; text: string }[]) => ({
     bl,
@@ -323,23 +498,38 @@ export async function generateGroundedPitchForContact(
       `Our Growth Playbook has more: ${PLAYBOOK_URL}`, ``, cta,
     ].join('\n'),
     html:
-      `<p>Hi ${esc(firstName)},</p><p>${esc(openerLine)}</p><p>${esc(leadIn)}</p>` +
-      `<ul>` + bl.map((x) => `<li><strong>${esc(x.label)}</strong>: ${esc(x.text)}</li>`).join('') + `</ul>` +
-      `<p>Our <a href="${PLAYBOOK_URL}">Growth Playbook</a> has more.</p><p>${esc(cta)}</p>`,
+      pTag(`Hi ${esc(firstName)},`) +
+      pTag(esc(openerLine)) +
+      pTag(esc(leadIn)) +
+      `<ul style="margin: 0 0 14px 0; padding-left: 22px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">` +
+      bl.map((x) => `<li style="margin-bottom: 6px;"><strong>${esc(x.label)}</strong>: ${esc(x.text)}</li>`).join('') +
+      `</ul>` +
+      pTag(`Our <a href="${PLAYBOOK_URL}" style="color: #1155cc; text-decoration: underline;">Growth Playbook</a> has more.`) +
+      pTag(esc(cta)) +
+      TBM_OFFICIAL_SIGNATURE_HTML,
   });
 
-  // Template fallback (category opener + persona bullets, proof withheld unless citeable).
+  const portfolioOpener =
+    dossierSubBrands.length > 1
+      ? `Following ${brandName}'s portfolio across ${dossierSubBrands.slice(0, 3).join(', ')}, the strongest growth lever is turning existing brand trust into native regional creator conversations.`
+      : dossierLaunches.length > 0 && !/\d/.test(dossierLaunches[0])
+        ? `Noticed ${brandName}'s recent push around ${dossierLaunches[0]} — new launches move fastest when creator videos show real consumption moments rather than studio ads.`
+        : dossierHeroProducts.length > 0 && !/\d/.test(dossierHeroProducts[0])
+          ? `Following ${brandName}'s lineup around ${dossierHeroProducts.slice(0, 2).filter((p) => !/\d/.test(p)).join(' and ') || brandName}, buyers convert when content feels like a trusted creator recommendation.`
+          : painOpenerFor(brandCategoryKey);
+
+  // Template fallback (portfolio/category opener + persona bullets, proof withheld unless citeable).
   const tplBullets = personaBullets(persona);
   tplBullets[1] = citedProof
     ? { label: 'Proof before the pitch', text: `${citedProof.clientName} saw ${proofMetric}.` }
     : { label: 'Proof before the pitch', text: 'honest first-person creator reviews that answer the real buying question.' };
-  const tpl = assemble(painOpenerFor(brandCategoryKey), `Here is what we do for ${categoryLabel} brands like ${brandName}:`, tplBullets);
+  const tpl = assemble(portfolioOpener, `Here is what we do for ${categoryLabel} brands like ${brandName}:`, tplBullets);
 
   // Designation-framed lead-in (what this role is measured on).
   const roleFrame = isFounder
     ? `The lever we would pull first for ${brandName}:`
     : isMarketing
-    ? `Where we would move ${brandName}'s blended CPV:`
+    ? `Where we would move ${brandName}'s creative CPV and discovery:`
     : `What we would change first for ${brandName}:`;
 
   let chosen = tpl;
@@ -348,12 +538,12 @@ export async function generateGroundedPitchForContact(
     const gapBullets = [
       {
         label: dimLabel(gap.benchmarkDim) || 'The gap we would close first',
-        text: `${lower1(clean(gap.observation)) || 'where the creative is going stale'} — we solved exactly this with ${citedProof.clientName}: ${proofMetric}.`,
+        text: `${lower1(clean(gap.observation)) || 'where the creative is going stale'} — we solved this with ${citedProof.clientName}: ${proofMetric}.`,
       },
       gaps[1] && clean(gaps[1].impliedProblem)
         ? { label: dimLabel(gaps[1].benchmarkDim) || 'Next lever', text: lower1(clean(gaps[1].impliedProblem)) }
         : personaBullets(persona)[0],
-      { label: 'Content that keeps working', text: 'your best creator videos repurposed into paid, so one shoot feeds both organic and performance.' },
+      { label: 'Content that keeps working', text: 'your best creator videos cut into high-velocity performance variations, so one shoot feeds both organic and ad creative.' },
     ];
     const gd = assemble(clean(gap.impliedProblem), roleFrame, gapBullets);
     const check = validateEmailDraft({
@@ -368,9 +558,10 @@ export async function generateGroundedPitchForContact(
   const bullets = chosen.bl;
   const body = chosen.body;
   const bodyHtml = chosen.html;
+  void bullets;
   void gapDerivedUsed;
 
-  // 7. Synthesize Step 2 (Follow-up +48h, strictly <= 75 words)
+  // 7. Synthesize Step 2 (Follow-up +48h, strictly <= 75 words, no media-buying claim)
   const step2Subject = `Re: ${subject}`.split(/\s+/).slice(0, 7).join(' ');
   let step2Body = '';
   if (gap && citedProof) {
@@ -378,9 +569,9 @@ export async function generateGroundedPitchForContact(
 
 Following up briefly on my note regarding ${brandName}.
 
-With ${citedProof.clientName}, testing localized creator angles cut ad fatigue before putting paid media behind winning cuts.
+With ${citedProof.clientName}, testing localized creator angles cut creative fatigue and delivered fresh use-case video variations for both organic and performance teams.
 
-Open to seeing a 2-page teardown of how this structure maps to your category?`;
+Open to seeing a short note on how this structure maps to your category?`;
   } else if (gap && !citedProof) {
     step2Body = `Hi ${firstName},
 
@@ -388,15 +579,15 @@ Following up on my note regarding ${brandName}'s creator content.
 
 We put together a short framework on how brands in ${brandCategoryKey.replace(/_/g, ' ')} eliminate creative fatigue through native creator assets.
 
-Mind if I share our 2-page overview?`;
+Mind if I share our overview?`;
   } else if (isFounder) {
     step2Body = `Hi ${firstName},
 
 Following up on my note below.
 
-Most founders we partner with see the highest returns when regional creators speak natively in local languages rather than dubbed scripts.
+Most founders we partner with see the highest returns when regional creators speak natively in local languages rather than translated scripts.
 
-Mind if I share a quick 2-page framework on this?`;
+Mind if I share a quick framework on this?`;
   } else {
     step2Body = `Hi ${firstName},
 
@@ -493,6 +684,32 @@ If priorities shift next quarter, feel free to reach out anytime.`;
     },
   ];
 
+  const isAllValid = val1.valid && val2.valid && val3.valid;
+  const resolvedPieSource: 'GAP_DERIVED' | 'FAST_FALLBACK_ASSEMBLY' | 'HELD' = !isAllValid
+    ? 'HELD'
+    : gapDerivedUsed
+      ? 'GAP_DERIVED'
+      : 'FAST_FALLBACK_ASSEMBLY';
+
+  const activeOpenerLine = gapDerivedUsed && gap?.impliedProblem ? clean(gap.impliedProblem) : portfolioOpener;
+  const activeLeadIn = gapDerivedUsed ? roleFrame : `Here is what we do for ${categoryLabel} brands like ${brandName}:`;
+  const activeBulletsText = bullets.map((b) => `• ${b.label}: ${b.text}`).join('\n');
+  const activeCaseStudyLine = citedProof
+    ? `${citedProof.clientName} (${citedProof.categoryKey}): ${citedProof.metricRaw}`
+    : 'Proof withheld (no approved category proof)';
+
+  const pieMergeFields: PieLeadMergeFields = {
+    pie_source: resolvedPieSource,
+    pie_subject: subject,
+    pie_opening_hook: activeOpenerLine,
+    pie_playbook_body: `${activeLeadIn}\n${activeBulletsText}`,
+    pie_case_study: activeCaseStudyLine,
+    pie_cta: cta,
+    pie_followup_1: step2Body,
+    pie_followup_2: step3Body,
+    ...(!isAllValid ? { pie_hold_reasons: ['validator_failed', ...allIssues] } : {}),
+  };
+
   return {
     contactEmail: contact.email,
     contactName: `${firstName} ${lastName}`.trim(),
@@ -502,12 +719,16 @@ If priorities shift next quarter, feel free to reach out anytime.`;
     body,
     bodyHtml,
     steps,
-    hasGroundedThesis: Boolean(gap),
+    hasGroundedThesis: Boolean(gapDerivedUsed),
+    pieSource: resolvedPieSource,
+    pieMergeFields,
     benchmarkDim: gap?.benchmarkDim,
     impliedProblem: gap?.impliedProblem,
     businessImpact: gap?.businessImpact,
     citedProof,
-    valid: val1.valid && val2.valid && val3.valid,
+    held: !isAllValid,
+    holdReason: !isAllValid ? ['validator_failed'] : undefined,
+    valid: isAllValid,
     validationIssues: allIssues,
   };
 }
@@ -525,10 +746,6 @@ export async function generatePitchesForBatch(
       results.push(p);
     } catch (err: any) {
       console.warn(`[PitchGenerator] Error generating pitch for ${c.email}:`, err);
-      // Fallback safe pitch: low-friction (no meeting ask) AND run through the Brain
-      // validator, so `valid` reflects reality instead of being asserted true. A
-      // fallback that fails validation surfaces as valid:false and cannot be
-      // silently approved/sent.
       const fbFirstName = (c.firstName || '').trim() || 'there';
       const fbLastName = (c.lastName || '').trim();
       const fbCompany = (c.company || '').trim() || 'your brand';
@@ -548,6 +765,7 @@ Open to seeing a quick example?`;
         strictOverride: true,
       });
       const fbIssues = fbVal.issues.map((i) => `[${i.code}] ${i.message}`);
+      const fbSource: 'FAST_FALLBACK_ASSEMBLY' | 'HELD' = fbVal.valid ? 'FAST_FALLBACK_ASSEMBLY' : 'HELD';
       results.push({
         contactEmail: c.email,
         contactName: `${fbFirstName}${fbLastName ? ' ' + fbLastName : ''}`.trim(),
@@ -559,13 +777,175 @@ Open to seeing a quick example?`;
           { stepNumber: 1, delayDays: 0, subject: fbSubject, body: fbBody, valid: fbVal.valid, validationIssues: fbIssues },
         ],
         hasGroundedThesis: false,
+        pieSource: fbSource,
+        pieMergeFields: {
+          pie_source: fbSource,
+          pie_subject: fbSubject,
+          pie_opening_hook: `Reaching out regarding ${fbCompany}'s growth and creator strategy.`,
+          pie_playbook_body: `We help brands turn creator partnerships into measurable performance assets across regional markets.`,
+          pie_case_study: 'Proof withheld (fallback path)',
+          pie_cta: 'Open to seeing a quick example?',
+          pie_followup_1: '',
+          pie_followup_2: '',
+          ...(!fbVal.valid ? { pie_hold_reasons: ['validator_failed', ...fbIssues] } : {}),
+        },
         citedProof: null,
+        held: !fbVal.valid,
+        holdReason: !fbVal.valid ? ['validator_failed'] : undefined,
         valid: fbVal.valid,
         validationIssues: fbIssues,
       });
     }
   }
   return results;
+}
+
+export interface CampaignPieBatchSummary {
+  campaignId: string;
+  totalLeads: number;
+  uniqueBrands: number;
+  gapDerivedCount: number;
+  fastFallbackCount: number;
+  heldForHumanReviewCount: number;
+  holdBreakdown: Record<string, number>;
+  proofBreakdown: Record<string, number>;
+  leads: {
+    leadId: string;
+    email: string;
+    name: string;
+    company: string;
+    role: string;
+    categoryKey: string;
+    pieSource: 'GAP_DERIVED' | 'FAST_FALLBACK_ASSEMBLY' | 'HELD';
+    citedProof: { clientName: string; metricRaw: string; categoryKey: string } | null;
+    holdReason?: string[];
+    valid: boolean;
+    validationIssues: string[];
+    pieMergeFields: PieLeadMergeFields;
+    steps: GeneratedPitchStep[];
+  }[];
+}
+
+/**
+ * Hybrid PIE Campaign Personalization Engine:
+ * - Primary Path (GAP_DERIVED): Used when a brand has a researched BrandDossier + validated Gap chain + approved CapabilityProof.
+ * - Fallback Path (FAST_FALLBACK_ASSEMBLY): Used for unresearched brands; STILL enforces all 3 pre-generation guards
+ *   (enterprise_tier, category_uncertain, data_inconsistency) and the 10-point deterministic validator, and cites ONLY
+ *   approved CapabilityProofs (approvedToMention = true).
+ * - Held Path (HELD): Any lead that trips a guard or validator check is held out for human review (never rubber-stamped).
+ */
+export async function personalizeCampaignLeadsBatch(
+  campaignId: string,
+  opts: { persistToLeadCustomData?: boolean; limit?: number } = {}
+): Promise<CampaignPieBatchSummary> {
+  const maxLimit = Math.min(3000, Math.max(1, Number(opts.limit) || 500));
+  const leadRowsRes = await db.query(
+    `SELECT l.id,
+            l.email,
+            coalesce(l."firstName", l."customData"->>'firstName', l."customData"->>'first_name', '') AS "firstName",
+            coalesce(l."lastName", l."customData"->>'lastName', l."customData"->>'last_name', '') AS "lastName",
+            coalesce(b.name, l."customData"->>'company', l."customData"->>'company_name', l.domain, '') AS company,
+            coalesce(l.designation, l."customData"->>'title', l."customData"->>'role', 'Decision Maker') AS role,
+            l."brandId",
+            coalesce(b."categoryKey", l."categoryKey", 'general_b2c') AS "categoryKey"
+     FROM "Lead" l
+     LEFT JOIN "Brand" b ON b.id = l."brandId"
+     WHERE l."campaignId" = $1
+     ORDER BY l."createdAt" ASC
+     LIMIT $2`,
+    [campaignId, maxLimit]
+  );
+
+  const leadRows = leadRowsRes.rows as any[];
+  const uniqueBrandsSet = new Set<string>();
+  let gapDerivedCount = 0;
+  let fastFallbackCount = 0;
+  let heldCount = 0;
+  const holdBreakdown: Record<string, number> = {};
+  const proofBreakdown: Record<string, number> = {};
+  const outLeads: CampaignPieBatchSummary['leads'] = [];
+
+  for (const row of leadRows) {
+    const brandKey = String(row.brandId || row.company || row.email.split('@')[1] || '').toLowerCase();
+    if (brandKey) uniqueBrandsSet.add(brandKey);
+
+    const pitch = await generateGroundedPitchForContact({
+      id: row.id,
+      email: row.email,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      company: row.company,
+      role: row.role,
+      brandId: row.brandId || undefined,
+    });
+
+    if (pitch.pieSource === 'GAP_DERIVED') {
+      gapDerivedCount++;
+    } else if (pitch.pieSource === 'FAST_FALLBACK_ASSEMBLY') {
+      fastFallbackCount++;
+    } else {
+      heldCount++;
+      for (const reason of pitch.holdReason || ['held']) {
+        holdBreakdown[reason] = (holdBreakdown[reason] || 0) + 1;
+      }
+    }
+
+    if (pitch.citedProof?.clientName) {
+      const pKey = `${pitch.citedProof.clientName} (${pitch.citedProof.categoryKey})`;
+      proofBreakdown[pKey] = (proofBreakdown[pKey] || 0) + 1;
+    }
+
+    if (opts.persistToLeadCustomData !== false) {
+      const patch = {
+        ...pitch.pieMergeFields,
+        pie_cited_proof: pitch.citedProof ? `${pitch.citedProof.clientName}: ${pitch.citedProof.metricRaw}` : null,
+        pie_valid: pitch.valid,
+        pie_updated_at: new Date().toISOString(),
+        pie_steps_preview: pitch.steps.map((s) => ({
+          stepNumber: s.stepNumber,
+          delayDays: s.delayDays,
+          subject: s.subject,
+          body: s.body,
+          bodyHtml: s.bodyHtml,
+        })),
+      };
+      await db.query(
+        `UPDATE "Lead"
+         SET "customData" = coalesce("customData", '{}'::jsonb) || $1::jsonb,
+             "updatedAt" = NOW()
+         WHERE id = $2`,
+        [JSON.stringify(patch), row.id]
+      );
+    }
+
+    outLeads.push({
+      leadId: row.id,
+      email: row.email,
+      name: `${row.firstName || ''} ${row.lastName || ''}`.trim() || row.email,
+      company: pitch.companyName,
+      role: pitch.role,
+      categoryKey: row.categoryKey,
+      pieSource: pitch.pieSource,
+      citedProof: pitch.citedProof || null,
+      holdReason: pitch.holdReason,
+      valid: pitch.valid,
+      validationIssues: pitch.validationIssues,
+      pieMergeFields: pitch.pieMergeFields,
+      steps: pitch.steps,
+    });
+  }
+
+  return {
+    campaignId,
+    totalLeads: leadRows.length,
+    uniqueBrands: uniqueBrandsSet.size,
+    gapDerivedCount,
+    fastFallbackCount,
+    heldForHumanReviewCount: heldCount,
+    holdBreakdown,
+    proofBreakdown,
+    leads: outLeads,
+  };
 }
 
 // ============================================================================
@@ -652,6 +1032,8 @@ export async function persistApprovedPitch(input: ApprovePitchInput): Promise<Ap
     thesisId = t.rows[0]?.id || null;
   }
   const grounded = Boolean(gapId && proofId);
+  const resolvedPieSource: 'GAP_DERIVED' | 'FAST_FALLBACK_ASSEMBLY' = grounded ? 'GAP_DERIVED' : 'FAST_FALLBACK_ASSEMBLY';
+  const briefJson = JSON.stringify({ pie_source: resolvedPieSource, grounded });
 
   // 4. Shape the follow-up steps (step 2..n) as jsonb.
   const followups = (input.steps || []).slice(1).map((s) => ({
@@ -662,7 +1044,7 @@ export async function persistApprovedPitch(input: ApprovePitchInput): Promise<Ap
   const validatorPass = input.valid !== false;
   const humanEdited = Boolean(input.humanEdited);
 
-  // 5. Idempotent upsert: one approved PIE pitch row per lead (sequenceStep 1).
+  // 5. Idempotent upsert: one approved PIE pitch row per lead (sequenceStep 1), recording pie_source in experimentVariant + briefJson.
   const existing = await db.query(
     `SELECT id FROM "DraftGeneration" WHERE "leadId" = $1 AND routing = 'PIE_CAMPAIGN' AND "sequenceStep" = 1 LIMIT 1`,
     [leadId]
@@ -674,10 +1056,12 @@ export async function persistApprovedPitch(input: ApprovePitchInput): Promise<Ap
          subject=$2, body=$3, "finalSubject"=$2, "finalBody"=$3, followups=$4::jsonb,
          status='APPROVED', "validatorPass"=$5, "humanEdited"=$6, "softViolations"=$7::jsonb,
          "gapId"=$8, "thesisId"=$9, "primaryProofId"=$10, "categoryKey"=$11, "campaignId"=COALESCE($12,"campaignId"),
-         "leadEmail"=COALESCE("leadEmail",$13), "writerModel"='pie-l6', "angleKey"=$14
+         "leadEmail"=COALESCE("leadEmail",$13), "writerModel"='pie-l6', "angleKey"=$14,
+         "experimentVariant"=$15, "briefJson"=$16::jsonb
        WHERE id=$1`,
       [id, input.subject, input.body, JSON.stringify(followups), validatorPass, humanEdited, softViolations,
-       gapId, thesisId, proofId, categoryKey, input.campaignId || null, email, benchmarkDim]
+       gapId, thesisId, proofId, categoryKey, input.campaignId || null, email, benchmarkDim,
+       resolvedPieSource, briefJson]
     );
     return { persisted: true, draftId: id, grounded };
   }
@@ -687,12 +1071,12 @@ export async function persistApprovedPitch(input: ApprovePitchInput): Promise<Ap
     `INSERT INTO "DraftGeneration"
        (id,"leadId","leadEmail","campaignId","sequenceStep",subject,body,"finalSubject","finalBody",
         followups,status,routing,"validatorPass","humanEdited","softViolations",
-        "gapId","thesisId","primaryProofId","categoryKey","angleKey","writerModel","createdAt")
+        "gapId","thesisId","primaryProofId","categoryKey","angleKey","experimentVariant","briefJson","writerModel","createdAt")
      VALUES ($1,$2,$3,$4,1,$5,$6,$5,$6,$7::jsonb,'APPROVED','PIE_CAMPAIGN',$8,$9,$10::jsonb,
-             $11,$12,$13,$14,$15,'pie-l6',NOW())`,
+             $11,$12,$13,$14,$15,$16,$17::jsonb,'pie-l6',NOW())`,
     [id, leadId, email, input.campaignId || null, input.subject, input.body,
      JSON.stringify(followups), validatorPass, humanEdited, softViolations,
-     gapId, thesisId, proofId, categoryKey, benchmarkDim]
+     gapId, thesisId, proofId, categoryKey, benchmarkDim, resolvedPieSource, briefJson]
   );
   return { persisted: true, draftId: id, grounded };
 }

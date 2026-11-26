@@ -5,6 +5,7 @@ import {
   generateGroundedPitchForContact,
   generatePitchesForBatch,
   persistApprovedPitch,
+  personalizeCampaignLeadsBatch,
   type ApprovePitchInput,
 } from '../server/automation/brain/pie/pitchGenerator';
 import {
@@ -394,6 +395,54 @@ export async function brainHandler(req: IncomingMessage, res: ServerResponse): P
       if (!body.id) return sendJson(res, 400, { error: 'id required' });
       const ok = await ackPieNotification(body.id);
       return sendJson(res, ok ? 200 : 404, ok ? { success: true } : { error: 'not found' });
+    }
+
+    // 20. POST /api/brain/pie/personalize-campaign — Hybrid PIE Batch Engine:
+    //     Runs Gap-Derived writing where dossiers/gaps exist, Fast Fallback Assembly
+    //     where they do not (with all 3 guards + 10-point validator + approved proofs only),
+    //     and holds any guard/validator failures in HELD for human review.
+    if (pathname === '/api/brain/pie/personalize-campaign' && method === 'POST') {
+      const body = await parseBody(req);
+      const campaignId = String(body.campaignId || body.campaign_id || '').trim();
+      if (!campaignId) return sendJson(res, 400, { error: 'campaignId required' });
+      const result = await personalizeCampaignLeadsBatch(campaignId, {
+        persistToLeadCustomData: body.persist !== false,
+        limit: body.limit,
+      });
+      return sendJson(res, 200, result);
+    }
+
+    // 21. PATCH /api/brain/pie/lead-copy — Save operator manual edit / approval for one lead's PIE copy
+    if (pathname === '/api/brain/pie/lead-copy' && method === 'POST') {
+      const body = await parseBody(req);
+      const leadId = String(body.leadId || '').trim();
+      if (!leadId) return sendJson(res, 400, { error: 'leadId required' });
+      const patch: Record<string, any> = {};
+      for (const k of [
+        'pie_subject',
+        'pie_opening_hook',
+        'pie_playbook_body',
+        'pie_case_study',
+        'pie_cta',
+        'pie_followup_1',
+        'pie_followup_2',
+        'pie_source',
+        'pie_steps_preview',
+      ]) {
+        if (body[k] !== undefined) patch[k] = body[k];
+      }
+      if (body.operatorApproved === true) {
+        patch.pie_operator_approved = true;
+        patch.pie_hold_reasons = [];
+      }
+      await db.query(
+        `UPDATE "Lead"
+         SET "customData" = coalesce("customData", '{}'::jsonb) || $1::jsonb,
+             "updatedAt" = NOW()
+         WHERE id = $2`,
+        [JSON.stringify(patch), leadId]
+      );
+      return sendJson(res, 200, { success: true, leadId, updated: patch });
     }
 
     return sendJson(res, 404, { error: 'Brain endpoint not found' });

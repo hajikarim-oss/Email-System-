@@ -45,23 +45,45 @@ export function resolveBrainDatabaseUrl(): { url: string; target: "replica3" | "
     if (r3Url) return { url: r3Url, target: "replica3" };
   }
   const primaryUrl =
+    getEnvVar("MASTER_WRITE_DATABASE_URL") ||
     getEnvVar("DIRECT_URL") ||
-    getEnvVar("DATABASE_URL") ||
-    "postgresql://postgres.hsmudwkfwmvinhtggxyd:9538564601Aa@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres";
+    getEnvVar("DATABASE_URL");
   return { url: primaryUrl, target: "primary" };
 }
 
+let brainWritePool: Pool | null = null;
+function getBrainWritePool(): Pool {
+  const writeUrl = getEnvVar("MASTER_WRITE_DATABASE_URL");
+  if (!writeUrl) return clusterManager.getPool("primary");
+  if (!brainWritePool) {
+    const isLocal = writeUrl.includes("localhost") || writeUrl.includes("127.0.0.1");
+    brainWritePool = new Pool({
+      connectionString: writeUrl,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+      max: 3,
+      idleTimeoutMillis: 15_000,
+      connectionTimeoutMillis: 10_000,
+    });
+  }
+  return brainWritePool;
+}
+
 export function getBrainPool(): Pool {
-  return clusterManager.getPool("primary");
+  return getBrainWritePool();
 }
 
 export async function dbQuery<T = Record<string, any>>(sql: string, params: unknown[] = []): Promise<T[]> {
+  const isMutation = /\b(INSERT\s+INTO|UPDATE\s+"?\w+|DELETE\s+FROM|CREATE\s+|ALTER\s+|DROP\s+|TRUNCATE\s+)/i.test(sql);
+  if (isMutation && getEnvVar("MASTER_WRITE_DATABASE_URL")) {
+    const res = await getBrainWritePool().query(sql, params as any[]);
+    return res.rows as T[];
+  }
   return clusterQuery<T>(sql, params);
 }
 
 export const db = {
   query: async <T extends QueryResultRow = any>(sql: string, params: unknown[] = []): Promise<QueryResult<T>> => {
-    const rows = await clusterQuery<T>(sql, params);
+    const rows = await dbQuery<T>(sql, params);
     return { rows, rowCount: rows.length, command: "", oid: 0, fields: [] };
   },
 };

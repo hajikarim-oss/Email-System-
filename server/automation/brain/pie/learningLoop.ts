@@ -28,8 +28,9 @@ export interface ComputeOpts {
 }
 
 export interface ProposalRow {
-  kind: 'BENCHMARK_DIM' | 'PROOF' | 'CATEGORY';
+  kind: 'PIE_SOURCE' | 'BENCHMARK_DIM' | 'PROOF' | 'CATEGORY';
   scopeKey: string;
+  pieSource?: string | null;
   categoryKey: string | null;
   benchmarkDim: string | null;
   proofId: string | null;
@@ -54,27 +55,44 @@ function judge(positive: number, engaged: number, promoteAt: number, demoteAt: n
 
 export async function computeChangeProposals(
   opts: ComputeOpts = {}
-): Promise<{ proposals: ProposalRow[]; persisted: number; sampledReplies: number }> {
+): Promise<{
+  proposals: ProposalRow[];
+  persisted: number;
+  sampledReplies: number;
+  byPieSource: Record<string, { positive: number; engaged: number; positiveRate: number; byClassification: Record<string, number> }>;
+}> {
   const minSample = opts.minSample ?? 5;
   const promoteAt = opts.promoteAt ?? 0.3;
   const demoteAt = opts.demoteAt ?? 0.1;
 
   const rows = (await db.query(
     `SELECT rc."dbClassification" AS cls,
-            dg."angleKey"       AS "benchmarkDim",
-            dg."categoryKey"    AS "categoryKey",
-            dg."primaryProofId" AS "proofId"
+            dg."angleKey"         AS "benchmarkDim",
+            COALESCE(dg."categoryKey", l."categoryKey") AS "categoryKey",
+            dg."primaryProofId"   AS "proofId",
+            COALESCE(
+              dg."experimentVariant",
+              dg."briefJson"->>'pie_source',
+              l."customData"->>'pie_source',
+              CASE
+                WHEN dg."gapId" IS NOT NULL THEN 'GAP_DERIVED'
+                WHEN dg.id IS NOT NULL THEN 'FAST_FALLBACK_ASSEMBLY'
+                ELSE 'HISTORICAL_BASELINE'
+              END
+            ) AS "pieSource"
      FROM "ReplyClassification" rc
-     JOIN "DraftGeneration" dg
-       ON dg."leadId" = rc."leadId" AND dg.routing = 'PIE_CAMPAIGN'
+     LEFT JOIN "DraftGeneration" dg
+       ON (dg."leadId" = rc."leadId" OR lower(dg."leadEmail") = lower(rc."leadEmail"))
+     LEFT JOIN "Lead" l
+       ON l.id = rc."leadId"
      WHERE rc."dbClassification" = ANY($1::text[])`,
     [ENGAGED]
   )).rows as any[];
 
   const sampledReplies = rows.length;
 
-  type Agg = { positive: number; engaged: number; byCls: Record<string, number>; categoryKey?: string | null; benchmarkDim?: string | null; proofId?: string | null };
-  const dims = new Map<string, Agg>(), cats = new Map<string, Agg>(), proofs = new Map<string, Agg>();
+  type Agg = { positive: number; engaged: number; byCls: Record<string, number>; pieSource?: string | null; categoryKey?: string | null; benchmarkDim?: string | null; proofId?: string | null };
+  const sources = new Map<string, Agg>(), dims = new Map<string, Agg>(), cats = new Map<string, Agg>(), proofs = new Map<string, Agg>();
   const bump = (m: Map<string, Agg>, key: string, cls: string, meta: Partial<Agg>) => {
     if (!key) return;
     const a = m.get(key) || { positive: 0, engaged: 0, byCls: {}, ...meta };
@@ -83,16 +101,29 @@ export async function computeChangeProposals(
     m.set(key, a);
   };
   for (const r of rows) {
+    if (r.pieSource) bump(sources, r.pieSource, r.cls, { pieSource: r.pieSource });
     if (r.benchmarkDim) bump(dims, r.benchmarkDim, r.cls, { benchmarkDim: r.benchmarkDim });
     if (r.categoryKey) bump(cats, r.categoryKey, r.cls, { categoryKey: r.categoryKey });
     if (r.proofId) bump(proofs, r.proofId, r.cls, { proofId: r.proofId });
+  }
+
+  const byPieSource: Record<string, { positive: number; engaged: number; positiveRate: number; byClassification: Record<string, number> }> = {};
+  for (const [srcKey, agg] of sources) {
+    byPieSource[srcKey] = {
+      positive: agg.positive,
+      engaged: agg.engaged,
+      positiveRate: agg.engaged > 0 ? Number((agg.positive / agg.engaged).toFixed(3)) : 0,
+      byClassification: agg.byCls,
+    };
   }
 
   const proposals: ProposalRow[] = [];
   const mk = (kind: ProposalRow['kind'], scopeKey: string, a: Agg): ProposalRow | null => {
     if (a.engaged < minSample) return null;
     const j = judge(a.positive, a.engaged, promoteAt, demoteAt);
-    const label = kind === 'BENCHMARK_DIM' ? `gap dimension "${scopeKey}"`
+    const label =
+      kind === 'PIE_SOURCE' ? `writing path "${scopeKey}"`
+      : kind === 'BENCHMARK_DIM' ? `gap dimension "${scopeKey}"`
       : kind === 'CATEGORY' ? `category "${scopeKey}"` : `proof ${scopeKey}`;
     const rec = j.direction === 'PROMOTE'
       ? `Prioritise ${label}: converts above target (${(j.rate * 100).toFixed(0)}% interested).`
@@ -101,6 +132,7 @@ export async function computeChangeProposals(
       : `Keep watching ${label}: ${(j.rate * 100).toFixed(0)}% interested, not yet decisive.`;
     return {
       kind, scopeKey,
+      pieSource: a.pieSource ?? (kind === 'PIE_SOURCE' ? scopeKey : null),
       categoryKey: a.categoryKey ?? (kind === 'CATEGORY' ? scopeKey : null),
       benchmarkDim: a.benchmarkDim ?? (kind === 'BENCHMARK_DIM' ? scopeKey : null),
       proofId: a.proofId ?? (kind === 'PROOF' ? scopeKey : null),
@@ -113,6 +145,7 @@ export async function computeChangeProposals(
       evidence: { byClassification: a.byCls },
     };
   };
+  for (const [key, a] of sources) { const p = mk('PIE_SOURCE', key, a); if (p) proposals.push(p); }
   for (const [key, a] of dims) { const p = mk('BENCHMARK_DIM', key, a); if (p) proposals.push(p); }
   for (const [key, a] of cats) { const p = mk('CATEGORY', key, a); if (p) proposals.push(p); }
   for (const [key, a] of proofs) { const p = mk('PROOF', key, a); if (p) proposals.push(p); }
@@ -145,7 +178,7 @@ export async function computeChangeProposals(
     }
     persisted++;
   }
-  return { proposals, persisted, sampledReplies };
+  return { proposals, persisted, sampledReplies, byPieSource };
 }
 
 export async function listChangeProposals(status?: string, limit = 100): Promise<any[]> {

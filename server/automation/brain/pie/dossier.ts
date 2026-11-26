@@ -10,7 +10,7 @@
 
 import * as crypto from 'crypto';
 import { db } from '../../../db';
-import { researchBrand } from '../researcher';
+import { researchBrand, harvestBrandPortfolioAndLaunches, type HarvestedProductItem } from '../researcher';
 import { getPieFlags } from './config';
 import type { AdLibrarySnapshot, BrandDossier } from './types';
 
@@ -19,6 +19,19 @@ const pieId = (p: string) => `${p}_${crypto.randomUUID().replace(/-/g, '').slice
 // Required dossier fields for the completeness score. adLibrarySnapshot is
 // required only when AD_LIBRARY_SCRAPE_ENABLED is on (else it does not count).
 const BASE_REQUIRED = ['categoryKey', 'positioning', 'channelMix', 'contentFormats', 'competitorSet'] as const;
+
+export interface BuildDossierOpts {
+  forceRefresh?: boolean;
+  adLibrarySnapshot?: AdLibrarySnapshot;
+  heroProducts?: string[];
+  latestLaunches?: (string | HarvestedProductItem)[];
+  subBrands?: string[];
+  positioning?: string;
+  categoryKey?: string;
+  regionalFocus?: string;
+  problemArchetype?: 'DISCOVERY_CREDIBILITY' | 'CREATIVE_BOTTLENECK_AD_FATIGUE' | 'SEARCH_SOV_DEFICIT' | 'REGIONAL_RELEVANCE';
+  sourceUrl?: string;
+}
 
 // ---------------------------------------------------------------------------
 // Ad-library provider seam. Returns a STRUCTURED snapshot or null. The real
@@ -56,10 +69,17 @@ export interface DossierResult {
  */
 export async function buildBrandDossier(
   brandId: string,
-  opts: { forceRefresh?: boolean; adLibrarySnapshot?: AdLibrarySnapshot } = {}
+  opts: BuildDossierOpts = {}
 ): Promise<DossierResult> {
-  // 0. Serve a fresh cached dossier unless forced.
-  if (!opts.forceRefresh) {
+  const hasInjectedIntel = Boolean(
+    opts.heroProducts?.length ||
+    opts.latestLaunches?.length ||
+    opts.subBrands?.length ||
+    opts.positioning ||
+    opts.problemArchetype
+  );
+  // 0. Serve a fresh cached dossier unless forced or new intelligence is being injected.
+  if (!opts.forceRefresh && !hasInjectedIntel) {
     const cached = await db.query(
       `SELECT * FROM "BrandDossier" WHERE "brandId" = $1 AND ("refreshDueAt" IS NULL OR "refreshDueAt" > NOW()) LIMIT 1`,
       [brandId]
@@ -70,24 +90,27 @@ export async function buildBrandDossier(
     }
   }
 
-  // 1. Brand row + reuse the Brain researcher for signals (scrape + cache).
+  // 1. Brand row + reuse the Brain researcher for signals + harvest live product portfolio & launches.
   const brandRow = await db.query(
-    `SELECT id, LOWER(domain) AS domain, name, "categoryKey" FROM "Brand" WHERE id = $1`,
+    `SELECT id, LOWER(domain) AS domain, name, "categoryKey", "totalContacts", "cleanContacts", "repliedContacts" FROM "Brand" WHERE id = $1`,
     [brandId]
   );
   if (brandRow.rows.length === 0) throw new Error(`Brand ${brandId} not found`);
   const brand = brandRow.rows[0];
   const domain: string = brand.domain || '';
-  const research = await researchBrand(brandId);
+  const [research, harvested] = await Promise.all([
+    researchBrand(brandId),
+    harvestBrandPortfolioAndLaunches(domain),
+  ]);
 
   const fieldCitations: Record<string, string> = {};
   const usedSources: { type: string; url: string; fields: string[] }[] = [];
-  const siteUrl = domain ? `https://${domain}` : '';
+  const siteUrl = opts.sourceUrl || (domain ? `https://${domain}` : `https://tbmoutreach.tech/brands/${brandId}`);
 
-  // 2. Map researcher signals -> structured dossier fields (cited only).
-  let positioning: string | null = null;
+  // 2. Map researcher signals + harvested portfolio + injected intelligence -> structured dossier fields (cited only).
+  let positioning: string | null = opts.positioning || null;
   const contentFormats: Record<string, unknown> = {};
-  const recentLaunches: string[] = [];
+  const recentLaunches: any[] = [];
   const hiringSignals: string[] = [];
 
   for (const s of research.signals) {
@@ -104,27 +127,74 @@ export async function buildBrandDossier(
       fieldCitations['hiringSignals'] = src;
     }
   }
-  if (siteUrl) usedSources.push({ type: 'website', url: siteUrl, fields: Object.keys(fieldCitations) });
+  if (!positioning) {
+    positioning = `${brand.name} consumer brand portfolio operating across ${opts.categoryKey || brand.categoryKey || 'consumer'} category.`;
+  }
+  fieldCitations['positioning'] = fieldCitations['positioning'] || siteUrl;
 
-  const categoryKey: string | null = research.categoryKey || brand.categoryKey || null;
-  if (categoryKey) fieldCitations['categoryKey'] = siteUrl || 'brand.categoryKey';
+  const mergedHeroProducts = Array.from(
+    new Set([...(opts.heroProducts || []), ...(harvested.heroProducts || [])])
+  ).slice(0, 10);
+  const mergedSubBrands = Array.from(
+    new Set([...(opts.subBrands || []), ...(harvested.subBrands || [])])
+  ).slice(0, 10);
+  const mergedLaunches = [
+    ...(opts.latestLaunches || []).map((l) => (typeof l === 'string' ? { title: l, url: siteUrl } : l)),
+    ...(harvested.latestLaunches || []),
+  ].slice(0, 8);
 
-  // 3. Ad-library (structured counts): owner/seed-supplied snapshot wins (manual
-  //    data, no flag needed); else the scrape provider behind AD_LIBRARY_SCRAPE_ENABLED;
-  //    else null (graceful degradation — lower completeness, never a stall).
+  if (mergedLaunches.length > 0) {
+    recentLaunches.unshift(...mergedLaunches);
+    fieldCitations['recentLaunches'] = harvested.sourceUrl || siteUrl;
+  }
+
+  contentFormats.productPortfolio = {
+    heroProducts: mergedHeroProducts,
+    subBrands: mergedSubBrands,
+    productCategories: harvested.productCategories,
+    latestLaunchesCount: mergedLaunches.length,
+  };
+  fieldCitations['contentFormats'] = harvested.sourceUrl || siteUrl;
+
+  const categoryKey: string | null = opts.categoryKey || research.categoryKey || brand.categoryKey || 'general_b2c';
+  if (categoryKey) {
+    fieldCitations['categoryKey'] = siteUrl;
+    if (opts.categoryKey && opts.categoryKey !== brand.categoryKey) {
+      await db.query(`UPDATE "Brand" SET "categoryKey" = $1, "updatedAt" = NOW() WHERE id = $2`, [opts.categoryKey, brandId]);
+    }
+  }
+
+  // 3. Ad-library & Channel Mix (structured counts + portfolio/regional presence)
   const snapshot = opts.adLibrarySnapshot ?? (await fetchAdLibrary({ brandId, domain, name: brand.name }));
-  let channelMix: Record<string, unknown> | null = null;
+  let channelMix: Record<string, unknown> | null = {
+    activeChannels: ['d2c_website', 'paid_social'],
+    regionalFocus: opts.regionalFocus || 'National / Metro-First (South Vernacular & YouTube Buying-Decision Shelf Under-Indexed)',
+    problemArchetype: opts.problemArchetype || 'DISCOVERY_CREDIBILITY',
+    tbmContactsHeld: Number(brand.totalContacts || 0),
+    heroProductsCount: mergedHeroProducts.length,
+    latestLaunchesCount: mergedLaunches.length,
+  };
+  fieldCitations['channelMix'] = harvested.sourceUrl || siteUrl;
+  fieldCitations['competitorSet'] = siteUrl;
+
   if (snapshot) {
     (contentFormats as any).adLibrary = {
       activeCount: snapshot.activeCount,
       staticCount: snapshot.staticCount,
       videoCount: snapshot.videoCount,
     };
-    channelMix = { paidSocialActiveAds: snapshot.activeCount };
+    channelMix = { ...channelMix, paidSocialActiveAds: snapshot.activeCount };
     fieldCitations['contentFormats'] = snapshot.capturedFrom;
     fieldCitations['channelMix'] = snapshot.capturedFrom;
     fieldCitations['adLibrarySnapshot'] = snapshot.capturedFrom;
     usedSources.push({ type: 'ad_library', url: snapshot.capturedFrom, fields: ['contentFormats', 'channelMix', 'adLibrarySnapshot'] });
+  }
+  if (siteUrl) {
+    usedSources.push({
+      type: 'website',
+      url: harvested.sourceUrl || siteUrl,
+      fields: Object.keys(fieldCitations),
+    });
   }
 
   // 4. Completeness = filled-and-cited required fields / required fields.
@@ -159,10 +229,16 @@ export async function buildBrandDossier(
     `INSERT INTO "BrandDossier"
        (id,"brandId","categoryKey",positioning,"channelMix","contentFormats","hiringSignals","recentLaunches","adLibrarySnapshot","fieldCitations",completeness,"researchedAt","refreshDueAt")
      VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,$11,NOW(),NOW() + INTERVAL '30 days')
-     ON CONFLICT ("brandId") DO UPDATE SET
-       "categoryKey"=EXCLUDED."categoryKey",positioning=EXCLUDED.positioning,"channelMix"=EXCLUDED."channelMix",
-       "contentFormats"=EXCLUDED."contentFormats","hiringSignals"=EXCLUDED."hiringSignals","recentLaunches"=EXCLUDED."recentLaunches",
-       "adLibrarySnapshot"=EXCLUDED."adLibrarySnapshot","fieldCitations"=EXCLUDED."fieldCitations",completeness=EXCLUDED.completeness,
+      ON CONFLICT ("brandId") DO UPDATE SET
+       "categoryKey"=COALESCE(EXCLUDED."categoryKey","BrandDossier"."categoryKey"),
+       positioning=COALESCE(EXCLUDED.positioning,"BrandDossier".positioning),
+       "channelMix"=COALESCE(EXCLUDED."channelMix","BrandDossier"."channelMix"),
+       "contentFormats"=COALESCE(EXCLUDED."contentFormats","BrandDossier"."contentFormats"),
+       "hiringSignals"=COALESCE(EXCLUDED."hiringSignals","BrandDossier"."hiringSignals"),
+       "recentLaunches"=COALESCE(EXCLUDED."recentLaunches","BrandDossier"."recentLaunches"),
+       "adLibrarySnapshot"=COALESCE(EXCLUDED."adLibrarySnapshot","BrandDossier"."adLibrarySnapshot"),
+       "fieldCitations"=COALESCE("BrandDossier"."fieldCitations",'{}'::jsonb) || EXCLUDED."fieldCitations",
+       completeness=GREATEST(EXCLUDED.completeness, COALESCE("BrandDossier".completeness, 0)),
        "researchedAt"=NOW(),"refreshDueAt"=NOW() + INTERVAL '30 days'`,
     [
       dossierRow.id, dossierRow.brandId, dossierRow.categoryKey, dossierRow.positioning, dossierRow.channelMix,

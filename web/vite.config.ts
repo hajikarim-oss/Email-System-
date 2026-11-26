@@ -27,6 +27,7 @@ import { handleTallyApi } from "../server/tally/apiHandler";
 import creatorsHandler from "../api/creators/index";
 import brainHandler from "../api/brain";
 import apolloHandler from "../api/apollo";
+import { handleMcpHttp } from "../server/mcp";
 import { readSnapshot, writeSnapshot } from "../server/snapshotCache";
 
 const cjsRequire = createRequire(import.meta.url);
@@ -2974,6 +2975,19 @@ function databaseIntelligencePlugin() {
                         error: unavailable ? "database_unavailable" : err.message,
                         message: unavailable ? "The live database is not reachable." : err.message,
                     }));
+                }
+            });
+
+            // 11. Master-Only MCP Server & ChatGPT OpenAPI 3.1 Connector
+            server.middlewares.use("/api/mcp", async (req: any, res: any) => {
+                try {
+                    const sub = req.url || "";
+                    req.url = `/api/mcp${sub.startsWith("/") ? sub : `/${sub}`}`;
+                    await handleMcpHttp(req, res);
+                } catch (err: any) {
+                    console.error("[DatabaseIntelligencePlugin] mcp error:", err);
+                    res.writeHead(500, { "Content-Type": "application/json" });
+                    res.end(JSON.stringify({ error: err?.message || "MCP error" }));
                 }
             });
         },

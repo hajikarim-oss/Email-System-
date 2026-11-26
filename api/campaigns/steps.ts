@@ -28,7 +28,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 position: s.stepNumber,
                 name: s.stepNumber === 1 ? "First email" : `Follow-up ${s.stepNumber - 1}`,
                 subject: s.subject || "",
-                body_plain: (s.bodyTemplate || "").replace(/<[^>]+>/g, ""),
+                body_plain: (s.bodyTemplate || "")
+                    .replace(/<br\s*\/?>/gi, "\n")
+                    .replace(/<\/p>\s*<p[^>]*>/gi, "\n\n")
+                    .replace(/<\/(?:p|div)>/gi, "\n\n")
+                    .replace(/<[^>]+>/g, "")
+                    .replace(/\n{3,}/g, "\n\n")
+                    .trim(),
                 body_html: s.bodyTemplate || "",
                 wait_after: s.delayDays || (s.stepNumber === 1 ? 0 : 3),
                 created_at: s.createdAt,

@@ -137,6 +137,129 @@ export default function CampaignTemplateEditor({
     const [initialSnapshot, setInitialSnapshot] = useState<string>(JSON.stringify(initialSteps));
     const [hasUserEdited, setHasUserEdited] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [pieRunning, setPieRunning] = useState(false);
+    const [pieSummary, setPieSummary] = useState<any | null>(null);
+    const [previewLeadIdx, setPreviewLeadIdx] = useState(0);
+
+    // Load existing enrolled leads for this campaign so Live Lead Switcher works immediately
+    useEffect(() => {
+        if (!campaignId) return;
+        let cancelled = false;
+        fetch(`/api/intelligence/contacts?campaign_ids=${encodeURIComponent(campaignId)}&limit=100`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json) => {
+                if (cancelled || !json || !Array.isArray(json.data) || json.data.length === 0) return;
+                setPieSummary((prev: any) => {
+                    if (prev) return prev;
+                    const mapped = json.data.map((c: any) => {
+                        const cf = c.custom_fields || {};
+                        return {
+                            leadId: c.id,
+                            email: c.email,
+                            name: `${c.first_name || ""} ${c.last_name || ""}`.trim() || c.email,
+                            company: c.company || c.domain || "Brand",
+                            role: c.title || cf.role || "Decision Maker",
+                            categoryKey: cf.category || "general_b2c",
+                            pieSource: cf.pie_source || undefined,
+                            holdReason: cf.pie_hold_reasons || undefined,
+                            custom_fields: cf,
+                            pieMergeFields: cf.pie_subject ? cf : undefined,
+                        };
+                    });
+                    const gd = mapped.filter((m: any) => m.pieSource === "GAP_DERIVED").length;
+                    const fb = mapped.filter((m: any) => m.pieSource === "FAST_FALLBACK_ASSEMBLY").length;
+                    const hd = mapped.filter((m: any) => m.pieSource === "HELD").length;
+                    return {
+                        campaignId,
+                        totalLeads: mapped.length,
+                        uniqueBrands: new Set(mapped.map((m: any) => m.company)).size,
+                        gapDerivedCount: gd,
+                        fastFallbackCount: fb,
+                        heldForHumanReviewCount: hd,
+                        holdBreakdown: {},
+                        proofBreakdown: {},
+                        leads: mapped,
+                    };
+                });
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [campaignId]);
+
+    const handleRunPiePersonalization = async () => {
+        if (!campaignId) return;
+        setPieRunning(true);
+        try {
+            const res = await fetch("/api/brain/pie/personalize-campaign", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ campaignId, persist: true, limit: 500 }),
+            });
+            const data = await res.json();
+            if (!res.ok || data.error) {
+                toast.error(data.error || "PIE personalization failed");
+                return;
+            }
+            setPieSummary(data);
+            setPreviewLeadIdx(0);
+            toast.success(
+                `PIE Run Complete: ${data.gapDerivedCount} Gap-Derived · ${data.fastFallbackCount} Fast Fallback · ${data.heldForHumanReviewCount} Held for Review`
+            );
+        } catch (err: any) {
+            toast.error(err?.message || "Failed to run PIE personalization");
+        } finally {
+            setPieRunning(false);
+        }
+    };
+
+    const handleApplyPieMergeSkeleton = () => {
+        setHasUserEdited(true);
+        const sig = `<div style="margin-top: 20px; font-family: Arial, Helvetica, sans-serif; font-size: 13.5px; color: #555555; line-height: 1.5;">
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Kind Regards,</p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Influencer Relations Team</p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Contact: <a href="tel:+919136852949" style="color: #1155cc; text-decoration: underline;">+91 9136852949</a></p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">TheBoredMonkey</p>
+  <p style="margin: 0 0 12px 0; color: #666666; font-size: 13.5px;">Website: <a href="https://www.theboredmonkey.com/" target="_blank" style="color: #1155cc; text-decoration: underline;">https://www.theboredmonkey.com/</a></p>
+  <div style="margin-top: 8px;">
+    <a href="https://www.theboredmonkey.com/" target="_blank" style="display: block; text-decoration: none; margin-bottom: 8px;">
+      <img referrerpolicy="no-referrer" src="https://ci3.googleusercontent.com/mail-sig/AIorK4yodueS0TJvwOgcLdSfhmbwGCiLGM59x4KSMKgSGehDUu_WTpJpBePnKhA1bVnk-WyVGDPD32XEmmRF" width="175" alt="TheBoredMonkey Creations & Connections" style="display: block; border: 0; height: auto;" />
+    </a>
+    <img referrerpolicy="no-referrer" src="https://ci3.googleusercontent.com/mail-sig/AIorK4yht7X8br1K9tiI9YpjWY1Sg1ZD2BCFODhgKUeB3_U66VPxN0_6OTgPAJJu7lecH356Qyh6L-rkKMOY" width="340" alt="TheBoredMonkey Portfolio Showcase" style="display: block; border: 0; height: auto;" />
+  </div>
+</div>`;
+        const step1Html = `<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">Hi {{firstName}},</p>
+<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">Hope you're doing well!</p>
+<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">{{pie_opening_hook}}</p>
+<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">{{pie_playbook_body}}</p>
+<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">{{pie_cta}}</p>
+<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">Looking forward to connecting!</p>
+${sig}`;
+        const step2Html = `<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">{{pie_followup_1}}</p>
+${sig}`;
+        setSteps((prev) => [
+            {
+                id: prev[0]?.id || `stp_${Date.now()}_1`,
+                stepNumber: 1,
+                name: "First email",
+                subject: "{{pie_subject}}",
+                body_plain: "Hi {{firstName}},\n\nHope you're doing well!\n\n{{pie_opening_hook}}\n\n{{pie_playbook_body}}\n\n{{pie_cta}}\n\nLooking forward to connecting!",
+                body_html: step1Html,
+                wait_after: 0,
+            },
+            {
+                id: prev[1]?.id || `stp_${Date.now()}_2`,
+                stepNumber: 2,
+                name: "Follow-up 1",
+                subject: "Re: {{pie_subject}}",
+                body_plain: "{{pie_followup_1}}",
+                body_html: step2Html,
+                wait_after: prev[1]?.wait_after || 2,
+            },
+        ]);
+        toast.success("Loaded PIE Paragraph Merge-Tag Skeleton ({{pie_subject}}, {{pie_opening_hook}}, {{pie_playbook_body}}). Switch to Preview Email to flip through each lead!");
+    };
 
     // Sync remote data into local state as long as user hasn't made unsaved manual edits
     useEffect(() => {
@@ -352,6 +475,73 @@ export default function CampaignTemplateEditor({
                 </div>
             </div>
 
+            {/* PIE Hybrid Personalization Bar & Honest 3-Bucket Breakdown Strip */}
+            <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs space-y-3.5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <SparklesIcon className="w-4 h-4 text-amber-600" />
+                            <h3 className="text-[13.5px] font-semibold text-slate-900">
+                                PIE Lead-Level Personalization (Gap-Derived Primary + Validated Fast Fallback)
+                            </h3>
+                        </div>
+                        <p className="text-[11.5px] text-slate-500 mt-0.5">
+                            Uses <strong>Gap-Derived diagnosis</strong> where a researched BrandDossier + validated Gap exist, and <strong>Fast Fallback Assembly</strong> (with 3 pre-generation guards, 10-point validator & approved proofs only) where they do not. Any guard/validator trip is held in <strong>HELD</strong> for human review.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={handleApplyPieMergeSkeleton}
+                            className="h-8 px-3 rounded-lg border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11.5px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                            title="Load {{pie_subject}}, {{pie_opening_hook}}, {{pie_playbook_body}} skeleton into sequence"
+                        >
+                            Use PIE Merge Skeleton
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleRunPiePersonalization}
+                            disabled={pieRunning}
+                            className="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11.5px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                            <SparklesIcon className={cn("w-3.5 h-3.5 text-amber-300", pieRunning && "animate-spin")} />
+                            {pieRunning ? "Running PIE Diagnosis & Validator…" : "⚡ Run PIE Personalization on Campaign Leads"}
+                        </button>
+                    </div>
+                </div>
+
+                {pieSummary && pieSummary.totalLeads > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
+                        <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80">
+                            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">Enrolled Scope</div>
+                            <div className="text-[14px] font-bold text-slate-900 mt-0.5">
+                                {pieSummary.totalLeads} Leads · {pieSummary.uniqueBrands} Brands
+                            </div>
+                            <div className="text-[10.5px] text-slate-500">Brand-deduped evaluation</div>
+                        </div>
+                        <div className="px-3 py-2 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
+                            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-emerald-700">🟢 Gap-Derived (Primary)</div>
+                            <div className="text-[14px] font-bold text-emerald-900 mt-0.5">{pieSummary.gapDerivedCount} Leads</div>
+                            <div className="text-[10.5px] text-emerald-700">Researched dossier + cited gap</div>
+                        </div>
+                        <div className="px-3 py-2 rounded-lg bg-blue-50/70 border border-blue-200/80">
+                            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-blue-700">🔵 Fast Fallback (Template)</div>
+                            <div className="text-[14px] font-bold text-blue-900 mt-0.5">{pieSummary.fastFallbackCount} Leads</div>
+                            <div className="text-[10.5px] text-blue-700">Unresearched · Passed guards & validator</div>
+                        </div>
+                        <div className="px-3 py-2 rounded-lg bg-amber-50/80 border border-amber-200/90">
+                            <div className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-800">🟡 Held for Human Review</div>
+                            <div className="text-[14px] font-bold text-amber-900 mt-0.5">{pieSummary.heldForHumanReviewCount} Leads</div>
+                            <div className="text-[10.5px] text-amber-800 truncate" title={ JSON.stringify(pieSummary.holdBreakdown || {}) }>
+                                {Object.keys(pieSummary.holdBreakdown || {}).length > 0
+                                    ? Object.entries(pieSummary.holdBreakdown).map(([k, v]) => `${k}: ${v}`).join(" · ")
+                                    : "Enterprise / Category Uncertain / Validator"}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+
             {/* Email Steps List */}
             <div className="space-y-6">
                 <AnimatePresence initial={false}>
@@ -460,6 +650,10 @@ export default function CampaignTemplateEditor({
                                             ? "Hi {{firstName}},\n\nNoticed {{company}} is ..."
                                             : "Just following up on my previous email..."
                                     }
+                                    previewLead={pieSummary?.leads?.[previewLeadIdx] || null}
+                                    previewLeadsList={pieSummary?.leads || []}
+                                    previewLeadIndex={previewLeadIdx}
+                                    onSelectPreviewLeadIndex={setPreviewLeadIdx}
                                 />
                             </div>
                         </motion.div>

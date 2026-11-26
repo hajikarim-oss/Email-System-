@@ -21,6 +21,10 @@ interface RichEmailEditorProps {
     isFollowUp?: boolean;
     stepIndex?: number;
     placeholder?: string;
+    previewLead?: any;
+    previewLeadsList?: any[];
+    previewLeadIndex?: number;
+    onSelectPreviewLeadIndex?: (idx: number) => void;
 }
 
 function derivePlainText(html: string): string {
@@ -80,6 +84,10 @@ export function RichEmailEditor({
     isFollowUp = false,
     stepIndex = 0,
     placeholder = "Hi {{.FirstName}},\n\nNoticed {{.Company}} is ...",
+    previewLead,
+    previewLeadsList = [],
+    previewLeadIndex = 0,
+    onSelectPreviewLeadIndex,
 }: RichEmailEditorProps) {
     const [viewTab, setViewTab] = React.useState<"edit" | "preview">("edit");
     const [mode, setMode] = React.useState<"visual" | "code">("visual");
@@ -241,28 +249,43 @@ export function RichEmailEditor({
         }
     };
 
-    // Render preview with sample contact tokens replaced smoothly
+    // Render preview with real selected campaign lead tokens (including PIE paragraph merge blocks) or sample fallback
     const renderEvaluatedContent = (rawText: string) => {
         if (!rawText) return "";
         let out = cleanVariableBadges(rawText);
-        // Ensure no-referrer policy on all images in preview so Google-hosted signatures load
         out = ensureNoReferrerImages(out);
-        // Evaluate conditionals like {{if .Company}}...{{end}}
         out = out.replace(/\{\{\s*if\s+\.?Company\s*\}\}([\s\S]*?)\{\{\s*end\s*\}\}/gi, "$1");
+
+        const cf = previewLead?.pieMergeFields || previewLead?.custom_fields || previewLead?.customData || {};
+        const pFirst = (previewLead?.name ? String(previewLead.name).split(/\s+/)[0] : previewLead?.first_name || previewLead?.firstName || cf.firstName || cf.first_name || "Karim");
+        const pLast = (previewLead?.name ? String(previewLead.name).split(/\s+/).slice(1).join(" ") : previewLead?.last_name || previewLead?.lastName || cf.lastName || cf.last_name || "Beldaar");
+        const pCompany = previewLead?.company || previewLead?.company_name || cf.company || cf.company_name || "PhonePe";
+        const pRole = previewLead?.role || previewLead?.title || cf.title || cf.role || "Marketing Partnerships";
+        const pCat = previewLead?.categoryKey || cf.category || "Consumer Brand";
+
+        // Evaluate PIE paragraph-level merge blocks first
+        if (cf.pie_subject) out = out.replace(/\{\{\s*pie_subject\s*\}\}/gi, String(cf.pie_subject));
+        if (cf.pie_opening_hook) out = out.replace(/\{\{\s*pie_opening_hook\s*\}\}/gi, String(cf.pie_opening_hook));
+        if (cf.pie_playbook_body) out = out.replace(/\{\{\s*pie_playbook_body\s*\}\}/gi, String(cf.pie_playbook_body).replace(/\n/g, "<br/>"));
+        if (cf.pie_case_study) out = out.replace(/\{\{\s*pie_case_study\s*\}\}/gi, String(cf.pie_case_study));
+        if (cf.pie_cta) out = out.replace(/\{\{\s*pie_cta\s*\}\}/gi, String(cf.pie_cta));
+        if (cf.pie_followup_1) out = out.replace(/\{\{\s*pie_followup_1\s*\}\}/gi, String(cf.pie_followup_1).replace(/\n/g, "<br/>"));
+        if (cf.pie_followup_2) out = out.replace(/\{\{\s*pie_followup_2\s*\}\}/gi, String(cf.pie_followup_2).replace(/\n/g, "<br/>"));
+
         // Replace variable tokens seamlessly matching paragraph typography
-        out = out.replace(/\{\{\s*(\.?FirstName|firstName|first_name)\s*\}\}/gi, "Karim");
-        out = out.replace(/\[\s*(First\s*Name|Name)\s*\]/gi, "Karim");
-        out = out.replace(/\{\{\s*(\.?LastName|lastName|last_name)\s*\}\}/gi, "Beldaar");
-        out = out.replace(/\[\s*(Last\s*Name|Surname)\s*\]/gi, "Beldaar");
-        out = out.replace(/\{\{\s*(\.?Company|company|company_name|brand)\s*\}\}/gi, "PhonePe");
-        out = out.replace(/\[\s*(Company\s*Name|Company|Brand\s*Name|Brand)\s*\]/gi, "PhonePe");
-        out = out.replace(/\{\{\s*(\.?role|role|\.?Title|title)\s*\}\}/gi, "Marketing Partnerships");
-        out = out.replace(/\[\s*(Job\s*Title|Title|Role)\s*\]/gi, "Marketing Partnerships");
-        out = out.replace(/\{\{\s*(\.?Handle|handle)\s*\}\}/gi, "@itsmoumita");
-        out = out.replace(/\{\{\s*(\.?Category|category)\s*\}\}/gi, "Lifestyle & Skincare");
-        out = out.replace(/\{\{\s*(\.?Followers|followers)\s*\}\}/gi, "49K");
-        out = out.replace(/\{\{\s*(\.?IntakeFormUrl|IntakeFormUrl|intake_link|form_link|FormLink)\s*\}\}/gi, `${typeof window !== "undefined" ? window.location.origin : "https://app.theboredmonkey.com"}/creator/intake/itsmoumita`);
-        out = out.replace(/\[\s*Form\s*Link\s*\]/gi, `${typeof window !== "undefined" ? window.location.origin : "https://app.theboredmonkey.com"}/creator/intake/itsmoumita`);
+        out = out.replace(/\{\{\s*(\.?FirstName|firstName|first_name)\s*\}\}/gi, pFirst);
+        out = out.replace(/\[\s*(First\s*Name|Name)\s*\]/gi, pFirst);
+        out = out.replace(/\{\{\s*(\.?LastName|lastName|last_name)\s*\}\}/gi, pLast);
+        out = out.replace(/\[\s*(Last\s*Name|Surname)\s*\]/gi, pLast);
+        out = out.replace(/\{\{\s*(\.?Company|company|company_name|brand)\s*\}\}/gi, pCompany);
+        out = out.replace(/\[\s*(Company\s*Name|Company|Brand\s*Name|Brand)\s*\]/gi, pCompany);
+        out = out.replace(/\{\{\s*(\.?role|role|\.?Title|title)\s*\}\}/gi, pRole);
+        out = out.replace(/\[\s*(Job\s*Title|Title|Role)\s*\]/gi, pRole);
+        out = out.replace(/\{\{\s*(\.?Handle|handle)\s*\}\}/gi, cf.handle || "@creator");
+        out = out.replace(/\{\{\s*(\.?Category|category)\s*\}\}/gi, pCat);
+        out = out.replace(/\{\{\s*(\.?Followers|followers)\s*\}\}/gi, cf.followers || "49K");
+        out = out.replace(/\{\{\s*(\.?IntakeFormUrl|IntakeFormUrl|intake_link|form_link|FormLink)\s*\}\}/gi, `${typeof window !== "undefined" ? window.location.origin : "https://tbmoutreach.tech"}/creator/intake/${encodeURIComponent(pFirst.toLowerCase())}`);
+        out = out.replace(/\[\s*Form\s*Link\s*\]/gi, `${typeof window !== "undefined" ? window.location.origin : "https://tbmoutreach.tech"}/creator/intake/${encodeURIComponent(pFirst.toLowerCase())}`);
         return out;
     };
 
@@ -337,11 +360,45 @@ export function RichEmailEditor({
                     </button>
                 </div>
 
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
                     {viewTab === "preview" ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                            ● Live lead preview: Rajdeep More (TheBoredMonkey)
-                        </span>
+                        previewLeadsList.length > 0 && onSelectPreviewLeadIndex ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => onSelectPreviewLeadIndex((previewLeadIndex - 1 + previewLeadsList.length) % previewLeadsList.length)}
+                                    className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px]"
+                                >
+                                    ← Prev
+                                </button>
+                                <select
+                                    value={previewLeadIndex}
+                                    onChange={(e) => onSelectPreviewLeadIndex(Number(e.target.value))}
+                                    className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-800 font-medium text-[11px] max-w-[300px]"
+                                >
+                                    {previewLeadsList.map((ld: any, idx: number) => {
+                                        const src = ld.pieSource || ld.custom_fields?.pie_source || ld.customData?.pie_source || "";
+                                        const tag = src === "GAP_DERIVED" ? "🟢 Gap-Derived" : src === "FAST_FALLBACK_ASSEMBLY" ? "🔵 Fallback" : src === "HELD" ? "🟡 HELD" : "Lead";
+                                        return (
+                                            <option key={ld.leadId || ld.id || idx} value={idx}>
+                                                [{idx + 1}/{previewLeadsList.length}] {tag} · {ld.name || ld.first_name || ld.email} ({ld.company || "Company"})
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                                <button
+                                    type="button"
+                                    onClick={() => onSelectPreviewLeadIndex((previewLeadIndex + 1) % previewLeadsList.length)}
+                                    className="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px]"
+                                >
+                                    Next →
+                                </button>
+                            </div>
+                        ) : (
+                            <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                                ● Live lead preview: {previewLead ? `${previewLead.name || previewLead.email} (${previewLead.company || "Brand"})` : "Rajdeep More (TheBoredMonkey)"}
+                            </span>
+                        )
                     ) : (
                         <span>Rich formatting & template variables enabled</span>
                     )}
@@ -351,6 +408,34 @@ export function RichEmailEditor({
             {viewTab === "preview" ? (
                 /* Actual Email Inbox Preview View */
                 <div className="border border-slate-200 rounded-lg overflow-hidden bg-white shadow-xs">
+                    {/* PIE Origin / Guard Banner on Preview */}
+                    {previewLead && (previewLead.pieSource || previewLead.custom_fields?.pie_source) && (
+                        <div className={cn(
+                            "px-4 py-2 text-[11.5px] border-b flex flex-wrap items-center justify-between gap-2",
+                            (previewLead.pieSource || previewLead.custom_fields?.pie_source) === "GAP_DERIVED"
+                                ? "bg-emerald-50/90 border-emerald-200 text-emerald-900"
+                                : (previewLead.pieSource || previewLead.custom_fields?.pie_source) === "HELD"
+                                ? "bg-amber-50/90 border-amber-200 text-amber-900"
+                                : "bg-blue-50/90 border-blue-200 text-blue-900"
+                        )}>
+                            <div className="font-medium">
+                                {(previewLead.pieSource || previewLead.custom_fields?.pie_source) === "GAP_DERIVED" && (
+                                    <span>🟢 <strong>Gap-Derived (Consultant-Grade Diagnosis)</strong> — Grounded in researched BrandDossier & validated Gap chain</span>
+                                )}
+                                {(previewLead.pieSource || previewLead.custom_fields?.pie_source) === "FAST_FALLBACK_ASSEMBLY" && (
+                                    <span>🔵 <strong>Fast Fallback (Template-Assembled)</strong> — Brand has no gap dossier yet; passed 3 guards & 10-point validator</span>
+                                )}
+                                {(previewLead.pieSource || previewLead.custom_fields?.pie_source) === "HELD" && (
+                                    <span>🟡 <strong>HELD FOR HUMAN REVIEW</strong> — Guard/Validator tripped: {(previewLead.holdReason || previewLead.custom_fields?.pie_hold_reasons || ["review_required"]).join(", ")}</span>
+                                )}
+                            </div>
+                            {(previewLead.citedProof?.clientName || previewLead.custom_fields?.pie_cited_proof) && (
+                                <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white/80 border border-black/10">
+                                    Approved Proof: {previewLead.citedProof ? `${previewLead.citedProof.clientName} (${previewLead.citedProof.metricRaw})` : previewLead.custom_fields?.pie_cited_proof}
+                                </span>
+                            )}
+                        </div>
+                    )}
                     {/* Email Header */}
                     <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200">
                         <div className="flex items-start justify-between gap-3">
@@ -360,11 +445,11 @@ export function RichEmailEditor({
                                 </div>
                                 <div>
                                     <div className="flex items-center gap-1.5">
-                                        <span className="text-[13px] font-semibold text-slate-900">Haji Karim</span>
+                                        <span className="text-[13px] font-semibold text-slate-900">TheBoredMonkey Outreach</span>
                                         <span className="text-[11.5px] text-slate-400">&lt;haji.karim@theboredmonkey.com&gt;</span>
                                     </div>
                                     <div className="text-[11.5px] text-slate-500">
-                                        To: <span className="text-slate-800 font-medium">Rajdeep More</span> &lt;hajikarimbeldaar@gmail.com&gt;
+                                        To: <span className="text-slate-800 font-medium">{previewLead ? (previewLead.name || previewLead.first_name || previewLead.email) : "Rajdeep More"}</span> &lt;{previewLead?.email || "hajikarimbeldaar@gmail.com"}&gt;
                                     </div>
                                 </div>
                             </div>
@@ -618,7 +703,7 @@ export function RichEmailEditor({
                         onInput={handleInput}
                         onPaste={handlePaste}
                         data-placeholder={placeholder}
-                        className="min-h-[160px] max-h-[360px] overflow-y-auto px-3 py-2.5 bg-white text-[14px] text-slate-900 outline-none leading-[1.5] focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 empty:before:pointer-events-none selection:bg-[#FFF3B0]"
+                        className="min-h-[160px] max-h-[360px] overflow-y-auto px-3 py-2.5 bg-white text-[14px] text-slate-900 outline-none leading-[1.6] focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 empty:before:pointer-events-none selection:bg-[#FFF3B0] [&_p]:mb-3.5 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6"
                         style={{
                             minHeight: stepIndex === 0 ? "180px" : "120px", fontFamily: "Arial, Helvetica, sans-serif", fontSize: "14px", lineHeight: "1.5", color: "#222222",
                         }}

@@ -73,6 +73,7 @@ import { reconcileSmartleadMailboxes } from "../server/smartleadSync";
 import { syncSentEvents } from "../server/sentEventsSync";
 import creatorsHandler from "./creators";
 import brainHandler from "./brain";
+import { handleMcpHttp } from "../server/mcp";
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => unknown | Promise<unknown>;
 
@@ -82,6 +83,8 @@ type Handler = (req: IncomingMessage, res: ServerResponse) => unknown | Promise<
 const routes: Record<string, Handler> = {
     "/api/analytics/dashboard": analyticsDashboard,
     "/api/analytics/report": analyticsReport,
+    "/api/mcp": handleMcpHttp,
+    "/api/mcp/openapi.json": handleMcpHttp,
     "/api/campaigns/stats": campaignStats,
     "/api/campaigns/analytics": campaignAnalytics,
     "/api/intelligence/mailboxes": intelligenceMailboxes,
@@ -230,6 +233,7 @@ const prefixes: [string, Handler][] = [
     ["/api/v1/creator/intake", creatorsHandler],
     ["/api/tally", handleTallyApi],
     ["/api/brain", brainHandler],
+    ["/api/mcp", handleMcpHttp],
 ];
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
