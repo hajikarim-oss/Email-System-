@@ -1415,9 +1415,9 @@ export default function CreatorsTable() {
                                         </div>
                                     </td>
 
-                                    {/* Category, Brand & Location */}
-                                    <td className="px-3 py-2">
-                                        <div className="flex flex-col gap-0.5">
+                                    {/* Category, Sub-Niches, Languages & Location */}
+                                    <td className="px-3 py-2 max-w-[235px]">
+                                        <div className="flex flex-col gap-1">
                                             <div className="flex items-center gap-1 flex-wrap">
                                                 <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold border w-fit ${catStyle.bg} ${catStyle.text} ${catStyle.border}`}>
                                                     {c.category}
@@ -1427,7 +1427,27 @@ export default function CreatorsTable() {
                                                         {c.brandAffinity}
                                                     </span>
                                                 )}
+                                                {(c.languages || []).slice(0, 3).map((lang: string) => (
+                                                    <span
+                                                        key={lang}
+                                                        className="inline-block px-1.5 py-0.2 rounded text-[9.5px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/80"
+                                                    >
+                                                        {lang}
+                                                    </span>
+                                                ))}
                                             </div>
+                                            {Array.isArray(c.subGenres) && c.subGenres.length > 0 && (
+                                                <div className="flex flex-wrap gap-1">
+                                                    {c.subGenres.slice(0, 3).map((sg: string) => (
+                                                        <span
+                                                            key={sg}
+                                                            className="text-[9.5px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-medium"
+                                                        >
+                                                            {sg}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
                                             {c.city ? (
                                                 <span className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-1">
                                                     <MapPinIcon className="w-2.5 h-2.5 text-slate-400" />

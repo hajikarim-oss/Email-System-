@@ -74,18 +74,76 @@ function resolveIndianAgencyFromBio(bioText: string): { agencyName: string; agen
 }
 
 /**
- * LLM Multi-Post Caption & Bio Semantic Analyst (gpt-4o-mini):
- * Analyzes the creator's bio + last 6-8 Reel/Post captions to determine:
+ * Deterministic Indian Script, Regional Hashtag & Hinglish/Romanized Phrase Detector:
+ * Never guesses from surnames! Only detects actual Indic Unicode characters, regional hashtags,
+ * or unmistakable Romanized Indian spoken words in fullName, bio, captions, or Linktree.
+ */
+export function detectContentLanguagesFromText(params: {
+    fullName?: string;
+    bio?: string;
+    captions?: string[];
+    externalContext?: string;
+}): string[] {
+    const combined = `${params.fullName || ""}\n${params.bio || ""}\n${(params.captions || []).join("\n")}\n${params.externalContext || ""}`;
+    const lower = combined.toLowerCase();
+    const detected = new Set<string>();
+
+    // 1. Indic Unicode script ranges
+    if (/[\u0900-\u097F]/.test(combined)) detected.add("Hindi");
+    if (/[\u0B80-\u0BFF]/.test(combined)) detected.add("Tamil");
+    if (/[\u0C00-\u0C7F]/.test(combined)) detected.add("Telugu");
+    if (/[\u0D00-\u0D7F]/.test(combined)) detected.add("Malayalam");
+    if (/[\u0C80-\u0CFF]/.test(combined)) detected.add("Kannada");
+    if (/[\u0980-\u09FF]/.test(combined)) detected.add("Bengali");
+    if (/[\u0A80-\u0AFF]/.test(combined)) detected.add("Gujarati");
+    if (/[\u0A00-\u0A7F]/.test(combined)) detected.add("Punjabi");
+
+    // 2. Explicit language mentions & regional hashtags (e.g. "Hindi automotive", "#marathireels", "#tamilcreator")
+    if (/\b(?:hindi|hindireels|hindicreator|hindivideo|desi)\b/i.test(lower)) detected.add("Hindi");
+    if (/\b(?:marathi|marathireels|marathimulgi|marathicreator|maharashtrian)\b/i.test(lower)) detected.add("Marathi");
+    if (/\b(?:tamil|tamilreels|tamilcreator|tamilnadu|chennaifoodie|kovai|romba\s+nalla|vanakkam)\b/i.test(lower)) detected.add("Tamil");
+    if (/\b(?:telugu|telugureels|telugucreator|hyderabadfoodie|tollywood)\b/i.test(lower)) detected.add("Telugu");
+    if (/\b(?:malayalam|mallu|mallugram|keralagram|kochi|adipoli|malayali)\b/i.test(lower)) detected.add("Malayalam");
+    if (/\b(?:kannada|kannadareels|kannadiga|nammabengaluru)\b/i.test(lower)) detected.add("Kannada");
+    if (/\b(?:bengali|bangla|kolkatadiaries|bong)\b/i.test(lower)) detected.add("Bengali");
+    if (/\b(?:gujarati|gujju|gujjugram|ahmedabadfoodie)\b/i.test(lower)) detected.add("Gujarati");
+    if (/\b(?:punjabi|punjabireels|chandigarhblogger|gabru|mutiyaar)\b/i.test(lower)) detected.add("Punjabi");
+
+    // 3. Romanized Hindi / Hinglish conversational tokens in display name, bio, or captions (e.g. "Aapka Auto Expert", "Ghumantu", "Kya aapko")
+    const hinglishTokensRe =
+        /\b(?:aapka|aapki|aapke|kya|kaise|kaisa|kaisi|humara|hamara|tumhara|apna|apni|apne|dekho|dekhiye|suno|batao|jaanlo|jaaniye|karo|kariye|bhai|yaar|dosto|doston|zindagi|dil|pyaar|desh|sasta|mehnga|jugad|jugaad|ghumantu|ghoomna|khaana|khana|bachat|paisa|paise|gaadi|carwale|bikewale|seekho|samjho|sach|झूठ)\b/i;
+    if (hinglishTokensRe.test(lower)) {
+        detected.add("Hindi");
+        detected.add("Hinglish");
+    }
+
+    // 4. English check
+    if (/[a-zA-Z]{4,}/.test(combined)) {
+        detected.add("English");
+    }
+
+    return detected.size > 0 ? Array.from(detected) : ["English"];
+}
+
+/**
+ * LLM Multi-Post Caption, Handle, Display Name & Bio Semantic Analyst (gpt-4o-mini):
+ * Analyzes the creator's handle + display name + bio + Linktree/website titles + last 8-10 Reel/Post captions to determine:
  * - accountType: HUMAN_CREATOR vs BRAND_STORE vs MEME_PAGE
  * - originRegion: INDIA vs INDIAN_DIASPORA vs FOREIGN
- * - primaryCategory (from our 31 agency categories) & subNiches (3-6 specific micro-niches)
- * - contentLanguages: NEVER guesses from surname! Detects English, Romanized Indian phrases (Hinglish, Tanglish, Tenglish, Manglish, Roman Marathi), regional scripts, or regional hashtags across the 6-8 posts.
+ * - primaryCategory (strictly validated against our 42 official TBM categories) & subNiches (3-5 specific micro-niches & video types)
+ * - contentFormats: e.g. ["Reels", "Car Reviews", "Product Walkthroughs"]
+ * - contentLanguages: Detects English, Hindi, Hinglish, and regional Indian languages from display name phrases (e.g. "Aapka Auto Expert"), bio, captions, and scripts.
+ * - detectedCity & detectedState: From bio, Linktree/website, captions, or known creator base in India.
+ * - agencyPitchSummary: 1-2 line crisp brief explaining what kind of Reels/Videos/Posts they create.
  */
 export async function analyzeCreatorBioAndCaptionsWithLlm(params: {
     handle: string;
     fullName?: string;
     bio?: string;
     city?: string | null;
+    externalUrl?: string | null;
+    externalContext?: string | null;
+    mediaTypes?: string[];
     recentCaptions?: string[];
 }): Promise<{
     accountType: "HUMAN_CREATOR" | "BRAND_STORE" | "MEME_PAGE";
@@ -104,12 +162,21 @@ export async function analyzeCreatorBioAndCaptionsWithLlm(params: {
             openAiKey = envText.match(/^\s*OPENAI_API_KEY\s*=\s*(.+)\s*$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") || "";
         } catch {}
     }
-    if (!openAiKey) return null;
 
-    const captions = (params.recentCaptions || []).filter(Boolean).slice(0, 7);
-    if (!params.bio && captions.length === 0) return null;
+    const captions = (params.recentCaptions || []).filter(Boolean).slice(0, 8);
+    const heuristicLanguages = detectContentLanguagesFromText({
+        fullName: params.fullName,
+        bio: params.bio,
+        captions,
+        externalContext: params.externalContext || "",
+    });
 
-    const validCategories = TBM_CREATOR_CATEGORIES.map((c) => c.category).join(", ");
+    if (!openAiKey || (!params.bio && !params.fullName && captions.length === 0)) {
+        return null;
+    }
+
+    const validCategoryNames = TBM_CREATOR_CATEGORIES.map((c) => c.category);
+    const validCategoriesList = validCategoryNames.join(", ");
 
     try {
         const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -126,14 +193,23 @@ export async function analyzeCreatorBioAndCaptionsWithLlm(params: {
                     {
                         role: "system",
                         content: `You are a Principal Indian Influencer Marketing Agency Analyst.
-Analyze the Instagram creator based ONLY on their bio and recent post/Reel captions.
+Analyze the Instagram creator based on their @handle, fullName, bio, Linktree/website titles, recent media types (REELS/VIDEO/CAROUSEL), and recent 8 post/Reel captions.
 CRITICAL RULES:
-1. NEVER guess contentLanguages from the creator's first name or surname.
-2. Note that most Indian creators write captions in English or mix Romanized Indian sentences inside English captions (Hinglish e.g. "Agar aap...", Tanglish e.g. "Romba nalla...", Manglish e.g. "Adipoli...", Tenglish, Roman Marathi, Roman Punjabi, Roman Bengali) or use regional hashtags (#tamilcreator, #marathireels, #mallugram, #chennaifoodie).
-3. If the captions are written purely in standard English with no regional script, Romanized regional sentences, or regional language hashtags, set contentLanguages to ["English"].
-4. Choose primaryCategory from: [${validCategories}]. Infer primaryCategory and 3-5 specific subNiches primarily from what their recent 6-8 Reel captions are actually about.
-5. Set accountType to "HUMAN_CREATOR" for individual creators/doctors/bloggers, "BRAND_STORE" for company/shop/brand/salon/clinic pages, or "MEME_PAGE" for anonymous meme/repost pages.
-6. Set originRegion to "INDIA" if based in India, "INDIAN_DIASPORA" if an Indian-origin/NRI creator living abroad (UAE, UK, USA, Canada, Australia, Singapore), or "FOREIGN" if non-Indian.
+1. Choose primaryCategory STRICTLY from this exact list: [${validCategoriesList}].
+   - If the handle, display name, bio, or captions are about cars, SUVs, car reviews, car care, or automotive news (e.g. @motoroctane, "Aapka Auto Expert", Tata/Mahindra/Hyundai/MG/EVs), you MUST choose "Automotive (Cars)" (or "Automotive (Bikes)" for bikes/motovlogs, "Automotive (EV)" for pure EV channels) — NEVER classify an automotive creator as "Finance" just because captions mention car price, value for money, or cost!
+   - Weight the @handle, fullName, and bio Topic FIRST, then verify with the 8 recent Reel captions.
+2. Provide 3 to 5 specific subNiches describing the exact kind of Videos, Reels, or Posts they make (e.g. ["Car Reviews", "Automotive News", "Car-Buying Advice", "SUV & EV Comparisons"] or ["GRWM Reels", "Affordable Skincare Reviews", " Sunscreen Tests"]).
+3. Content Languages:
+   - NEVER guess language from a person's surname (e.g. Sharma, Nair, Reddy).
+   - DO check fullName, bio, captions, and externalContext for Romanized Hindi / Hinglish words (e.g. "Aapka Auto Expert" -> "Aapka" is Hinglish/Hindi; "Ghumantu", "Desi", "Kya aapko"), Devanagari/regional scripts, regional hashtags, or well-known Indian creator language (e.g. MotorOctane is India's largest Hindi/Hinglish & English automotive channel).
+   - Include all applicable languages from: ["English", "Hindi", "Hinglish", "Marathi", "Tamil", "Telugu", "Malayalam", "Kannada", "Bengali", "Gujarati", "Punjabi"].
+4. Location (detectedCity & detectedState):
+   - Extract the Indian city and state if mentioned or implied in bio, captions, externalContext, or if the creator/channel is a well-known Indian creator with a known HQ city (e.g. MotorOctane -> "Navi Mumbai", "Maharashtra"; Brotomotiv Pune/Gurugram/Delhi). Otherwise return null.
+5. Account Type:
+   - Set accountType to "HUMAN_CREATOR" for individual creators, bloggers, reviewers, educators, doctors, and creator-led media channels (like MotorOctane, TechBurner, CurlyTales).
+   - Set "BRAND_STORE" only for commercial shops, D2C product stores, salons, or clinics selling products/services without creator content.
+   - Set "MEME_PAGE" for anonymous meme/repost pages.
+6. Write a concise 1-2 sentence agencyPitchSummary describing what kind of Reels/Videos/Posts they create, their niche, and language vibe.
 Return JSON: { "accountType": "HUMAN_CREATOR"|"BRAND_STORE"|"MEME_PAGE", "originRegion": "INDIA"|"INDIAN_DIASPORA"|"FOREIGN", "primaryCategory": string, "subNiches": string[], "contentLanguages": string[], "detectedCity": string|null, "detectedState": string|null, "agencyPitchSummary": string }`,
                     },
                     {
@@ -143,22 +219,40 @@ Return JSON: { "accountType": "HUMAN_CREATOR"|"BRAND_STORE"|"MEME_PAGE", "origin
                             fullName: params.fullName,
                             bio: params.bio,
                             knownCity: params.city,
+                            externalUrl: params.externalUrl,
+                            externalPageTitlesAndHeadings: params.externalContext,
+                            recentMediaTypes: params.mediaTypes,
                             recentPostAndReelCaptions: captions,
                         }),
                     },
                 ],
             }),
-            signal: AbortSignal.timeout(9000),
+            signal: AbortSignal.timeout(10000),
         });
         if (!res.ok) return null;
         const data = (await res.json()) as any;
         const parsed = JSON.parse(data?.choices?.[0]?.message?.content || "{}");
+
+        // Validate primaryCategory against official list (case-insensitive fallback)
+        let validatedCategory: string | undefined;
+        if (parsed.primaryCategory) {
+            const exact = validCategoryNames.find((c) => c.toLowerCase() === String(parsed.primaryCategory).trim().toLowerCase());
+            validatedCategory = exact || undefined;
+        }
+
+        const mergedLanguages = Array.from(
+            new Set([
+                ...(Array.isArray(parsed.contentLanguages) ? parsed.contentLanguages : []),
+                ...heuristicLanguages,
+            ])
+        ).filter(Boolean);
+
         return {
             accountType: parsed.accountType || "HUMAN_CREATOR",
             originRegion: parsed.originRegion || "INDIA",
-            primaryCategory: parsed.primaryCategory || undefined,
-            subNiches: Array.isArray(parsed.subNiches) ? parsed.subNiches : [],
-            contentLanguages: Array.isArray(parsed.contentLanguages) && parsed.contentLanguages.length > 0 ? parsed.contentLanguages : ["English"],
+            primaryCategory: validatedCategory,
+            subNiches: Array.isArray(parsed.subNiches) ? parsed.subNiches.slice(0, 6) : [],
+            contentLanguages: mergedLanguages.length > 0 ? mergedLanguages : ["English"],
             detectedCity: parsed.detectedCity || null,
             detectedState: parsed.detectedState || null,
             agencyPitchSummary: parsed.agencyPitchSummary || undefined,
@@ -200,56 +294,61 @@ const COLLAB_TAGS = [
 
 // 42 Official TBM Categories from Creator Scouting Master Taxonomy
 export const TBM_CREATOR_CATEGORIES: { category: string; keywords: string[] }[] = [
+    { category: "Automotive (Cars)", keywords: ["automotive", "automobile", "automobiles", "car review", "car reviews", "auto expert", "auto news", "car news", "test drive", "suv", "sedan", "hatchback", "motoroctane", "carwale", "cardekho", "autocar", "evoindia", "cars", "car buyer", "car care", "car detailing", "bodyshop", "ppf"] },
+    { category: "Automotive (Bikes)", keywords: ["motovlog", "motovlogger", "superbike", "motorcycle", "motorcycles", "bike review", "biker", "riding spirit", "two wheeler", "royal enfield", "ktm"] },
+    { category: "Automotive (EV)", keywords: ["electric vehicle", "ev review", "electric scooter", "electric car", "ev cars"] },
     { category: "Skincare", keywords: ["skincare", "skin care", "sunscreen", "serum", "acne", "glass skin", "dermat", "moisturizer", "cleanser", "hyphen"] },
     { category: "Beauty", keywords: ["makeup", "beauty", "grwm", "lipstick", "cosmetics", "mua", "bridal makeup", "eyeliner", "blush", "nykaa"] },
     { category: "Haircare", keywords: ["haircare", "hair care", "curly hair", "hair fall", "hair growth", "hair oil", "shampoo", "hairstyle"] },
     { category: "Men's Grooming", keywords: ["mens grooming", "beard", "shaving", "trimmer", "men's style", "mens skincare"] },
     { category: "Fragrance", keywords: ["perfume", "fragrance", "scent", "attar", "eau de parfum", "cologne"] },
-    { category: "Fashion", keywords: ["fashion", "outfit", "ootd", "streetwear", "styling", "haul", "clothing", "saree", "ethnic wear", "snitch", "myntra"] },
-    { category: "Jewellery & Accessories", keywords: ["jewellery", "jewelry", "earrings", "necklace", "accessories", "watches", "rings"] },
-    { category: "Tech", keywords: ["tech", "gadget", "smartphone", "unboxing", "laptop", "iphone", "android", "tech reviewer", "boat", "noise"] },
+    { category: "Fashion", keywords: ["fashion", "outfit", "ootd", "streetwear", "styling", "clothing", "saree", "ethnic wear", "snitch", "myntra"] },
+    { category: "Jewellery & Accessories", keywords: ["jewellery", "jewelry", "earrings", "necklace", "accessories", "watches"] },
+    { category: "Tech", keywords: ["tech", "technology", "gadget", "gadgets", "smartphone", "unboxing", "laptop", "iphone", "android", "tech reviewer"] },
     { category: "Appliance Reviewer", keywords: ["appliance", "smart home", "kitchen gadget", "air purifier", "washing machine", "ac review"] },
     { category: "Food Blogger", keywords: ["food blogger", "foodie", "street food", "restaurant", "cafe", "food review", "zomato", "swiggy", "taste test"] },
     { category: "Chef / Home Chef", keywords: ["chef", "recipe", "cooking", "home cook", "baking", "easy recipes", "healthy recipe", "kitchen"] },
-    { category: "Fitness", keywords: ["fitness", "gym", "workout", "yoga", "athlete", "running", "calisthenics", "protein", "muscle", "nutrition"] },
-    { category: "Health", keywords: ["health", "wellness", "nutritionist", "dietitian", "ayurveda", "gut health", "mental health"] },
+    { category: "Fitness", keywords: ["fitness", "gym", "workout", "yoga", "athlete", "calisthenics", "protein", "muscle", "bodybuilding"] },
+    { category: "Health", keywords: ["health", "wellness", "nutritionist", "dietitian", "ayurveda", "gut health", "mental health", "orthopedic", "physiotherapy"] },
     { category: "Doctor", keywords: ["dr.", "doctor", "mbbs", "md", "dermatologist", "gynecologist", "pediatrician", "dentist", "medical"] },
-    { category: "Finance", keywords: ["finance", "personal finance", "money", "credit card", "tax", "budgeting", "financial literacy", "wealth"] },
-    { category: "Trading & Stock Market", keywords: ["stock market", "trading", "investing", "mutual funds", "nifty", "options trading", "crypto"] },
-    { category: "Business & Startup", keywords: ["startup", "entrepreneur", "founder", "business", "marketing", "freelancing", "d2c"] },
-    { category: "Education", keywords: ["educator", "study", "upsc", "exam", "career", "teacher", "coding", "learn english"] },
+    { category: "Finance", keywords: ["personal finance", "financial literacy", "credit card", "income tax", "tax planning", "budgeting", "wealth management", "finfluencer", "mutual fund"] },
+    { category: "Trading & Stock Market", keywords: ["stock market", "trading", "investing", "mutual funds", "nifty", "sensex", "options trading", "crypto", "intraday"] },
+    { category: "Business & Startup", keywords: ["startup", "entrepreneur", "founder", "business coach", "d2c", "shark tank"] },
+    { category: "Education", keywords: ["educator", "study", "upsc", "exam", "teacher", "coding", "learn english", "edtech"] },
     { category: "AI & Productivity", keywords: ["ai tools", "chatgpt", "productivity", "artificial intelligence", "automation", "notion"] },
-    { category: "Career & Jobs", keywords: ["career tips", "job search", "interview", "resume", "corporate", "linkedin"] },
-    { category: "Traveller", keywords: ["travel", "wanderlust", "backpacker", "road trip", "staycation", "hotel review", "tourism", "solo travel"] },
-    { category: "Automotive (Cars)", keywords: ["car review", "suv", "automobile", "auto expert", "test drive", "cars"] },
-    { category: "Automotive (Bikes)", keywords: ["motovlog", "bike", "rider", "superbike", "motorcycle", "biker"] },
-    { category: "Automotive (EV)", keywords: ["electric vehicle", "ev review", "electric scooter", "electric car"] },
+    { category: "Career & Jobs", keywords: ["career tips", "job search", "interview prep", "resume", "corporate life", "linkedin"] },
+    { category: "Traveller", keywords: ["travel", "traveller", "wanderlust", "backpacker", "road trip", "staycation", "hotel review", "tourism", "solo travel", "travel vlogger"] },
     { category: "Gaming", keywords: ["gaming", "gamer", "bgmi", "esports", "streamer", "valorant", "playstation", "pc gaming"] },
-    { category: "Comedy", keywords: ["comedy", "comedian", "funny", "humor", "standup", "memes", "sketch", "relatable"] },
-    { category: "Family & Parenting", keywords: ["mom blogger", "parenting", "motherhood", "baby care", "toddler", "family vlog", "dad"] },
+    { category: "Comedy", keywords: ["comedy", "comedian", "funny", "humor", "standup", "stand-up", "memes", "sketch", "roast"] },
+    { category: "Family & Parenting", keywords: ["mom blogger", "parenting", "motherhood", "baby care", "toddler", "family vlog"] },
     { category: "Couple & Relationships", keywords: ["couple", "relationship", "married life", "couple goals"] },
-    { category: "Pet Parent", keywords: ["dog", "cat", "pet parent", "puppy", "dogs of instagram", "pet lover"] },
-    { category: "Home Decor", keywords: ["home decor", "interior", "room makeover", "apartment", "home tour", "aesthetic home"] },
-    { category: "Home Cleaning & Homecare", keywords: ["home cleaning", "cleaning hacks", "organization", "homemaker"] },
-    { category: "DIY", keywords: ["diy", "craft", "art", "painting", "handmade", "resin art", "upcycling"] },
-    { category: "Photography & Content Creation", keywords: ["photographer", "videographer", "filmmaker", "cinematography", "photo editing"] },
-    { category: "Podcast", keywords: ["podcast", "podcaster", "host", "interview"] },
-    { category: "Infotainment", keywords: ["facts", "infotainment", "explainer", "history", "science", "did you know"] },
-    { category: "Sports", keywords: ["cricket", "football", "sports", "badminton", "ipl", "kabaddi"] },
+    { category: "Pet Parent", keywords: ["dog lover", "cat lover", "pet parent", "puppy", "dogs of instagram", "pet care"] },
+    { category: "Home Decor", keywords: ["home decor", "interior design", "room makeover", "home tour", "aesthetic home"] },
+    { category: "Home Cleaning & Homecare", keywords: ["home cleaning", "cleaning hacks", "home organization", "homemaker"] },
+    { category: "DIY", keywords: ["diy", "craft", "painting", "handmade", "resin art", "upcycling"] },
+    { category: "Photography & Content Creation", keywords: ["photographer", "videographer", "filmmaker", "cinematography", "photo editing", "video production"] },
+    { category: "Podcast", keywords: ["podcast", "podcaster", "podcast host"] },
+    { category: "Infotainment", keywords: ["infotainment", "explainer", "history facts", "science facts", "did you know"] },
+    { category: "Sports", keywords: ["cricket", "football", "sports", "badminton", "ipl", "kabaddi", "athletics"] },
     { category: "Wedding", keywords: ["wedding", "bride", "bridal", "shaadi", "choreographer", "wedding planner"] },
     { category: "Real Estate", keywords: ["real estate", "property", "realtor", "luxury homes", "architecture"] },
-    { category: "Movies & OTT", keywords: ["movie review", "film", "bollywood", "ott", "cinema", "web series"] },
-    { category: "Students & College Life", keywords: ["college", "student", "campus", "hostel", "genz"] },
+    { category: "Movies & OTT", keywords: ["movie review", "bollywood", "ott", "cinema", "web series", "film critic"] },
+    { category: "Students & College Life", keywords: ["college life", "student life", "campus", "hostel life", "genz"] },
     { category: "Lifestyle", keywords: ["lifestyle", "vlog", "vlogger", "daily life", "creator", "digital creator"] },
 ];
 
 const INDIAN_CITIES = [
+    { city: "Navi Mumbai", state: "Maharashtra" },
     { city: "Mumbai", state: "Maharashtra" },
-    { city: "Delhi", state: "Delhi NCR" },
+    { city: "Bombay", state: "Maharashtra" },
+    { city: "Thane", state: "Maharashtra" },
     { city: "New Delhi", state: "Delhi NCR" },
+    { city: "Delhi", state: "Delhi NCR" },
     { city: "Gurugram", state: "Haryana" },
     { city: "Gurgaon", state: "Haryana" },
     { city: "Noida", state: "Uttar Pradesh" },
+    { city: "Faridabad", state: "Haryana" },
+    { city: "Ghaziabad", state: "Uttar Pradesh" },
     { city: "Bengaluru", state: "Karnataka" },
     { city: "Bangalore", state: "Karnataka" },
     { city: "Hyderabad", state: "Telangana" },
@@ -259,16 +358,43 @@ const INDIAN_CITIES = [
     { city: "Ahmedabad", state: "Gujarat" },
     { city: "Jaipur", state: "Rajasthan" },
     { city: "Chandigarh", state: "Chandigarh" },
+    { city: "Mohali", state: "Punjab" },
+    { city: "Ludhiana", state: "Punjab" },
+    { city: "Amritsar", state: "Punjab" },
     { city: "Lucknow", state: "Uttar Pradesh" },
+    { city: "Kanpur", state: "Uttar Pradesh" },
+    { city: "Varanasi", state: "Uttar Pradesh" },
+    { city: "Agra", state: "Uttar Pradesh" },
     { city: "Indore", state: "Madhya Pradesh" },
+    { city: "Bhopal", state: "Madhya Pradesh" },
     { city: "Kochi", state: "Kerala" },
+    { city: "Trivandrum", state: "Kerala" },
+    { city: "Kozhikode", state: "Kerala" },
     { city: "Goa", state: "Goa" },
     { city: "Surat", state: "Gujarat" },
-    { city: "Bhopal", state: "Madhya Pradesh" },
+    { city: "Vadodara", state: "Gujarat" },
+    { city: "Rajkot", state: "Gujarat" },
     { city: "Dehradun", state: "Uttarakhand" },
+    { city: "Rishikesh", state: "Uttarakhand" },
     { city: "Guwahati", state: "Assam" },
     { city: "Coimbatore", state: "Tamil Nadu" },
+    { city: "Madurai", state: "Tamil Nadu" },
     { city: "Nagpur", state: "Maharashtra" },
+    { city: "Nashik", state: "Maharashtra" },
+    { city: "Aurangabad", state: "Maharashtra" },
+    { city: "Patna", state: "Bihar" },
+    { city: "Ranchi", state: "Jharkhand" },
+    { city: "Bhubaneswar", state: "Odisha" },
+    { city: "Raipur", state: "Chhattisgarh" },
+    { city: "Visakhapatnam", state: "Andhra Pradesh" },
+    { city: "Vijayawada", state: "Andhra Pradesh" },
+    { city: "Mysuru", state: "Karnataka" },
+    { city: "Mangaluru", state: "Karnataka" },
+    { city: "Udaipur", state: "Rajasthan" },
+    { city: "Jodhpur", state: "Rajasthan" },
+    { city: "Jammu", state: "Jammu & Kashmir" },
+    { city: "Srinagar", state: "Jammu & Kashmir" },
+    { city: "Shimla", state: "Himachal Pradesh" },
 ];
 
 const DEFAULT_SERPER_KEY_POOL = [
@@ -919,20 +1045,64 @@ function cleanPhones(rawText: string): string | null {
 
 export function inferCategoryFromText(text: string, fallback = "Lifestyle"): string {
     const lower = String(text || "").toLowerCase();
+    let bestCategory = fallback;
+    let bestScore = 0;
+
     for (const item of TBM_CREATOR_CATEGORIES) {
-        if (item.keywords.some((kw) => lower.includes(kw))) {
-            return item.category;
+        let score = 0;
+        for (const kw of item.keywords) {
+            const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i");
+            if (re.test(lower)) {
+                score += kw.includes(" ") ? 3 : 2;
+            }
+        }
+        if (score > bestScore) {
+            bestScore = score;
+            bestCategory = item.category;
         }
     }
-    return fallback;
+    return bestCategory;
 }
 
-function inferCityFromText(text: string): { city: string | null; state: string | null } {
+// Known Indian STD / Mobile / Area & Creator Hub Location Hints
+const KNOWN_CREATOR_CITY_HINTS: { match: RegExp; city: string; state: string }[] = [
+    { match: /\b(?:motoroctane|motoroctanegarage)\b/i, city: "Navi Mumbai", state: "Maharashtra" },
+    { match: /\b(?:carwale)\b/i, city: "Mumbai", state: "Maharashtra" },
+    { match: /\b(?:cardekho)\b/i, city: "Jaipur", state: "Rajasthan" },
+    { match: /\b(?:autocarindia|evoindia)\b/i, city: "Mumbai", state: "Maharashtra" },
+    { match: /\b(?:brotomotiv)\b/i, city: "Pune", state: "Maharashtra" },
+    { match: /\b(?:navi\s*mumbai|vashi|nerul|kharghar|belapur|panvel|airoli)\b/i, city: "Navi Mumbai", state: "Maharashtra" },
+    { match: /\b(?:bandra|andheri|juhu|powai|worli|colaba|dadar|borivali|malad|goregaon|thane|kalyan|dombivli|mumbaikar|aamchi\s*mumbai)\b/i, city: "Mumbai", state: "Maharashtra" },
+    { match: /\b(?:koramangala|indiranagar|whitefield|hsr\s*layout|jayanagar|malleshwaram|electronic\s*city|namma\s*bengaluru|BLR)\b/i, city: "Bengaluru", state: "Karnataka" },
+    { match: /\b(?:connaught\s*place|hauz\s*khas|saket|dwarka|rohini|vasant\s*kunj|south\s*delhi|dilli|delhite|delhi\s*ncr)\b/i, city: "Delhi", state: "Delhi NCR" },
+    { match: /\b(?:cyberhub|cyber\s*city|dlf\s*phase|golf\s*course\s*road|sohna\s*road)\b/i, city: "Gurugram", state: "Haryana" },
+    { match: /\b(?:banjara\s*hills|jubilee\s*hills|hitec\s*city|gachibowli|madhapur|secunderabad)\b/i, city: "Hyderabad", state: "Telangana" },
+    { match: /\b(?:koregaon\s*park|kothrud|viman\s*nagar|hinjewadi|baner|wakad|punekar)\b/i, city: "Pune", state: "Maharashtra" },
+    { match: /\b(?:anna\s*nagar|t\s*nagar|adyar|velachery|mylapore|besant\s*nagar)\b/i, city: "Chennai", state: "Tamil Nadu" },
+    { match: /\b(?:park\s*street|salt\s*lake|ballygunge|new\s*town|howrah)\b/i, city: "Kolkata", state: "West Bengal" },
+];
+
+export function inferCityFromText(text: string): { city: string | null; state: string | null } {
     const lower = String(text || "").toLowerCase();
     for (const loc of INDIAN_CITIES) {
-        const regex = new RegExp(`\\b${loc.city.toLowerCase()}\\b`, "i");
+        const escaped = loc.city.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const regex = new RegExp(`\\b${escaped}\\b`, "i");
         if (regex.test(lower)) {
-            return { city: loc.city === "Bangalore" ? "Bengaluru" : loc.city === "Gurgaon" ? "Gurugram" : loc.city, state: loc.state };
+            const normalizedCity =
+                loc.city === "Bangalore"
+                    ? "Bengaluru"
+                    : loc.city === "Gurgaon"
+                      ? "Gurugram"
+                      : loc.city === "Bombay"
+                        ? "Mumbai"
+                        : loc.city;
+            return { city: normalizedCity, state: loc.state };
+        }
+    }
+    for (const hint of KNOWN_CREATOR_CITY_HINTS) {
+        if (hint.match.test(lower)) {
+            return { city: hint.city, state: hint.state };
         }
     }
     return { city: null, state: null };
@@ -1398,21 +1568,45 @@ async function fetchHtmlFast(url: string, timeoutMs = 5500): Promise<{ html: str
     }
 }
 
+function extractPageContextSnippet(html: string): string {
+    const snippets: string[] = [];
+    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    if (titleMatch?.[1]) snippets.push(titleMatch[1].trim());
+    const metaDescMatch =
+        html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i) ||
+        html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i);
+    if (metaDescMatch?.[1]) snippets.push(metaDescMatch[1].trim());
+
+    // Also extract Linktree/Beacons button titles from __NEXT_DATA__ or anchor tags
+    const linkTitleRe = /"title"\s*:\s*"([^"]{3,80})"/g;
+    let tm: RegExpExecArray | null;
+    let count = 0;
+    while ((tm = linkTitleRe.exec(html)) !== null && count < 8) {
+        const val = tm[1].trim();
+        if (val && !snippets.includes(val)) {
+            snippets.push(val);
+            count++;
+        }
+    }
+    return snippets.join(" | ").slice(0, 600);
+}
+
 /**
  * Upgrade 1 ($0): Deep Linktree + Personal Website /contact 1-Hop Crawler.
- * 1. Direct HTML fetch -> extracts mailto:, raw emails, WhatsApp/phone.
+ * 1. Direct HTML fetch -> extracts mailto:, raw emails, WhatsApp/phone, and page/Linktree button titles.
  * 2. If Linktree/Beacons/shortlink & no email -> follows up to 2 outbound personal/contact URLs.
  * 3. If personal domain & no email -> checks /contact and /contact-us in parallel.
  * 4. Jina Reader fallback only if direct HTML returned 0 emails.
  */
-export async function mineExternalLinkContacts(url: string): Promise<{ emails: string[]; phone: string | null }> {
+export async function mineExternalLinkContacts(url: string): Promise<{ emails: string[]; phone: string | null; pageContext?: string }> {
     const fullUrl = url.startsWith("http") ? url : `https://${url}`;
     const collectedEmails: string[] = [];
     let discoveredPhone: string | null = null;
+    let pageContext = "";
 
     // Skip pure shopping/affiliate links that never contain creator contact emails
     if (/^https?:\/\/(?:www\.)?(?:amzn\.to|amazon\.|flipkart\.com|myntra\.com|nykaa\.com|meesho\.com)/i.test(fullUrl)) {
-        return { emails: [], phone: null };
+        return { emails: [], phone: null, pageContext: "" };
     }
 
     // 1. Direct HTML fetch (fast, preserves mailto: & Linktree __NEXT_DATA__ JSON)
@@ -1421,6 +1615,7 @@ export async function mineExternalLinkContacts(url: string): Promise<{ emails: s
         const c1 = extractContactsFromHtml(primary.html);
         collectedEmails.push(...c1.emails);
         if (!discoveredPhone) discoveredPhone = c1.phone;
+        pageContext = extractPageContextSnippet(primary.html);
 
         const hasValidEmail = cleanEmails(collectedEmails).allEmails.length > 0;
         const finalUrl = primary.finalUrl;
@@ -1477,6 +1672,8 @@ export async function mineExternalLinkContacts(url: string): Promise<{ emails: s
                     const ch = extractContactsFromHtml(hr.html);
                     collectedEmails.push(...ch.emails);
                     if (!discoveredPhone) discoveredPhone = ch.phone;
+                    const hopCtx = extractPageContextSnippet(hr.html);
+                    if (hopCtx) pageContext = `${pageContext} | ${hopCtx}`.slice(0, 800);
                 }
             }
         }
@@ -1494,11 +1691,12 @@ export async function mineExternalLinkContacts(url: string): Promise<{ emails: s
                 const matches = text.match(EMAIL_RE) || [];
                 collectedEmails.push(...matches);
                 if (!discoveredPhone) discoveredPhone = cleanPhones(text);
+                if (!pageContext) pageContext = text.slice(0, 400).replace(/\s+/g, " ");
             }
         } catch {}
     }
 
-    return { emails: collectedEmails, phone: discoveredPhone };
+    return { emails: collectedEmails, phone: discoveredPhone, pageContext };
 }
 
 // Read-only in-memory cache for resolved @agency / @brand handles via free Meta Graph ($0)
@@ -1758,7 +1956,9 @@ export async function scoutAndAutoStoreCreator(
     if (!opts.forceRefresh && existing) {
         const existingIg = existing.instagramInsights && typeof existing.instagramInsights === "object" ? existing.instagramInsights : {};
         const isAlreadyRejected = existing.indiaSignal === false || existingIg.isBrandOrStoreAccount === true || existingIg.isIndianCreator === false;
+        const hasSubGenres = Array.isArray(existing.subGenres) && existing.subGenres.length > 0;
         const syncedRecently =
+            hasSubGenres &&
             (existing.igLastSyncedAt || existingIg.source === "business_discovery" || (existing.primaryEmail && Number(existing.followersCount || 0) >= 5000)) &&
             (!existing.updatedAt || Date.now() - new Date(existing.updatedAt).getTime() < 30 * 24 * 3600 * 1000);
 
@@ -1899,7 +2099,7 @@ export async function scoutAndAutoStoreCreator(
         ...(matchedAgencyFromBio?.agencyEmail ? [matchedAgencyFromBio.agencyEmail] : []),
     ];
 
-    let linktreeResult: { emails: string[]; phone: string | null } = { emails: [], phone: null };
+    let linktreeResult: { emails: string[]; phone: string | null; pageContext?: string } = { emails: [], phone: null, pageContext: "" };
     if (externalUrl && cleanEmails(initialEmails).allEmails.length === 0) {
         linktreeResult = await mineExternalLinkContacts(externalUrl);
     }
@@ -2018,12 +2218,12 @@ export async function scoutAndAutoStoreCreator(
         existing?.instagramInsights?.recentMedia ||
         [];
     const recentCaptions: string[] = recentMediaList.map((m: any) => m?.caption).filter(Boolean);
+    const recentMediaTypes: string[] = Array.from(
+        new Set<string>(recentMediaList.map((m: any) => String(m?.mediaType || "")).filter(Boolean))
+    );
     if (reelMeta.caption && !recentCaptions.includes(reelMeta.caption)) {
         recentCaptions.unshift(reelMeta.caption);
     }
-
-    const combinedContext = `${bioText} ${recentCaptions.join(" ")} ${webProf?.categoryName || ""} ${opts.brand || ""}`;
-    const loc = inferCityFromText(combinedContext);
 
     const fullName =
         graphOrOg?.fullName ||
@@ -2032,37 +2232,52 @@ export async function scoutAndAutoStoreCreator(
         existing?.fullName ||
         cleanHandle;
 
-    // Run LLM Multi-Post Caption & Bio Analyst (gpt-4o-mini) when we have bio or post captions
+    // Weight Handle + Display Name + Bio x3 over single caption mentions so identity always wins
+    const identitySignalText = `${cleanHandle} ${fullName} ${bioText} ${linktreeResult.pageContext || ""}`;
+    const combinedContext = `${identitySignalText} ${identitySignalText} ${recentCaptions.join(" ")} ${webProf?.categoryName || ""} ${opts.brand || ""}`;
+    const loc = inferCityFromText(`${identitySignalText} ${recentCaptions.join(" ")}`);
+
+    // Run LLM Multi-Post Caption & Bio Analyst (gpt-4o-mini) when we have bio, displayName, or post captions
     const llmAnalysis = await analyzeCreatorBioAndCaptionsWithLlm({
         handle: cleanHandle,
         fullName,
         bio: bioText,
         city: existing?.city || loc.city || null,
+        externalUrl,
+        externalContext: linktreeResult.pageContext || serperData.bioSnippet || null,
+        mediaTypes: recentMediaTypes,
         recentCaptions,
     });
 
     const resolvedCategory =
-        (opts.category && opts.category !== "all" ? opts.category : null) ||
         llmAnalysis?.primaryCategory ||
-        (existing?.category && existing.category !== "Creator" ? existing.category : null) ||
-        inferCategoryFromText(combinedContext, "Lifestyle");
+        (opts.category && opts.category !== "all" ? opts.category : null) ||
+        inferCategoryFromText(combinedContext, existing?.category && existing.category !== "Creator" ? existing.category : "Lifestyle");
 
     const subGenres: string[] =
         llmAnalysis?.subNiches && llmAnalysis.subNiches.length > 0
             ? llmAnalysis.subNiches
-            : Array.isArray(existing?.subGenres)
+            : Array.isArray(existing?.subGenres) && existing.subGenres.length > 0
               ? existing.subGenres
               : [];
+
+    const heuristicLangs = detectContentLanguagesFromText({
+        fullName,
+        bio: bioText,
+        captions: recentCaptions,
+        externalContext: linktreeResult.pageContext || "",
+    });
 
     const contentLanguages: string[] =
         llmAnalysis?.contentLanguages && llmAnalysis.contentLanguages.length > 0
             ? llmAnalysis.contentLanguages
-            : Array.isArray(existing?.languages) && existing.languages.length > 0
+            : Array.isArray(existing?.languages) && existing.languages.length > 1
               ? existing.languages
-              : ["English"];
+              : heuristicLangs;
 
     const city = existing?.city || llmAnalysis?.detectedCity || loc.city || null;
     const state = existing?.state || llmAnalysis?.detectedState || loc.state || null;
+    const contentDescription = existing?.contentDescription || llmAnalysis?.agencyPitchSummary || null;
 
     const sampleReelUrl =
         parsed.reelUrl ||
@@ -2185,6 +2400,7 @@ export async function scoutAndAutoStoreCreator(
             "city", "state", "managementType", "agencyName",
             "intakeToken", "intakeStatus", "intakeCompletionPct",
             "instagramInsights", "igConnected", "igLastSyncedAt",
+            "contentDescription",
             "createdAt", "updatedAt"
         ) VALUES (
             $1, $2, $3, 'instagram', $4, $5,
@@ -2195,6 +2411,7 @@ export async function scoutAndAutoStoreCreator(
             $19, $20, $21, $22,
             $23, 'SCRAPED_BASELINE', 35,
             $24::jsonb, $25, NOW(),
+            $29,
             NOW(), NOW()
         )
         ON CONFLICT ("workspaceId", "handle") DO UPDATE SET
@@ -2219,6 +2436,7 @@ export async function scoutAndAutoStoreCreator(
             "isVerified" = ("Creator"."isVerified" OR EXCLUDED."isVerified"),
             "indiaSignal" = EXCLUDED."indiaSignal",
             "instagramInsights" = EXCLUDED."instagramInsights",
+            "contentDescription" = COALESCE("Creator"."contentDescription", EXCLUDED."contentDescription"),
             "igLastSyncedAt" = NOW(),
             "updatedAt" = NOW()
         RETURNING *`,
@@ -2251,6 +2469,7 @@ export async function scoutAndAutoStoreCreator(
             verification.isIndianCreator,
             subGenres,
             contentLanguages,
+            contentDescription,
         ]
     ).catch((err) => {
         console.warn("[CreatorScout] Upsert warning:", err?.message);

@@ -125,6 +125,8 @@ interface HarvestItem {
     languages: string[];
     indiaSignal: boolean | null;
     city: string | null;
+    state?: string | null;
+    contentDescription?: string | null;
     primaryEmail: string | null;
     secondaryEmails: string[];
     whatsappNumber: string | null;
@@ -1117,7 +1119,7 @@ export default function CreatorTreeHarvestPage() {
                                         </td>
 
                                         {/* 3. Category, Niches & Languages */}
-                                        <td className="py-3 px-3 align-top max-w-[215px]">
+                                        <td className="py-3 px-3 align-top max-w-[235px]">
                                             <div className="flex flex-wrap gap-1">
                                                 <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${catStyle.bg} ${catStyle.text} ${catStyle.border}`}>
                                                     {item.category}
@@ -1130,30 +1132,30 @@ export default function CreatorTreeHarvestPage() {
                                             </div>
                                             {item.subGenres && item.subGenres.length > 0 && (
                                                 <div className="flex flex-wrap gap-1 mt-1">
-                                                    {item.subGenres.slice(0, 3).map((sg) => (
-                                                        <span key={sg} className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300">
+                                                    {item.subGenres.slice(0, 4).map((sg) => (
+                                                        <span key={sg} className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-medium">
                                                             {sg}
                                                         </span>
                                                     ))}
                                                 </div>
                                             )}
                                             <div className="flex flex-wrap items-center gap-1 mt-1">
-                                                {(item.languages || []).slice(0, 3).map((lang) => (
-                                                    <span key={lang} className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70">
+                                                {(item.languages || []).slice(0, 4).map((lang) => (
+                                                    <span key={lang} className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border border-amber-200/70 font-medium">
                                                         {lang}
                                                     </span>
                                                 ))}
                                                 {item.city && (
-                                                    <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300">
-                                                        <MapPinIcon className="w-2.5 h-2.5 text-slate-400" />
-                                                        {item.city}
+                                                    <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.2 rounded bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 border border-emerald-200/60">
+                                                        <MapPinIcon className="w-2.5 h-2.5 text-emerald-600" />
+                                                        {item.city}{item.state ? `, ${item.state}` : ""}
                                                     </span>
                                                 )}
                                             </div>
                                         </td>
 
-                                        {/* 4. Bio & Website / Linktree */}
-                                        <td className="py-3 px-3 align-top max-w-[240px]">
+                                        {/* 4. Bio, Content Type Summary & Website / Linktree */}
+                                        <td className="py-3 px-3 align-top max-w-[260px]">
                                             {item.bio ? (
                                                 <p className="text-[11px] text-slate-600 dark:text-zinc-300 line-clamp-2 leading-relaxed">
                                                     {item.bio}
@@ -1162,6 +1164,14 @@ export default function CreatorTreeHarvestPage() {
                                                 <span className="text-[11px] text-slate-400">
                                                     {isPending ? "Waiting for Meta Graph..." : "No bio"}
                                                 </span>
+                                            )}
+                                            {item.contentDescription && (
+                                                <p
+                                                    className="text-[10px] text-slate-500 dark:text-zinc-400 line-clamp-2 mt-1 italic"
+                                                    title={item.contentDescription}
+                                                >
+                                                    ✨ {item.contentDescription}
+                                                </p>
                                             )}
                                             {item.website && (
                                                 <a

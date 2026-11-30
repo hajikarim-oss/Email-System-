@@ -371,15 +371,15 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                                 )}
                             </div>
 
-                            {/* Creator Pitch & Content Vibe (From Intake Form) */}
-                            {creator.contentDescription && (
+                            {/* Creator Pitch & AI Content Summary */}
+                            {(creator.contentDescription || igData?.agencyPitchSummary) && (
                                 <div className="p-4 rounded-xl border border-slate-200/80 dark:border-zinc-800 space-y-1.5 bg-slate-50/50 dark:bg-zinc-900/40">
                                     <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
                                         <FileTextIcon className="w-3.5 h-3.5 text-purple-600" />
-                                        Creator Pitch &amp; Style Vibe
+                                        Content Format, Niche &amp; Style Summary
                                     </span>
-                                    <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line italic">
-                                        &ldquo;{creator.contentDescription}&rdquo;
+                                    <p className="text-xs text-slate-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+                                        {creator.contentDescription || igData?.agencyPitchSummary}
                                     </p>
                                 </div>
                             )}
@@ -450,7 +450,7 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                             {/* Vertical & Content Taxonomy */}
                             <div className="p-4 rounded-xl border border-slate-200/80 dark:border-zinc-800 space-y-2">
                                 <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300 block">
-                                    Vertical &amp; Content Taxonomy
+                                    Vertical, Micro-Niches, Languages &amp; Base
                                 </span>
                                 <div className="flex flex-wrap gap-1.5">
                                     {creator.category && (
@@ -458,16 +458,21 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                                             {creator.category}
                                         </span>
                                     )}
-                                    {creator.subGenres?.map((sg: string) => (
-                                        <span key={sg} className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs">
+                                    {(creator.subGenres || igData?.subGenres || []).map((sg: string) => (
+                                        <span key={sg} className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-medium">
                                             {sg}
                                         </span>
                                     ))}
-                                    {creator.languages?.map((l: string) => (
-                                        <span key={l} className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300 text-xs border border-sky-100">
+                                    {(creator.languages || igData?.contentLanguages || []).map((l: string) => (
+                                        <span key={l} className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 text-xs border border-amber-200/80 font-medium">
                                             {l}
                                         </span>
                                     ))}
+                                    {(creator.city || creator.state) && (
+                                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 text-xs border border-emerald-200/80 font-medium">
+                                            📍 {[creator.city, creator.state].filter(Boolean).join(", ")}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 
