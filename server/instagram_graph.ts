@@ -122,6 +122,28 @@ export interface MetaBusinessTokenEntry {
 }
 
 let metaTokenRoundRobinIdx = 0;
+const resolvedTokenIgIdCache = new Map<string, string>();
+
+async function autoDiscoverIgBusinessIdForToken(accessToken: string): Promise<string | null> {
+    if (resolvedTokenIgIdCache.has(accessToken)) {
+        return resolvedTokenIgIdCache.get(accessToken)!;
+    }
+    try {
+        const url = `https://graph.facebook.com/${graphVersion()}/me/accounts?fields=id,name,instagram_business_account{id,username}&access_token=${encodeURIComponent(accessToken)}`;
+        const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+        if (!res.ok) return null;
+        const data = (await res.json()) as any;
+        const pages: any[] = Array.isArray(data?.data) ? data.data : [];
+        for (const p of pages) {
+            const igId = p?.instagram_business_account?.id;
+            if (igId) {
+                resolvedTokenIgIdCache.set(accessToken, String(igId));
+                return String(igId);
+            }
+        }
+    } catch {}
+    return null;
+}
 
 /**
  * Multi-Token Meta Business Pool (supports 1 to N free IG_ACCESS_TOKENs for 4,320 * N creators/day):
@@ -182,8 +204,23 @@ async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<Instagram
         metaTokenRoundRobinIdx = (metaTokenRoundRobinIdx + 1) % pool.length;
 
         try {
-            const url = `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(entry.igBusinessId)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(entry.accessToken)}`;
-            const res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+            let igIdToUse = resolvedTokenIgIdCache.get(entry.accessToken) || entry.igBusinessId;
+            let url = `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(igIdToUse)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(entry.accessToken)}`;
+            let res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+            if (!res.ok) {
+                const errBody = await res.text().catch(() => "");
+                // If this token belongs to a different Facebook/IG Business account (#10 or #100 permission error),
+                // automatically discover its own instagram_business_account.id and retry once!
+                if ((res.status === 400 || res.status === 403) && (errBody.includes('"code":10') || errBody.includes('"code":100') || errBody.includes("permission"))) {
+                    const discoveredId = await autoDiscoverIgBusinessIdForToken(entry.accessToken);
+                    if (discoveredId && discoveredId !== igIdToUse) {
+                        igIdToUse = discoveredId;
+                        entry.igBusinessId = discoveredId;
+                        url = `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(igIdToUse)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(entry.accessToken)}`;
+                        res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+                    }
+                }
+            }
             if (!res.ok) {
                 const errBody = await res.text().catch(() => "");
                 // Rate limit / token error -> rotate to next token in pool

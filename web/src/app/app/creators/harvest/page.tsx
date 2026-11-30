@@ -182,9 +182,9 @@ export default function CreatorTreeHarvestPage() {
     const [liveMessage, setLiveMessage] = useState("Paste any Instagram URL or @username above to start a 500-creator BFS tree run.");
     const runningRef = useRef(false);
 
-    // Table Filters & Selection
+    // Table Filters & Selection (default to "hydrated" so the table only shows verified, hydrated creators without clutter!)
     const [selectedBranch, setSelectedBranch] = useState<string>("all");
-    const [statusFilter, setStatusFilter] = useState<"all" | "hydrated" | "email" | "pending" | "skipped">("all");
+    const [statusFilter, setStatusFilter] = useState<"all" | "hydrated" | "email" | "pending" | "skipped">("hydrated");
     const [tableSearch, setTableSearch] = useState("");
     const [visibleCount, setVisibleCount] = useState(50);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -433,6 +433,27 @@ export default function CreatorTreeHarvestPage() {
         }
     };
 
+    const handleDeleteBranch = async (seedHandle: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        const toastId = toast.loading(`Removing branch @${seedHandle}...`);
+        try {
+            const res = await fetch("/api/creators/harvest/delete-branch", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", ...authHeaders() },
+                body: JSON.stringify({ seedHandle }),
+            });
+            if (res.ok) {
+                if (selectedBranch === seedHandle) setSelectedBranch("all");
+                await fetchTreeData(true);
+                toast.success(`Removed branch @${seedHandle}`, { id: toastId });
+            } else {
+                toast.error("Failed to remove branch", { id: toastId });
+            }
+        } catch {
+            toast.error("Failed to remove branch", { id: toastId });
+        }
+    };
+
     const handleExpandSingleBranch = async (handle: string, currentDepth: number) => {
         setExpandingHandle(handle);
         const toastId = toast.loading(`Expanding lookalike branch from @${handle}...`);
@@ -460,10 +481,13 @@ export default function CreatorTreeHarvestPage() {
         }
     };
 
-    // Filtered items for table
+    // Filtered items for table (if "hydrated" is selected on a brand-new branch with 0 hydrated yet, show its pending rows until the first batch completes)
+    const branchHasHydrated = items.some(
+        (i) => (selectedBranch === "all" || i.seedHandle === selectedBranch) && i.queueStatus === "COMPLETED"
+    );
     const filteredItems = items.filter((item) => {
         if (selectedBranch !== "all" && item.seedHandle !== selectedBranch) return false;
-        if (statusFilter === "hydrated" && item.queueStatus !== "COMPLETED") return false;
+        if (statusFilter === "hydrated" && branchHasHydrated && item.queueStatus !== "COMPLETED") return false;
         if (statusFilter === "email" && !item.primaryEmail) return false;
         if (statusFilter === "pending" && item.queueStatus !== "PENDING" && item.queueStatus !== "PROCESSING") return false;
         if (statusFilter === "skipped" && !item.queueStatus.startsWith("SKIPPED") && item.queueStatus !== "FAILED") return false;
@@ -835,11 +859,10 @@ export default function CreatorTreeHarvestPage() {
                         {branches.map((b) => {
                             const active = selectedBranch === b.seedHandle;
                             return (
-                                <button
+                                <div
                                     key={b.seedHandle}
-                                    type="button"
                                     onClick={() => setSelectedBranch(active ? "all" : b.seedHandle)}
-                                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 border transition-colors flex items-center gap-1.5 cursor-pointer ${
+                                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
                                         active
                                             ? "bg-[#FFE600] text-slate-950 border-black/15 font-semibold"
                                             : "bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:bg-slate-50"
@@ -853,7 +876,15 @@ export default function CreatorTreeHarvestPage() {
                                         {b.completed}/{b.totalQueued}
                                         {b.withEmail > 0 ? ` · ${b.withEmail}📧` : ""}
                                     </span>
-                                </button>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => handleDeleteBranch(b.seedHandle, e)}
+                                        className="ml-0.5 text-slate-400 hover:text-rose-600 font-bold leading-none cursor-pointer"
+                                        title={`Remove @${b.seedHandle} branch from queue`}
+                                    >
+                                        ×
+                                    </button>
+                                </div>
                             );
                         })}
                     </div>
@@ -863,11 +894,11 @@ export default function CreatorTreeHarvestPage() {
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
                         {[
-                            { id: "all" as const, label: `All (${items.length})` },
-                            { id: "hydrated" as const, label: `Hydrated (${status?.completed || 0})` },
+                            { id: "hydrated" as const, label: `Hydrated Creators (${status?.completed || 0})` },
                             { id: "email" as const, label: `With Email (${status?.completedWithEmail || 0})` },
-                            { id: "pending" as const, label: `Queued (${status?.pending || 0})` },
-                            { id: "skipped" as const, label: `Filtered Out (${(status?.skipped || 0) + (status?.failed || 0)})` },
+                            { id: "pending" as const, label: `In Queue (${status?.pending || 0})` },
+                            { id: "skipped" as const, label: `Auto-Filtered (${(status?.skipped || 0) + (status?.failed || 0)})` },
+                            { id: "all" as const, label: `All Nodes (${items.length})` },
                         ].map((tab) => (
                             <button
                                 key={tab.id}

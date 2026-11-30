@@ -1546,11 +1546,10 @@ export async function resolveMentionedAgencyViaMetaGraph(
         return agencyMetaCache.get(target)!;
     }
 
-    const token = tokenPool[0];
-    const igAccountId = process.env.IG_BUSINESS_ACCOUNT_ID?.trim() || "17841479794137517";
+    const entry = tokenPool[0];
     try {
         const fields = `business_discovery.username(${encodeURIComponent(target)}){username,name,biography,website}`;
-        const url = `https://graph.facebook.com/v21.0/${igAccountId}?fields=${fields}&access_token=${encodeURIComponent(token)}`;
+        const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(entry.igBusinessId)}?fields=${fields}&access_token=${encodeURIComponent(entry.accessToken)}`;
         const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
         if (!res.ok) {
             const empty = { email: null, phone: null, agencyName: null };

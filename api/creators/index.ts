@@ -37,6 +37,7 @@ import {
     autoExpandNextSeedInTree,
     processHarvestQueueBatch,
     resetHarvestQueue,
+    deleteHarvestBranch,
 } from "../../server/harvest_queue";
 
 const avatarCache = new Map<string, { buf: Buffer; type: string }>();
@@ -266,6 +267,14 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
             const body = await parseBody(req);
             const workspaceId = body.workspaceId || url.searchParams.get("workspaceId") || "org_troops_outreach";
             const status = await resetHarvestQueue(workspaceId);
+            return sendJson(res, 200, { status: "ok", queue: status });
+        }
+
+        if ((pathname === "/api/creators/harvest/delete-branch" || pathname === "/api/v1/creators/harvest/delete-branch") && method === "POST") {
+            const body = await parseBody(req);
+            const workspaceId = body.workspaceId || url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const seedHandle = String(body.seedHandle || body.seed || "").trim();
+            const status = await deleteHarvestBranch(seedHandle, workspaceId);
             return sendJson(res, 200, { status: "ok", queue: status });
         }
 

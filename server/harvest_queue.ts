@@ -496,8 +496,8 @@ export async function getHarvestTreeView(
                ${opts.seedHandle ? `AND lower(replace(COALESCE(NULLIF(q."seedHandle", ''), q."handle"), '@', '')) = $3` : ""}
              ORDER BY
                CASE q."status"
-                 WHEN 'PROCESSING' THEN 0
-                 WHEN 'COMPLETED' THEN 1
+                 WHEN 'COMPLETED' THEN 0
+                 WHEN 'PROCESSING' THEN 1
                  WHEN 'PENDING' THEN 2
                  ELSE 3
                END ASC,
@@ -629,5 +629,27 @@ export async function resetHarvestQueue(workspaceId: string = "org_troops_outrea
     await ensureHarvestQueueSchema(query);
     await query(`DELETE FROM "CreatorHarvestQueue" WHERE "workspaceId" = $1`, [workspaceId]);
     await query(`DELETE FROM "CreatorExpandedSeed"`);
+    return getHarvestQueueStatus(workspaceId, query);
+}
+
+/**
+ * Deletes a single unwanted seed branch from "CreatorHarvestQueue" and "CreatorExpandedSeed"
+ * (without touching any already-stored creators in "Creator").
+ */
+export async function deleteHarvestBranch(
+    seedHandle: string,
+    workspaceId: string = "org_troops_outreach",
+    query: QueryFn = pgQuery
+) {
+    const cleanSeed = String(seedHandle || "").replace(/^@+/, "").trim().toLowerCase();
+    if (!cleanSeed) return getHarvestQueueStatus(workspaceId, query);
+    await ensureHarvestQueueSchema(query);
+    await query(
+        `DELETE FROM "CreatorHarvestQueue"
+         WHERE "workspaceId" = $1
+           AND (lower(replace(COALESCE("seedHandle", ''), '@', '')) = $2 OR lower(replace("handle", '@', '')) = $2)`,
+        [workspaceId, cleanSeed]
+    );
+    await query(`DELETE FROM "CreatorExpandedSeed" WHERE lower(replace("handle", '@', '')) = $1`, [cleanSeed]);
     return getHarvestQueueStatus(workspaceId, query);
 }
