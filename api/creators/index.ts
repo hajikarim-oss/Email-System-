@@ -255,6 +255,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
             const tickRes = await processHarvestQueueBatch({
                 workspaceId,
                 batchSize: Math.min(Math.max(Number(body.batchSize) || 4, 1), 6),
+                seedHandle: body.seedHandle ? String(body.seedHandle) : undefined,
                 appOrigin,
             });
             const status = await getHarvestQueueStatus(workspaceId);

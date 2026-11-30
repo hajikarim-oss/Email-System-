@@ -215,6 +215,7 @@ export async function processHarvestQueueBatch(
         minFollowers?: number;
         maxFollowers?: number;
         workspaceId?: string;
+        seedHandle?: string;
         appOrigin?: string;
         query?: QueryFn;
     } = {}
@@ -231,21 +232,25 @@ export async function processHarvestQueueBatch(
     const minFollowers = opts.minFollowers ?? 5000;
     const maxFollowers = opts.maxFollowers ?? 50_000_000;
     const workspaceId = opts.workspaceId || "org_troops_outreach";
+    const cleanSeed = opts.seedHandle && opts.seedHandle !== "all" ? opts.seedHandle.replace(/^@+/, "").toLowerCase() : null;
     await ensureHarvestQueueSchema(query);
 
-    // Atomically claim PENDING rows
+    // Atomically claim PENDING rows (prioritizing active seedHandle first, then newest seeded branch)
     const claimed = await query<{ id: string; handle: string; targetCategory: string | null; seedHandle: string | null }>(
         `UPDATE "CreatorHarvestQueue"
          SET "status" = 'PROCESSING', "updatedAt" = NOW()
          WHERE "id" IN (
              SELECT "id" FROM "CreatorHarvestQueue"
              WHERE "workspaceId" = $1 AND "status" = 'PENDING'
-             ORDER BY "depth" ASC, "createdAt" ASC
+             ORDER BY
+               CASE WHEN $3::text IS NOT NULL AND ("seedHandle" = $3 OR "handle" = $3) THEN 0 ELSE 1 END ASC,
+               "depth" ASC,
+               "createdAt" DESC
              LIMIT $2
              FOR UPDATE SKIP LOCKED
          )
          RETURNING "id", "handle", "targetCategory", "seedHandle"`,
-        [workspaceId, batchSize]
+        [workspaceId, batchSize, cleanSeed]
     ).catch(() => []);
 
     if (claimed.length === 0) {

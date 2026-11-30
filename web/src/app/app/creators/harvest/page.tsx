@@ -227,30 +227,51 @@ export default function CreatorTreeHarvestPage() {
         setTimeout(() => setCopiedKey(null), 1500);
     };
 
-    // Core Auto-Harvest Loop (up to targetLimit, max 500)
+    // Core Auto-Harvest Loop (tracks targetLimit for the active branch or current run so previous runs never block a new 50-creator run!)
     const runHarvestLoop = useCallback(
-        async (limitCap: number, categoryOpt?: string) => {
+        async (limitCap: number, categoryOpt?: string, focusSeedHandle?: string) => {
             runningRef.current = true;
             setIsRunning(true);
 
             let consecutiveEmpty = 0;
+            const initialData = await fetchTreeData(true);
+            const initialBranches: TreeBranch[] = initialData?.branches || [];
+            const activeSeed = focusSeedHandle && focusSeedHandle !== "all" ? focusSeedHandle : null;
+            const initialBranchObj = activeSeed ? initialBranches.find((b) => b.seedHandle === activeSeed) : null;
+            // If user already had e.g. 103 completed globally and asks for targetLimit=50, baseline from current completed so we hydrate +50 more!
+            const globalInitCompleted = initialData?.status?.completed || 0;
+            const branchInitCompleted = initialBranchObj?.completed || 0;
+            const useBranchProgress = Boolean(activeSeed);
+            const baselineCompleted = useBranchProgress
+                ? branchInitCompleted >= limitCap
+                    ? branchInitCompleted
+                    : 0
+                : globalInitCompleted >= limitCap
+                  ? globalInitCompleted
+                  : 0;
 
             while (runningRef.current) {
                 // 1. Check current status
                 const latest = await fetchTreeData(true);
                 const st: HarvestStatus | null = latest?.status || null;
-                const completedCount = st?.completed || 0;
-                const pendingCount = st?.pending || 0;
+                const latestBranches: TreeBranch[] = latest?.branches || [];
+                const curBranch = activeSeed ? latestBranches.find((b) => b.seedHandle === activeSeed) : null;
 
-                if (completedCount >= limitCap) {
+                const rawCompleted = useBranchProgress ? (curBranch?.completed || 0) : (st?.completed || 0);
+                const runCompleted = Math.max(0, rawCompleted - baselineCompleted);
+                const pendingCount = useBranchProgress ? (curBranch?.pending || st?.pending || 0) : (st?.pending || 0);
+
+                if (runCompleted >= limitCap) {
                     setActiveStage("done");
-                    setLiveMessage(`Target reached: ${completedCount} / ${limitCap} creators hydrated with ${st?.completedWithEmail || 0} emails!`);
+                    setLiveMessage(
+                        `Target reached: ${runCompleted} / ${limitCap} creators hydrated${activeSeed ? ` for @${activeSeed}` : ""} (${st?.completedWithEmail || 0} total emails)!`
+                    );
                     toast.success(`Tree harvest reached target of ${limitCap} creators!`);
                     break;
                 }
 
                 // 2. If pending queue is empty, auto-expand the next verified seed branch in the BFS tree
-                if (pendingCount === 0) {
+                if ((st?.pending || 0) === 0) {
                     setActiveStage("expand");
                     setLiveMessage("Pending queue empty — expanding next verified creator branch in the BFS tree...");
                     try {
@@ -284,18 +305,21 @@ export default function CreatorTreeHarvestPage() {
                 }
 
                 // 3. Hydrate next batch of 4 via free Meta Graph + 4-Layer Email Waterfall + gpt-4o-mini
-                const remaining = Math.max(1, limitCap - completedCount);
+                const remaining = Math.max(1, limitCap - runCompleted);
                 const batchSize = Math.min(4, remaining);
                 setActiveStage("hydrate");
                 setLiveMessage(
-                    `Hydrating next ${batchSize} queued creators via Meta Graph ($0) + Email Waterfall + AI Classifier (${completedCount}/${limitCap})...`
+                    `Hydrating next ${batchSize} queued creators${activeSeed && (curBranch?.pending || 0) > 0 ? ` from @${activeSeed}` : ""} via Meta Graph ($0) + Email Waterfall + AI (${runCompleted}/${limitCap})...`
                 );
 
                 try {
                     const tickRes = await fetch("/api/creators/harvest/tick", {
                         method: "POST",
                         headers: { "Content-Type": "application/json", ...authHeaders() },
-                        body: JSON.stringify({ batchSize }),
+                        body: JSON.stringify({
+                            batchSize,
+                            seedHandle: activeSeed && (curBranch?.pending || 0) > 0 ? activeSeed : undefined,
+                        }),
                     });
                     const tickData = await tickRes.json();
                     if (!tickRes.ok) {
@@ -330,6 +354,7 @@ export default function CreatorTreeHarvestPage() {
     const handleStartTree = async () => {
         const cleanLimit = Math.max(1, parseInt(targetLimitInput, 10) || 500);
         setTargetLimitInput(String(cleanLimit));
+        let focusBranch = selectedBranch !== "all" ? selectedBranch : undefined;
 
         const rawSeed = seedInput.trim();
         if (rawSeed) {
@@ -353,6 +378,11 @@ export default function CreatorTreeHarvestPage() {
                     setActiveStage("idle");
                     return;
                 }
+                if (data.seedHandle) {
+                    const cleanSeed = String(data.seedHandle).replace(/^@+/, "").toLowerCase();
+                    focusBranch = cleanSeed;
+                    setSelectedBranch(cleanSeed);
+                }
                 toast.success(
                     `Seeded @${data.seedHandle}: +${data.newlyQueued || 0} lookalikes queued via ${data.provider || "provider"}`,
                     { id: toastId }
@@ -369,7 +399,7 @@ export default function CreatorTreeHarvestPage() {
             return;
         }
 
-        runHarvestLoop(cleanLimit, targetCategory);
+        runHarvestLoop(cleanLimit, targetCategory, focusBranch);
     };
 
     const handlePause = () => {
@@ -550,9 +580,11 @@ export default function CreatorTreeHarvestPage() {
         toast.success(`Exported ${filteredItems.length} rows with all fields & links`);
     };
 
-    const completedCount = status?.completed || 0;
+    const activeBranchObj = selectedBranch !== "all" ? branches.find((b) => b.seedHandle === selectedBranch) : null;
+    const completedCount = activeBranchObj ? activeBranchObj.completed : (status?.completed || 0);
+    const emailCount = activeBranchObj ? activeBranchObj.withEmail : (status?.completedWithEmail || 0);
     const progressPct = Math.min(100, Math.round((completedCount / Math.max(1, targetLimit)) * 100));
-    const emailHitRate = completedCount > 0 ? Math.round(((status?.completedWithEmail || 0) / completedCount) * 100) : 0;
+    const emailHitRate = completedCount > 0 ? Math.round((emailCount / completedCount) * 100) : 0;
 
     return (
         <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-[#121212]">
@@ -721,7 +753,7 @@ export default function CreatorTreeHarvestPage() {
                                 key: "done",
                                 title: "Email + AI + Form Link",
                                 subtitle: "Bio → Linktree → 60 Agencies → gpt-4o-mini",
-                                badge: `${status?.completedWithEmail || 0} emails (${emailHitRate}%)`,
+                                badge: `${emailCount} emails (${emailHitRate}%)`,
                                 detail: "Auto-stored in DB with {{form_link}}",
                             },
                         ].map((stage, idx) => {
