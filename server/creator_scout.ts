@@ -1713,6 +1713,9 @@ export async function scoutAndAutoStoreCreator(
         category?: string;
         brand?: string;
         forceRefresh?: boolean;
+        minFollowers?: number;
+        maxFollowers?: number;
+        skipSerper?: boolean;
         appOrigin?: string;
         query?: QueryFn;
     } = {}
@@ -1750,6 +1753,61 @@ export async function scoutAndAutoStoreCreator(
     ).catch(() => []);
     const existing = existingRows?.[0] || null;
 
+    // Lock 2b (Credit Saver): If not forceRefresh and creator is already in DB (either known non-Indian/brand OR already hydrated within 30 days),
+    // return immediately with 0 Meta tokens, 0 Linktree hops, 0 Serper credits, and 0 OpenAI calls!
+    if (!opts.forceRefresh && existing) {
+        const existingIg = existing.instagramInsights && typeof existing.instagramInsights === "object" ? existing.instagramInsights : {};
+        const isAlreadyRejected = existing.indiaSignal === false || existingIg.isBrandOrStoreAccount === true || existingIg.isIndianCreator === false;
+        const syncedRecently =
+            (existing.igLastSyncedAt || existingIg.source === "business_discovery" || (existing.primaryEmail && Number(existing.followersCount || 0) >= 5000)) &&
+            (!existing.updatedAt || Date.now() - new Date(existing.updatedAt).getTime() < 30 * 24 * 3600 * 1000);
+
+        if (isAlreadyRejected || syncedRecently) {
+            const tok = existing.intakeToken || existing.id;
+            return {
+                id: existing.id,
+                handle: existing.handle || `@${cleanHandle}`,
+                fullName: existing.fullName || `@${cleanHandle}`,
+                profileUrl: existing.profileUrl || `https://www.instagram.com/${cleanHandle}/`,
+                category: existing.category || "Lifestyle",
+                brandAffinity: existing.brandAffinity || null,
+                followersCount: Number(existing.followersCount || 0),
+                followersRaw: existing.followersRaw || formatFollowersRaw(Number(existing.followersCount || 0)),
+                followingCount: existing.followingCount ?? null,
+                postsCount: existing.postsCount ?? null,
+                publicBio: existing.publicBio || "",
+                primaryEmail: existing.primaryEmail || null,
+                agencyEmail: existingIg.agencyEmail || null,
+                agencyName: existing.agencyName || null,
+                managementType: existing.managementType || "self",
+                phone: existing.phone || null,
+                whatsappNumber: existing.whatsappNumber || null,
+                externalUrl: existingIg.website || existingIg.externalUrl || null,
+                sampleReelUrl: existing.sampleReelUrl || null,
+                isVerified: Boolean(existing.isVerified),
+                city: existing.city || null,
+                state: existing.state || null,
+                engagementRatePct: Number(existingIg.engagementRatePct || 0),
+                avgLikes: Number(existingIg.avgLikes || 0),
+                avgComments: Number(existingIg.avgComments || 0),
+                avgReelViews: Number(existingIg.avgReelViews || 0),
+                viralityRatio: 1,
+                scoutFitScore: Number(existingIg.scoutFitScore || 50),
+                intakeToken: tok,
+                intakeStatus: existing.intakeStatus || "SCRAPED_BASELINE",
+                intakeCompletionPct: Number(existing.intakeCompletionPct || 35),
+                formLink: `${appOrigin}/creator/intake/${encodeURIComponent(tok)}`,
+                igConnected: Boolean(existing.igConnected),
+                instagramInsights: {
+                    ...existingIg,
+                    isIndianCreator: existing.indiaSignal !== false && existingIg.isIndianCreator !== false,
+                    isBrandOrStoreAccount: Boolean(existingIg.isBrandOrStoreAccount),
+                },
+                isNewInDb: false,
+            };
+        }
+    }
+
     // 3. Meta-First Hydration (Official Free Meta IG_ACCESS_TOKEN first -> 2x faster & zero datacenter IG blocks on Vercel/VPS!)
     const graphOrOg = await lookupAndSyncInstagramProfile(query, {
         token: existing?.intakeToken || existing?.id || "new",
@@ -1761,6 +1819,57 @@ export async function scoutAndAutoStoreCreator(
         graphOrOg?.source === "business_discovery" && graphOrOg.followersCount
             ? null
             : await fetchWebProfileInfo(cleanHandle);
+
+    // Lock 3 (Early Follower Gate Exit): If minFollowers / maxFollowers gate is set (e.g. 5K - 50M in Tree Harvester)
+    // and profile is outside that range, exit immediately BEFORE spending Linktree, 2nd Meta @agency, Serper, or OpenAI gpt-4o-mini credits!
+    const earlyFollowers = Number(graphOrOg?.followersCount || webProf?.followersCount || 0);
+    if (
+        earlyFollowers > 0 &&
+        ((opts.minFollowers && earlyFollowers < opts.minFollowers) ||
+            (opts.maxFollowers && earlyFollowers > opts.maxFollowers))
+    ) {
+        return {
+            id: existing?.id || `skip_${cleanHandle}`,
+            handle: `@${cleanHandle}`,
+            fullName: graphOrOg?.fullName || webProf?.fullName || `@${cleanHandle}`,
+            profileUrl: `https://www.instagram.com/${cleanHandle}/`,
+            category: opts.category || "Creator",
+            brandAffinity: null,
+            followersCount: earlyFollowers,
+            followersRaw: formatFollowersRaw(earlyFollowers),
+            followingCount: graphOrOg?.followingCount ?? null,
+            postsCount: graphOrOg?.postsCount ?? null,
+            publicBio: graphOrOg?.biography || "",
+            primaryEmail: null,
+            agencyEmail: null,
+            agencyName: null,
+            managementType: "self",
+            phone: null,
+            whatsappNumber: null,
+            externalUrl: graphOrOg?.website || null,
+            sampleReelUrl: null,
+            isVerified: Boolean(graphOrOg?.isVerified),
+            city: null,
+            state: null,
+            engagementRatePct: Number(graphOrOg?.engagementRatePct || 0),
+            avgLikes: Number(graphOrOg?.avgLikes || 0),
+            avgComments: Number(graphOrOg?.avgComments || 0),
+            avgReelViews: 0,
+            viralityRatio: 1,
+            scoutFitScore: 10,
+            intakeToken: existing?.intakeToken || "",
+            intakeStatus: "SKIPPED_FOLLOWER_GATE",
+            intakeCompletionPct: 0,
+            formLink: "",
+            igConnected: false,
+            instagramInsights: {
+                ...(graphOrOg || {}),
+                isIndianCreator: true,
+                isBrandOrStoreAccount: false,
+            },
+            isNewInDb: false,
+        };
+    }
 
     const externalUrl =
         graphOrOg?.website ||
@@ -1811,7 +1920,7 @@ export async function scoutAndAutoStoreCreator(
         ...linktreeResult.emails,
         ...(mentionedAgencyMeta.email ? [mentionedAgencyMeta.email] : []),
     ]);
-    if (preSerperClean.allEmails.length === 0 || (!graphOrOg?.followersCount && !webProf?.followersCount)) {
+    if (!opts.skipSerper && (preSerperClean.allEmails.length === 0 || (!graphOrOg?.followersCount && !webProf?.followersCount))) {
         serperData = await enrichViaSerperSearch(cleanHandle);
     }
 

@@ -69,6 +69,7 @@ export async function enqueueSeedAndLookalikes(
         targetCategory?: string;
         depth?: number;
         limit?: number;
+        forceExpand?: boolean;
         query?: QueryFn;
     } = {}
 ): Promise<{
@@ -89,6 +90,27 @@ export async function enqueueSeedAndLookalikes(
         return { seedHandle: "", provider: "none", totalDiscovered: 0, newlyQueued: 0, alreadyInDbOrQueue: 0 };
     }
 
+    // Lock 1 (Lookalike Credit Saver): Check "CreatorExpandedSeed" BEFORE calling SocialCrawl/HikerAPI!
+    // If this seed was already expanded in the past (and !forceExpand), spend 0 lookalike credits.
+    if (!opts.forceExpand) {
+        const alreadyExpanded = await query<{ handle: string; provider: string; lookalikesFound: number }>(
+            `SELECT "handle", "provider", "lookalikesFound"
+             FROM "CreatorExpandedSeed"
+             WHERE "handle" = $1 AND "lookalikesFound" > 0
+             LIMIT 1`,
+            [cleanSeed]
+        ).catch(() => []);
+        if (alreadyExpanded?.[0]) {
+            return {
+                seedHandle: `@${cleanSeed}`,
+                provider: `${alreadyExpanded[0].provider}_cached`,
+                totalDiscovered: Number(alreadyExpanded[0].lookalikesFound || 0),
+                newlyQueued: 0,
+                alreadyInDbOrQueue: Number(alreadyExpanded[0].lookalikesFound || 0),
+            };
+        }
+    }
+
     // Ensure the seed itself is queued if not already in Creator DB
     const sim = await discoverSimilarLookalikeHandles(cleanSeed, opts.limit || 55);
     const allHandles = Array.from(
@@ -106,29 +128,39 @@ export async function enqueueSeedAndLookalikes(
         return { seedHandle: `@${cleanSeed}`, provider: sim.provider, totalDiscovered: 0, newlyQueued: 0, alreadyInDbOrQueue: 0 };
     }
 
-    // Check which handles already exist in "Creator" with recent IG sync or email
+    // Lock 2a (Meta Token & OpenAI Saver): Cross-check against "Creator" table and skip:
+    // - Anyone already known to be non-Indian / brand store ("indiaSignal" = false)
+    // - Anyone already in "Creator" with email, IG sync, or followersCount >= 5000
     const existingCreators = await query<{ h: string }>(
         `SELECT lower(replace("handle", '@', '')) as h
          FROM "Creator"
          WHERE "workspaceId" = $1
            AND lower(replace("handle", '@', '')) = ANY($2::text[])
-           AND ("primaryEmail" IS NOT NULL OR "igLastSyncedAt" IS NOT NULL)`,
+           AND (
+               "indiaSignal" = false
+               OR "primaryEmail" IS NOT NULL
+               OR "igLastSyncedAt" IS NOT NULL
+               OR COALESCE("followersCount", 0) >= 5000
+           )`,
         [workspaceId, allHandles]
     ).catch(() => []);
     const existingCreatorSet = new Set(existingCreators.map((r) => r.h));
 
+    const handlesToInsert = allHandles.filter((h) => !existingCreatorSet.has(h));
     let newlyQueued = 0;
-    for (const h of allHandles) {
-        if (existingCreatorSet.has(h)) continue;
-        const id = `hq_${crypto.randomBytes(8).toString("hex")}`;
+
+    if (handlesToInsert.length > 0) {
+        const ids = handlesToInsert.map(() => `hq_${crypto.randomBytes(8).toString("hex")}`);
+        const depths = handlesToInsert.map((h) => (h === cleanSeed ? 0 : depth));
         const inserted = await query<{ id: string }>(
             `INSERT INTO "CreatorHarvestQueue" ("id", "workspaceId", "handle", "seedHandle", "depth", "targetCategory", "status")
-             VALUES ($1, $2, $3, $4, $5, $6, 'PENDING')
+             SELECT u.id, $1, u.handle, $2, u.depth, $3, 'PENDING'
+             FROM UNNEST($4::text[], $5::text[], $6::int[]) AS u(id, handle, depth)
              ON CONFLICT ("handle") DO NOTHING
              RETURNING "id"`,
-            [id, workspaceId, h, `@${cleanSeed}`, h === cleanSeed ? 0 : depth, opts.targetCategory || null]
+            [workspaceId, `@${cleanSeed}`, opts.targetCategory || null, ids, handlesToInsert, depths]
         ).catch(() => []);
-        if (inserted.length > 0) newlyQueued++;
+        newlyQueued = inserted.length;
     }
 
     await query(
@@ -269,7 +301,10 @@ export async function processHarvestQueueBatch(
                 const res = await scoutAndAutoStoreCreator(item.handle, {
                     workspaceId,
                     category: item.targetCategory || undefined,
-                    forceRefresh: true,
+                    forceRefresh: false,
+                    minFollowers,
+                    maxFollowers,
+                    skipSerper: true,
                     appOrigin: opts.appOrigin,
                     query,
                 });
