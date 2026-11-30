@@ -373,22 +373,25 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                     },
                 ];
 
+            const forceSyncSequences = Boolean(parsed.force_sync_sequences === true);
             let existingSeqs: any[] = [];
-            try {
-                const seqCheck = await apiCall(`/campaigns/${smartleadId}/sequences`, "GET", undefined, chosenKey);
-                if (Array.isArray(seqCheck.data)) {
-                    existingSeqs = seqCheck.data;
-                }
-            } catch {}
+            if (!forceSyncSequences) {
+                try {
+                    const seqCheck = await apiCall(`/campaigns/${smartleadId}/sequences`, "GET", undefined, chosenKey);
+                    if (Array.isArray(seqCheck.data)) {
+                        existingSeqs = seqCheck.data;
+                    }
+                } catch {}
+            }
 
-            if (existingSeqs.length === 0) {
+            if (existingSeqs.length === 0 || forceSyncSequences) {
                 const seqRes = await apiCall(`/campaigns/${smartleadId}/sequences`, "POST", { sequences: seqSteps }, chosenKey);
                 if (seqRes.status < 200 || seqRes.status >= 300) {
                     console.error(`[Smartlead Sync] CRITICAL: Failed to create sequences for campaign ${smartleadId}`);
                     console.error(`   Status: ${seqRes.status}, Response:`, seqRes.data);
                     throw new Error(`Sequence creation failed: ${seqRes.status}`);
                 }
-                console.log(`[Smartlead Sync] ✅ Created ${seqSteps.length} sequences for campaign ${smartleadId}`);
+                console.log(`[Smartlead Sync] ✅ Synced ${seqSteps.length} sequences for campaign ${smartleadId}`);
             } else {
                 console.log(`[Smartlead Sync] Campaign #${smartleadId} already has ${existingSeqs.length} sequences. Skipping sequence creation to prevent duplicate sends.`);
             }
@@ -528,14 +531,18 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                         },
                     };
                 });
+                const hasPieCustomFields = leadList.some((l: any) => Boolean(l.custom_fields?.pie_subject || l.custom_fields?.pie_opening_hook));
+                const forceSyncLeads = Boolean(parsed.force_sync_leads === true) || hasPieCustomFields;
                 let existingLeadCount = 0;
-                try {
-                    const leadCheck = await apiCall(`/campaigns/${smartleadId}/leads?limit=1`, "GET", undefined, chosenKey);
-                    existingLeadCount = Number(leadCheck.data?.total_leads) || (Array.isArray(leadCheck.data?.data) ? leadCheck.data.data.length : 0);
-                } catch {}
+                if (!forceSyncLeads) {
+                    try {
+                        const leadCheck = await apiCall(`/campaigns/${smartleadId}/leads?limit=1`, "GET", undefined, chosenKey);
+                        existingLeadCount = Number(leadCheck.data?.total_leads) || (Array.isArray(leadCheck.data?.data) ? leadCheck.data.data.length : 0);
+                    } catch {}
+                }
 
-                if (existingLeadCount < leadList.length) {
-                    console.log(`[Smartlead Sync] Enrolling leads in batches: campaign #${smartleadId} has ${existingLeadCount} on Smartlead vs ${leadList.length} locally`);
+                if (existingLeadCount < leadList.length || forceSyncLeads) {
+                    console.log(`[Smartlead Sync] Enrolling/updating leads in batches: campaign #${smartleadId} (forceSyncLeads=${forceSyncLeads}, total=${leadList.length})`);
                     let totalUploaded = 0;
                     for (let i = 0; i < leadList.length; i += 50) {
                         const batch = leadList.slice(i, i + 50);
@@ -547,7 +554,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                             totalUploaded += batch.length;
                         }
                     }
-                    console.log(`[Smartlead Sync] ✅ Uploaded ${totalUploaded}/${leadList.length} leads to campaign ${smartleadId}`);
+                    console.log(`[Smartlead Sync] ✅ Uploaded/updated ${totalUploaded}/${leadList.length} leads to campaign ${smartleadId}`);
                 } else {
                     console.log(`[Smartlead Sync] Campaign #${smartleadId} already has ${existingLeadCount} leads enrolled. Skipping duplicate lead upload.`);
                 }

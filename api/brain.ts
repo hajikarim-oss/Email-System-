@@ -1,5 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import https from 'node:https';
 import { db } from '../server/db';
+import { smartleadPrimary, smartleadSecondary } from '../server/smartleadKeys';
 import { generateThesisForBrand } from '../server/automation/brain/pie/gapEngine';
 import {
   generateGroundedPitchForContact,
@@ -409,6 +411,67 @@ export async function brainHandler(req: IncomingMessage, res: ServerResponse): P
         persistToLeadCustomData: body.persist !== false,
         limit: body.limit,
       });
+
+      // If campaign is already linked to Smartlead and persist !== false, push approved/ready leads' custom_fields to Smartlead
+      if (body.persist !== false) {
+        try {
+          const campRows = await db.query(
+            `SELECT name, "providerCampaignId" FROM "Campaign" WHERE id = $1 LIMIT 1`,
+            [campaignId]
+          );
+          const camp = campRows.rows[0];
+          const slId = camp?.providerCampaignId;
+          if (slId && /^\d+$/.test(String(slId))) {
+            const isPreeti = String(camp?.name || '').toLowerCase().includes('preeti');
+            const apiKey = isPreeti ? smartleadSecondary() : smartleadPrimary();
+            if (apiKey) {
+              const readyLeads = result.leads.filter((l) => l.pieSource !== 'HELD' && l.valid);
+              for (let i = 0; i < readyLeads.length; i += 50) {
+                const batch = readyLeads.slice(i, i + 50).map((l) => {
+                  const [firstName = '', ...rest] = (l.name || '').split(' ');
+                  const lastName = rest.join(' ');
+                  return {
+                    email: l.email,
+                    first_name: firstName || l.email.split('@')[0],
+                    last_name: lastName,
+                    company_name: l.company,
+                    custom_fields: {
+                      firstName: firstName || l.email.split('@')[0],
+                      lastName,
+                      company: l.company,
+                      title: l.role,
+                      ...l.pieMergeFields,
+                    },
+                  };
+                });
+                const payload = JSON.stringify({ lead_list: batch });
+                await new Promise<void>((resolve) => {
+                  const reqSl = https.request(
+                    `https://server.smartlead.ai/api/v1/campaigns/${slId}/leads?api_key=${apiKey}`,
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'Content-Length': Buffer.byteLength(payload),
+                      },
+                    },
+                    (resSl) => {
+                      resSl.on('data', () => {});
+                      resSl.on('end', () => resolve());
+                    }
+                  );
+                  reqSl.on('error', () => resolve());
+                  reqSl.write(payload);
+                  reqSl.end();
+                });
+              }
+            }
+          }
+        } catch (slSyncErr: any) {
+          console.warn('[BrainHandler] Smartlead custom_fields sync warning:', slSyncErr?.message);
+        }
+      }
+
       return sendJson(res, 200, result);
     }
 
@@ -435,13 +498,73 @@ export async function brainHandler(req: IncomingMessage, res: ServerResponse): P
         patch.pie_operator_approved = true;
         patch.pie_hold_reasons = [];
       }
-      await db.query(
+      const updatedRes = await db.query(
         `UPDATE "Lead"
          SET "customData" = coalesce("customData", '{}'::jsonb) || $1::jsonb,
              "updatedAt" = NOW()
-         WHERE id = $2`,
+         WHERE id = $2
+         RETURNING id, email, "firstName", "lastName", "campaignId", "customData"`,
         [JSON.stringify(patch), leadId]
       );
+
+      // Push updated lead custom_fields to Smartlead if campaign is linked and lead is not HELD (or is operatorApproved)
+      const leadRow = updatedRes.rows[0];
+      if (leadRow?.campaignId) {
+        try {
+          const campRows = await db.query(
+            `SELECT name, "providerCampaignId" FROM "Campaign" WHERE id = $1 LIMIT 1`,
+            [leadRow.campaignId]
+          );
+          const camp = campRows.rows[0];
+          const slId = camp?.providerCampaignId;
+          const cd = leadRow.customData || {};
+          if (slId && /^\d+$/.test(String(slId)) && (cd.pie_source !== 'HELD' || cd.pie_operator_approved === true)) {
+            const isPreeti = String(camp?.name || '').toLowerCase().includes('preeti');
+            const apiKey = isPreeti ? smartleadSecondary() : smartleadPrimary();
+            if (apiKey) {
+              const payload = JSON.stringify({
+                lead_list: [
+                  {
+                    email: leadRow.email,
+                    first_name: leadRow.firstName || cd.firstName || leadRow.email.split('@')[0],
+                    last_name: leadRow.lastName || cd.lastName || '',
+                    company_name: cd.company || '',
+                    custom_fields: {
+                      ...cd,
+                      firstName: leadRow.firstName || cd.firstName || leadRow.email.split('@')[0],
+                      lastName: leadRow.lastName || cd.lastName || '',
+                      company: cd.company || '',
+                      title: cd.title || '',
+                    },
+                  },
+                ],
+              });
+              await new Promise<void>((resolve) => {
+                const reqSl = https.request(
+                  `https://server.smartlead.ai/api/v1/campaigns/${slId}/leads?api_key=${apiKey}`,
+                  {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Content-Length': Buffer.byteLength(payload),
+                    },
+                  },
+                  (resSl) => {
+                    resSl.on('data', () => {});
+                    resSl.on('end', () => resolve());
+                  }
+                );
+                reqSl.on('error', () => resolve());
+                reqSl.write(payload);
+                reqSl.end();
+              });
+            }
+          }
+        } catch (slLeadErr: any) {
+          console.warn('[BrainHandler] Smartlead single lead sync warning:', slLeadErr?.message);
+        }
+      }
+
       return sendJson(res, 200, { success: true, leadId, updated: patch });
     }
 

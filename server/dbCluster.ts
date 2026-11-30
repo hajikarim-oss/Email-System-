@@ -218,13 +218,15 @@ class DatabaseClusterManager {
     let fileEnv: Record<string, string> = {};
     try {
       for (const root of [process.cwd(), path.resolve(process.cwd(), "..")]) {
-        const envPath = path.join(root, ".env");
-        if (fs.existsSync(envPath)) {
-          const content = fs.readFileSync(envPath, "utf8");
-          for (const line of content.split("\n")) {
-            const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.+)\s*$/);
-            if (m && !fileEnv[m[1]]) {
-              fileEnv[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
+        for (const file of [".env.local", ".env"]) {
+          const envPath = path.join(root, file);
+          if (fs.existsSync(envPath)) {
+            const content = fs.readFileSync(envPath, "utf8");
+            for (const line of content.split("\n")) {
+              const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.+)\s*$/);
+              if (m && !fileEnv[m[1]]) {
+                fileEnv[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
+              }
             }
           }
         }
@@ -252,7 +254,7 @@ class DatabaseClusterManager {
     const envUrlFor = (id: NodeId): string | undefined => {
       const raw =
         id === "primary"
-          ? process.env.DIRECT_URL || fileEnv.DIRECT_URL || process.env.DATABASE_URL || fileEnv.DATABASE_URL
+          ? process.env.MASTER_WRITE_DATABASE_URL || fileEnv.MASTER_WRITE_DATABASE_URL || process.env.DIRECT_URL || fileEnv.DIRECT_URL || process.env.DATABASE_URL || fileEnv.DATABASE_URL
           : id === "replica2"
             ? process.env.DIRECT_REPLICA2_URL || fileEnv.DIRECT_REPLICA2_URL || process.env.DATABASE_REPLICA2_URL || fileEnv.DATABASE_REPLICA2_URL
             : process.env.DIRECT_REPLICA3_URL || fileEnv.DIRECT_REPLICA3_URL || process.env.DATABASE_REPLICA3_URL || fileEnv.DATABASE_REPLICA3_URL;
@@ -638,9 +640,10 @@ class DatabaseClusterManager {
 // Singleton cluster instance (stored on globalThis so Vite HMR server restarts reuse the same pool)
 // IMPORTANT: Never close the previous pool on HMR — closing drains connections mid-flight causing
 // cascading ETIMEDOUT errors. Instead, reuse the existing instance across restarts.
-const globalForCluster = globalThis as unknown as { __tbmClusterManager?: DatabaseClusterManager };
-if (!globalForCluster.__tbmClusterManager) {
+const globalForCluster = globalThis as unknown as { __tbmClusterManager?: DatabaseClusterManager; __tbmClusterWriteFixed?: boolean };
+if (!globalForCluster.__tbmClusterManager || !globalForCluster.__tbmClusterWriteFixed) {
   globalForCluster.__tbmClusterManager = new DatabaseClusterManager();
+  globalForCluster.__tbmClusterWriteFixed = true;
 }
 export const clusterManager = globalForCluster.__tbmClusterManager;
 export const clusterQuery: QueryFn = <T = QueryRow>(sql: string, params: unknown[] = []) => clusterManager.query<T>(sql, params);

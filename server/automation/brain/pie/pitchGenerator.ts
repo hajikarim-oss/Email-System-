@@ -345,24 +345,52 @@ export async function generateGroundedPitchForContact(
     if (!overlap) holdReasons.push('data_inconsistency');
   }
   if (holdReasons.length > 0) {
+    // Still synthesize a safe baseline draft so the operator reviewing this HELD lead
+    // in the Per-Lead Email Preview Drawer has a complete starting point to inspect/edit/approve.
+    const heldSubject = `${brandName} + creator growth`.split(/\s+/).filter(Boolean).slice(0, 6).join(' ');
+    const heldOpener = `We have been tracking ${brandName}'s current brand presence and product growth across India.`;
+    const heldPlaybook = `Here is how our team at TheBoredMonkey helps brands turn creator storytelling and video production into measurable consumer demand:\n• Creator Partnerships: Structured influencer activations designed around consumer trust, discovery, and regional relevance.\n• Performance Video Production: Studio & AI-assisted video ad variations built to solve creative fatigue and explain product value clearly.`;
+    const heldCta = `Would you be open to a quick 15-minute walkthrough of what a tailored 30-day test for ${brandName} could look like?`;
+    const heldFollowUp1 = `Hi ${firstName},\n\nFollowing up on my note regarding ${brandName}'s creator and video production strategy.\n\nHappy to share a short 2-slide breakdown tailored to your current priorities if helpful.\n\nWorth sending over?`;
+    const heldBody = `Hi ${firstName},\n\nHope you're doing well!\n\n${heldOpener}\n\n${heldPlaybook}\n\n${heldCta}\n\nLooking forward to connecting!`;
     return {
       contactEmail: contact.email,
       contactName: `${firstName} ${lastName}`.trim(),
       companyName: brandName,
       role: rawRole || 'Decision Maker',
-      subject: '',
-      body: '',
-      steps: [],
+      subject: heldSubject,
+      body: heldBody,
+      bodyHtml: paraHtml(heldBody),
+      steps: [
+        {
+          stepNumber: 1,
+          delayDays: 0,
+          subject: heldSubject,
+          body: heldBody,
+          bodyHtml: paraHtml(heldBody),
+          valid: false,
+          validationIssues: holdReasons.map((h) => `[HOLD:${h}]`),
+        },
+        {
+          stepNumber: 2,
+          delayDays: 2,
+          subject: `Re: ${heldSubject}`,
+          body: heldFollowUp1,
+          bodyHtml: paraHtml(heldFollowUp1),
+          valid: false,
+          validationIssues: holdReasons.map((h) => `[HOLD:${h}]`),
+        },
+      ],
       hasGroundedThesis: false,
       pieSource: 'HELD',
       pieMergeFields: {
         pie_source: 'HELD',
-        pie_subject: '',
-        pie_opening_hook: '',
-        pie_playbook_body: '',
-        pie_case_study: '',
-        pie_cta: '',
-        pie_followup_1: '',
+        pie_subject: heldSubject,
+        pie_opening_hook: heldOpener,
+        pie_playbook_body: heldPlaybook,
+        pie_case_study: `Held for human review (${holdReasons.join(', ')}) — add or verify category proof before approving`,
+        pie_cta: heldCta,
+        pie_followup_1: heldFollowUp1,
         pie_followup_2: '',
         pie_hold_reasons: holdReasons,
       },
@@ -459,20 +487,27 @@ export async function generateGroundedPitchForContact(
   const isFounder = lowerRole.includes('founder') || lowerRole.includes('ceo') || lowerRole.includes('owner') || lowerRole.includes('director') || lowerRole.includes('managing');
   const isMarketing = lowerRole.includes('marketing') || lowerRole.includes('growth') || lowerRole.includes('cmo') || lowerRole.includes('performance') || lowerRole.includes('media');
 
-  // 5. Synthesize Subject Line (Strictly <= 6 words so Re: is <= 7 words)
+  // 5. Synthesize Subject Line (Strictly <= 6 words so Re: is <= 7 words, with corporate legal suffixes stripped)
+  const shortBrandName = brandName
+    .replace(/\b(?:private|pvt\.?|limited|ltd\.?|inc\.?|llc|llp|corp\.?|corporation|technologies|infotech|solutions|india|enterprises|group)\b/gi, '')
+    .replace(/[.,()]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim() || brandName.split(/\s+/).slice(0, 2).join(' ');
+
   let subject = '';
   if (gap?.benchmarkDim) {
     const dimLabel = gap.benchmarkDim.replace(/_/g, ' ').trim().toLowerCase();
-    subject = `${brandName} + ${dimLabel}`;
+    subject = `${shortBrandName} + ${dimLabel}`;
   } else if (isMarketing) {
-    subject = `${brandName} + creator performance`;
+    subject = `${shortBrandName} + creator performance`;
   } else {
-    subject = `${brandName} + creator growth`;
+    subject = `${shortBrandName} + creator growth`;
   }
   const subjectWords = subject.split(/\s+/).filter(Boolean);
   if (subjectWords.length > 6) {
     subject = subjectWords.slice(0, 6).join(' ');
   }
+  subject = subject.replace(/\s*\+\s*$/, '').trim();
 
   // 6. Synthesize Step 1 body with Portfolio / Launch hooks & official TBM HTML signature
   const categoryLabel = categoryLabelFor(brandCategoryKey);
@@ -535,10 +570,13 @@ export async function generateGroundedPitchForContact(
   let chosen = tpl;
   let gapDerivedUsed = false;
   if (gap && citedProof && clean(gap.impliedProblem)) {
+    const firstBulletText = clean(gap.businessImpact)
+      ? `${lower1(clean(gap.businessImpact))} — we solved this with ${citedProof.clientName}: ${proofMetric}.`
+      : `we solved this with ${citedProof.clientName}: ${proofMetric}.`;
     const gapBullets = [
       {
         label: dimLabel(gap.benchmarkDim) || 'The gap we would close first',
-        text: `${lower1(clean(gap.observation)) || 'where the creative is going stale'} — we solved this with ${citedProof.clientName}: ${proofMetric}.`,
+        text: firstBulletText,
       },
       gaps[1] && clean(gaps[1].impliedProblem)
         ? { label: dimLabel(gaps[1].benchmarkDim) || 'Next lever', text: lower1(clean(gaps[1].impliedProblem)) }
@@ -836,9 +874,12 @@ export interface CampaignPieBatchSummary {
  */
 export async function personalizeCampaignLeadsBatch(
   campaignId: string,
-  opts: { persistToLeadCustomData?: boolean; limit?: number } = {}
-): Promise<CampaignPieBatchSummary> {
+  opts: { persistToLeadCustomData?: boolean; limit?: number; offset?: number; onlyUnprocessed?: boolean } = {}
+): Promise<CampaignPieBatchSummary & { offset: number; nextOffset: number | null; remainingUnprocessedCount: number }> {
   const maxLimit = Math.min(3000, Math.max(1, Number(opts.limit) || 500));
+  const offset = Math.max(0, Number(opts.offset) || 0);
+  const onlyUnprocessed = Boolean(opts.onlyUnprocessed === true);
+
   const leadRowsRes = await db.query(
     `SELECT l.id,
             l.email,
@@ -851,9 +892,10 @@ export async function personalizeCampaignLeadsBatch(
      FROM "Lead" l
      LEFT JOIN "Brand" b ON b.id = l."brandId"
      WHERE l."campaignId" = $1
-     ORDER BY l."createdAt" ASC
-     LIMIT $2`,
-    [campaignId, maxLimit]
+       AND ($4::boolean = false OR (l."customData"->>'pie_source') IS NULL)
+     ORDER BY l."createdAt" ASC, l.id ASC
+     LIMIT $2 OFFSET $3`,
+    [campaignId, maxLimit, offset, onlyUnprocessed]
   );
 
   const leadRows = leadRowsRes.rows as any[];
@@ -864,79 +906,113 @@ export async function personalizeCampaignLeadsBatch(
   const holdBreakdown: Record<string, number> = {};
   const proofBreakdown: Record<string, number> = {};
   const outLeads: CampaignPieBatchSummary['leads'] = [];
+  const pendingUpdates: Array<{ id: string; patchJson: string }> = [];
 
-  for (const row of leadRows) {
-    const brandKey = String(row.brandId || row.company || row.email.split('@')[1] || '').toLowerCase();
-    if (brandKey) uniqueBrandsSet.add(brandKey);
+  // Process leads in concurrent chunks of 20 so 500–1,500 leads complete in ~4-10 seconds (well under Claude's 140s MCP bridge timeout)
+  const CONCURRENCY = 20;
+  for (let i = 0; i < leadRows.length; i += CONCURRENCY) {
+    const chunk = leadRows.slice(i, i + CONCURRENCY);
+    const chunkResults = await Promise.all(
+      chunk.map(async (row) => {
+        const brandKey = String(row.brandId || row.company || row.email.split('@')[1] || '').toLowerCase();
+        const pitch = await generateGroundedPitchForContact({
+          id: row.id,
+          email: row.email,
+          firstName: row.firstName,
+          lastName: row.lastName,
+          company: row.company,
+          role: row.role,
+          brandId: row.brandId || undefined,
+        });
+        return { row, brandKey, pitch };
+      })
+    );
 
-    const pitch = await generateGroundedPitchForContact({
-      id: row.id,
-      email: row.email,
-      firstName: row.firstName,
-      lastName: row.lastName,
-      company: row.company,
-      role: row.role,
-      brandId: row.brandId || undefined,
-    });
+    for (const { row, brandKey, pitch } of chunkResults) {
+      if (brandKey) uniqueBrandsSet.add(brandKey);
 
-    if (pitch.pieSource === 'GAP_DERIVED') {
-      gapDerivedCount++;
-    } else if (pitch.pieSource === 'FAST_FALLBACK_ASSEMBLY') {
-      fastFallbackCount++;
-    } else {
-      heldCount++;
-      for (const reason of pitch.holdReason || ['held']) {
-        holdBreakdown[reason] = (holdBreakdown[reason] || 0) + 1;
+      if (pitch.pieSource === 'GAP_DERIVED') {
+        gapDerivedCount++;
+      } else if (pitch.pieSource === 'FAST_FALLBACK_ASSEMBLY') {
+        fastFallbackCount++;
+      } else {
+        heldCount++;
+        for (const reason of pitch.holdReason || ['held']) {
+          holdBreakdown[reason] = (holdBreakdown[reason] || 0) + 1;
+        }
       }
-    }
 
-    if (pitch.citedProof?.clientName) {
-      const pKey = `${pitch.citedProof.clientName} (${pitch.citedProof.categoryKey})`;
-      proofBreakdown[pKey] = (proofBreakdown[pKey] || 0) + 1;
-    }
+      if (pitch.citedProof?.clientName) {
+        const pKey = `${pitch.citedProof.clientName} (${pitch.citedProof.categoryKey})`;
+        proofBreakdown[pKey] = (proofBreakdown[pKey] || 0) + 1;
+      }
 
-    if (opts.persistToLeadCustomData !== false) {
-      const patch = {
-        ...pitch.pieMergeFields,
-        pie_cited_proof: pitch.citedProof ? `${pitch.citedProof.clientName}: ${pitch.citedProof.metricRaw}` : null,
-        pie_valid: pitch.valid,
-        pie_updated_at: new Date().toISOString(),
-        pie_steps_preview: pitch.steps.map((s) => ({
-          stepNumber: s.stepNumber,
-          delayDays: s.delayDays,
-          subject: s.subject,
-          body: s.body,
-          bodyHtml: s.bodyHtml,
-        })),
-      };
+      if (opts.persistToLeadCustomData !== false) {
+        const patch = {
+          ...pitch.pieMergeFields,
+          pie_cited_proof: pitch.citedProof ? `${pitch.citedProof.clientName}: ${pitch.citedProof.metricRaw}` : null,
+          pie_valid: pitch.valid,
+          pie_updated_at: new Date().toISOString(),
+          pie_steps_preview: pitch.steps.map((s) => ({
+            stepNumber: s.stepNumber,
+            delayDays: s.delayDays,
+            subject: s.subject,
+            body: s.body,
+            bodyHtml: s.bodyHtml,
+          })),
+        };
+        pendingUpdates.push({ id: row.id, patchJson: JSON.stringify(patch) });
+      }
+
+      outLeads.push({
+        leadId: row.id,
+        email: row.email,
+        name: `${row.firstName || ''} ${row.lastName || ''}`.trim() || row.email,
+        company: pitch.companyName,
+        role: pitch.role,
+        categoryKey: row.categoryKey,
+        pieSource: pitch.pieSource,
+        citedProof: pitch.citedProof || null,
+        holdReason: pitch.holdReason,
+        valid: pitch.valid,
+        validationIssues: pitch.validationIssues,
+        pieMergeFields: pitch.pieMergeFields,
+        steps: pitch.steps,
+      });
+    }
+  }
+
+  // Persist updates in bulk UNNEST batches of 100 rows (15 queries for 1,500 leads instead of 1,500 individual UPDATEs)
+  if (opts.persistToLeadCustomData !== false && pendingUpdates.length > 0) {
+    const UPDATE_BATCH = 100;
+    for (let i = 0; i < pendingUpdates.length; i += UPDATE_BATCH) {
+      const slice = pendingUpdates.slice(i, i + UPDATE_BATCH);
+      const ids = slice.map((u) => u.id);
+      const patches = slice.map((u) => u.patchJson);
       await db.query(
-        `UPDATE "Lead"
-         SET "customData" = coalesce("customData", '{}'::jsonb) || $1::jsonb,
+        `UPDATE "Lead" AS l
+         SET "customData" = coalesce(l."customData", '{}'::jsonb) || u.patch::jsonb,
              "updatedAt" = NOW()
-         WHERE id = $2`,
-        [JSON.stringify(patch), row.id]
+         FROM unnest($1::text[], $2::text[]) AS u(id, patch)
+         WHERE l.id = u.id`,
+        [ids, patches]
       );
     }
-
-    outLeads.push({
-      leadId: row.id,
-      email: row.email,
-      name: `${row.firstName || ''} ${row.lastName || ''}`.trim() || row.email,
-      company: pitch.companyName,
-      role: pitch.role,
-      categoryKey: row.categoryKey,
-      pieSource: pitch.pieSource,
-      citedProof: pitch.citedProof || null,
-      holdReason: pitch.holdReason,
-      valid: pitch.valid,
-      validationIssues: pitch.validationIssues,
-      pieMergeFields: pitch.pieMergeFields,
-      steps: pitch.steps,
-    });
   }
+
+  const remainingRes = await db.query(
+    `SELECT count(*)::int AS cnt
+     FROM "Lead"
+     WHERE "campaignId" = $1 AND ("customData"->>'pie_source') IS NULL`,
+    [campaignId]
+  );
+  const remainingUnprocessedCount = Number(remainingRes.rows[0]?.cnt ?? 0);
 
   return {
     campaignId,
+    offset,
+    nextOffset: leadRows.length === maxLimit ? offset + leadRows.length : null,
+    remainingUnprocessedCount,
     totalLeads: leadRows.length,
     uniqueBrands: uniqueBrandsSet.size,
     gapDerivedCount,

@@ -77,6 +77,7 @@ import type ContactSelection from "@/lib/api/models/app/contacts/ContactSelectio
 import * as rowSelection from "./selection";
 import type { RowSelection } from "./selection";
 import { NewContactDialog } from "./NewContactDialog";
+import { RichEmailEditor } from "@/components/app/campaigns/RichEmailEditor";
 import ExportDialog from "./ExportDialog";
 import ImportWizard from "./ImportWizard";
 import AddFromContactsDialog from "./AddFromContactsDialog";
@@ -1240,6 +1241,15 @@ function ContactsTableBody({
     const retry = nextPageFailed ? onLoadMore : onRetry;
     const retrying = nextPageFailed ? isFetchingNextPage : isRefetching;
     const [pieDrawerLead, setPieDrawerLead] = React.useState<any | null>(null);
+    const [pieDrawerStepIdx, setPieDrawerStepIdx] = React.useState<number>(0);
+    const [pieDrawerMode, setPieDrawerMode] = React.useState<"editor" | "blocks">("editor");
+    const [pieFullEmailSteps, setPieFullEmailSteps] = React.useState<Array<{
+        stepNumber: number;
+        delayDays: number;
+        subject: string;
+        bodyHtml: string;
+        bodyPlain: string;
+    }>>([]);
     const [pieEditState, setPieEditState] = React.useState<{
         pie_subject: string;
         pie_opening_hook: string;
@@ -1257,7 +1267,78 @@ function ContactsTableBody({
     });
     const [pieSaving, setPieSaving] = React.useState(false);
 
+    const buildTbmLeadEmailHtml = (paragraphs: string[]): string => {
+        const sig = `<div style="margin-top: 20px; font-family: Arial, Helvetica, sans-serif; font-size: 13.5px; color: #555555; line-height: 1.5;">
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Kind Regards,</p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Influencer Relations Team</p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">Contact: <a href="tel:+919136852949" style="color: #1155cc; text-decoration: underline;">+91 9136852949</a></p>
+  <p style="margin: 0 0 2px 0; color: #666666; font-size: 13.5px;">TheBoredMonkey</p>
+  <p style="margin: 0 0 12px 0; color: #666666; font-size: 13.5px;">Website: <a href="https://www.theboredmonkey.com/" target="_blank" style="color: #1155cc; text-decoration: underline;">https://www.theboredmonkey.com/</a></p>
+  <div style="margin-top: 8px;">
+    <a href="https://www.theboredmonkey.com/" target="_blank" style="display: block; text-decoration: none; margin-bottom: 8px;">
+      <img referrerpolicy="no-referrer" src="https://ci3.googleusercontent.com/mail-sig/AIorK4yodueS0TJvwOgcLdSfhmbwGCiLGM59x4KSMKgSGehDUu_WTpJpBePnKhA1bVnk-WyVGDPD32XEmmRF" width="175" alt="TheBoredMonkey Creations & Connections" style="display: block; border: 0; height: auto;" />
+    </a>
+    <img referrerpolicy="no-referrer" src="https://ci3.googleusercontent.com/mail-sig/AIorK4yht7X8br1K9tiI9YpjWY1Sg1ZD2BCFODhgKUeB3_U66VPxN0_6OTgPAJJu7lecH356Qyh6L-rkKMOY" width="340" alt="TheBoredMonkey Portfolio Showcase" style="display: block; border: 0; height: auto;" />
+  </div>
+</div>`;
+        const pHtml = paragraphs
+            .filter(Boolean)
+            .map((p) => `<p style="margin: 0 0 14px 0; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #222222;">${p.replace(/\n/g, "<br/>")}</p>`)
+            .join("\n");
+        return `${pHtml}\n${sig}`;
+    };
+
+    const hydratePieStepsFromBlocks = (contact: any, blocks: {
+        pie_subject: string;
+        pie_opening_hook: string;
+        pie_playbook_body: string;
+        pie_case_study: string;
+        pie_cta: string;
+        pie_followup_1: string;
+    }) => {
+        const fName = contact.first_name || contact.email?.split("@")[0] || "there";
+        const cName = contact.company || contact.domain || "your brand";
+        const subj = blocks.pie_subject || `Collaboration Opportunity with TheBoredMonkey x ${fName}`;
+        const hook = blocks.pie_opening_hook || `Noticed what you're building at ${cName} and wanted to share a tailored creator partnerships & video production idea our team at TheBoredMonkey put together for ${cName}.`;
+        const body = blocks.pie_playbook_body || `Here is how we help consumer brands turn creator storytelling & performance video production into measurable growth:\n• Creator Partnerships: Structured influencer activations built around discovery, credibility, and regional relevance.\n• Studio & AI Video Production: High-converting performance video variations, product demos, and explainers designed to eliminate creative fatigue.`;
+        const cta = blocks.pie_cta || `Would you be open to a quick 15-minute walkthrough this week?`;
+        const follow1 = blocks.pie_followup_1 || `Hi ${fName},\n\nQuick follow-up on my note regarding ${cName}'s creator marketing and video production strategy.\n\nHappy to send over a 2-slide tailored concept if helpful!`;
+
+        const step1Paras = [
+            `Hi ${fName},`,
+            `Hope you're doing well!`,
+            hook,
+            body,
+            cta,
+            `Looking forward to connecting!`,
+        ];
+        const step1Plain = step1Paras.join("\n\n");
+        const step1Html = buildTbmLeadEmailHtml(step1Paras);
+
+        const step2Paras = follow1.split(/\n{2,}/).filter(Boolean);
+        const step2Html = buildTbmLeadEmailHtml(step2Paras);
+
+        setPieFullEmailSteps([
+            {
+                stepNumber: 1,
+                delayDays: 0,
+                subject: subj,
+                bodyHtml: step1Html,
+                bodyPlain: step1Plain,
+            },
+            {
+                stepNumber: 2,
+                delayDays: 2,
+                subject: `Re: ${subj}`,
+                bodyHtml: step2Html,
+                bodyPlain: follow1,
+            },
+        ]);
+    };
+
     const openPieDrawerForLead = async (contact: any) => {
+        setPieDrawerStepIdx(0);
+        setPieDrawerMode("editor");
         const cf = (contact.custom_fields || {}) as Record<string, any>;
         if (!cf.pie_subject && !cf.pie_opening_hook) {
             // Generate live pitch preview on demand for this single contact
@@ -1279,6 +1360,14 @@ function ContactsTableBody({
                 const json = await res.json();
                 if (json?.pitch) {
                     const mf = json.pitch.pieMergeFields || {};
+                    const nextBlocks = {
+                        pie_subject: mf.pie_subject || json.pitch.subject || "",
+                        pie_opening_hook: mf.pie_opening_hook || "",
+                        pie_playbook_body: mf.pie_playbook_body || "",
+                        pie_case_study: mf.pie_case_study || "",
+                        pie_cta: mf.pie_cta || "",
+                        pie_followup_1: mf.pie_followup_1 || "",
+                    };
                     setPieDrawerLead({
                         ...contact,
                         custom_fields: {
@@ -1291,44 +1380,48 @@ function ContactsTableBody({
                                 : null,
                         },
                     });
-                    setPieEditState({
-                        pie_subject: mf.pie_subject || json.pitch.subject || "",
-                        pie_opening_hook: mf.pie_opening_hook || "",
-                        pie_playbook_body: mf.pie_playbook_body || "",
-                        pie_case_study: mf.pie_case_study || "",
-                        pie_cta: mf.pie_cta || "",
-                        pie_followup_1: mf.pie_followup_1 || "",
-                    });
+                    setPieEditState(nextBlocks);
+                    hydratePieStepsFromBlocks(contact, nextBlocks);
                     return;
                 }
             } catch {}
         }
-        setPieDrawerLead(contact);
-        setPieEditState({
+        const existingBlocks = {
             pie_subject: cf.pie_subject || "",
             pie_opening_hook: cf.pie_opening_hook || "",
             pie_playbook_body: cf.pie_playbook_body || "",
             pie_case_study: cf.pie_case_study || "",
             pie_cta: cf.pie_cta || "",
             pie_followup_1: cf.pie_followup_1 || "",
-        });
+        };
+        setPieDrawerLead(contact);
+        setPieEditState(existingBlocks);
+        hydratePieStepsFromBlocks(contact, existingBlocks);
     };
 
     const handleSaveLeadPieCopy = async (approveLead = false) => {
         if (!pieDrawerLead) return;
         setPieSaving(true);
         try {
+            const step1 = pieFullEmailSteps[0];
+            const step2 = pieFullEmailSteps[1];
+            const payloadToSave = {
+                ...pieEditState,
+                pie_subject: step1?.subject || pieEditState.pie_subject,
+                pie_steps_preview: pieFullEmailSteps,
+            };
             const res = await fetch("/api/brain/pie/lead-copy", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     leadId: pieDrawerLead.id,
-                    ...pieEditState,
+                    ...payloadToSave,
+                    ...(step2?.bodyPlain ? { pie_followup_1: step2.bodyPlain } : {}),
                     ...(approveLead ? { pie_source: "GAP_DERIVED", operatorApproved: true } : {}),
                 }),
             });
             if (res.ok) {
-                toast.success(approveLead ? "Lead copy saved & individually approved!" : "Lead copy updated!");
+                toast.success(approveLead ? "Lead email saved & individually approved!" : "Lead email draft saved!");
                 setPieDrawerLead(null);
                 onRetry();
             } else {
@@ -1414,7 +1507,7 @@ function ContactsTableBody({
                         <Th className="max-w-0 w-full md:max-w-none md:w-auto">Name</Th>
                         <Th className="hidden md:table-cell">Company / Domain</Th>
                         {embedded ? (
-                            <Th className="hidden lg:table-cell">Form Link</Th>
+                            <Th className="hidden lg:table-cell">{localStorage.getItem("tbm_active_workspace") === "troops" ? "Form Link" : "Email Preview"}</Th>
                         ) : (
                             <>
                                 <Th className="hidden lg:table-cell w-36">Outreach State</Th>
@@ -1572,19 +1665,6 @@ function ContactsTableBody({
                                                             : `🔵 Fallback${(customFields as any).pie_cited_proof ? ` · ${String((customFields as any).pie_cited_proof).split(":")[0]}` : ""}`}
                                                     </button>
                                                 )}
-                                                {embedded && !(customFields as any).pie_source && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            openPieDrawerForLead(c);
-                                                        }}
-                                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-slate-900 border border-slate-200 shrink-0 cursor-pointer"
-                                                        title="Preview or customize PIE email copy for this lead"
-                                                    >
-                                                        ✉️ Preview Copy
-                                                    </button>
-                                                )}
                                             </div>
                                             <div className="text-[10.5px] text-slate-400 truncate font-mono leading-tight flex items-center gap-1">
                                                 <MailIcon className="w-2.5 h-2.5 shrink-0" />
@@ -1627,7 +1707,7 @@ function ContactsTableBody({
                                 </td>
                                 {embedded ? (
                                     <td className="px-3 text-[12px] text-slate-600 whitespace-nowrap hidden lg:table-cell" onClick={(e) => e.stopPropagation()}>
-                                        {leadFormLink ? (
+                                        {localStorage.getItem("tbm_active_workspace") === "troops" && leadFormLink ? (
                                             <div className="flex items-center gap-1.5">
                                                 <button
                                                     type="button"
@@ -1651,13 +1731,16 @@ function ContactsTableBody({
                                                     <ExternalLinkIcon className="w-3.5 h-3.5" />
                                                 </a>
                                             </div>
-                                        ) : c.phone ? (
-                                            <span className="inline-flex items-center gap-1.5 font-mono text-[11.5px]">
-                                                <PhoneIcon className="w-3 h-3 text-slate-400" />
-                                                {c.phone}
-                                            </span>
                                         ) : (
-                                            <span className="text-slate-300">—</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => openPieDrawerForLead(c)}
+                                                className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/90 text-[11px] font-semibold transition-colors cursor-pointer shadow-2xs"
+                                                title="Open Email Preview & PIE Copy Editor for this lead"
+                                            >
+                                                <MailOpenIcon className="w-3 h-3 text-amber-600" />
+                                                <span>Email Preview</span>
+                                            </button>
                                         )}
                                     </td>
                                 ) : (
@@ -1848,25 +1931,27 @@ function ContactsTableBody({
             </table>
             {footer}
 
-            {/* Per-Lead PIE Personalized Email Preview & Individual Approval Drawer */}
+            {/* Per-Lead PIE Personalized Email Preview & Individual Approval Modal/Drawer (Matches Rich Email Template UI) */}
             {pieDrawerLead && (
                 <div
-                    className="fixed inset-0 z-50 bg-black/40 flex justify-end"
+                    className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex justify-end"
                     onClick={() => setPieDrawerLead(null)}
                 >
                     <div
-                        className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+                        className="w-full max-w-3xl bg-slate-50 h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        {/* Top Header Bar */}
+                        <div className="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
                             <div>
-                                <div className="text-[14px] font-semibold text-slate-900">
-                                    Per-Lead PIE Email Copy — {pieDrawerLead.first_name || pieDrawerLead.email} ({pieDrawerLead.company || pieDrawerLead.domain || "Brand"})
+                                <div className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+                                    <span>Dedicated Lead Email — {pieDrawerLead.first_name || pieDrawerLead.email}</span>
+                                    <span className="text-slate-400 font-normal">({pieDrawerLead.company || pieDrawerLead.domain || "Brand"})</span>
                                 </div>
-                                <div className="text-[11.5px] text-slate-500 mt-0.5 flex items-center gap-2">
-                                    <span>{pieDrawerLead.email}</span>
+                                <div className="text-[12px] text-slate-500 mt-1 flex flex-wrap items-center gap-2">
+                                    <span className="font-mono text-[11.5px]">{pieDrawerLead.email}</span>
                                     {pieDrawerLead.custom_fields?.pie_source && (
-                                        <span className={`px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
                                             pieDrawerLead.custom_fields.pie_source === "GAP_DERIVED"
                                                 ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                                                 : pieDrawerLead.custom_fields.pie_source === "HELD"
@@ -1880,83 +1965,257 @@ function ContactsTableBody({
                                                 : "🔵 Fast Fallback (Template-Assembled)"}
                                         </span>
                                     )}
+                                    {pieEditState.pie_case_study && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                                            Proof: {pieEditState.pie_case_study}
+                                        </span>
+                                    )}
                                 </div>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setPieDrawerLead(null)}
-                                className="px-2.5 py-1 rounded border border-slate-200 text-[12px] text-slate-600 hover:bg-slate-100"
-                            >
-                                Close
-                            </button>
-                        </div>
 
-                        <div className="p-5 overflow-y-auto flex-1 space-y-4 text-[12.5px]">
-                            <div>
-                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                                    Step 1 Subject Line ({"{{pie_subject}}"})
-                                </label>
-                                <input
-                                    value={pieEditState.pie_subject}
-                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_subject: e.target.value }))}
-                                    className="w-full px-3 py-1.5 rounded border border-slate-200 text-slate-900 font-medium"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                                    Opening Hook / Diagnosis ({"{{pie_opening_hook}}"})
-                                </label>
-                                <textarea
-                                    rows={3}
-                                    value={pieEditState.pie_opening_hook}
-                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_opening_hook: e.target.value }))}
-                                    className="w-full px-3 py-2 rounded border border-slate-200 text-slate-900"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                                    Playbook & Proof Bullets ({"{{pie_playbook_body}}"})
-                                </label>
-                                <textarea
-                                    rows={5}
-                                    value={pieEditState.pie_playbook_body}
-                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_playbook_body: e.target.value }))}
-                                    className="w-full px-3 py-2 rounded border border-slate-200 text-slate-900 font-mono text-[11.5px]"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                                    Verified Approved Proof Cited ({"{{pie_case_study}}"})
-                                </label>
-                                <input
-                                    value={pieEditState.pie_case_study}
-                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_case_study: e.target.value }))}
-                                    className="w-full px-3 py-1.5 rounded border border-slate-200 bg-slate-50 text-slate-700 font-mono text-[11.5px]"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
-                                    Step 2 Follow-Up Body ({"{{pie_followup_1}}"})
-                                </label>
-                                <textarea
-                                    rows={4}
-                                    value={pieEditState.pie_followup_1}
-                                    onChange={(e) => setPieEditState((s) => ({ ...s, pie_followup_1: e.target.value }))}
-                                    className="w-full px-3 py-2 rounded border border-slate-200 text-slate-900"
-                                />
+                            <div className="flex items-center gap-2">
+                                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-medium">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPieDrawerMode("editor")}
+                                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                                            pieDrawerMode === "editor"
+                                                ? "bg-white text-slate-900 shadow-2xs font-semibold"
+                                                : "text-slate-600 hover:text-slate-900"
+                                        }`}
+                                    >
+                                        ✉️ Full Email View
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPieDrawerMode("blocks")}
+                                        className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                                            pieDrawerMode === "blocks"
+                                                ? "bg-white text-slate-900 shadow-2xs font-semibold"
+                                                : "text-slate-600 hover:text-slate-900"
+                                        }`}
+                                    >
+                                        🧩 PIE Merge Blocks
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setPieDrawerLead(null)}
+                                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                >
+                                    Close
+                                </button>
                             </div>
                         </div>
 
-                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-                            <span className="text-[11px] text-slate-500">
-                                Individual review gate — updates this lead's customData in Postgres
+                        {/* Main Scrollable Content */}
+                        <div className="p-6 overflow-y-auto flex-1 space-y-5">
+                            {pieDrawerMode === "editor" ? (
+                                <>
+                                    {/* Step Switcher Tabs (Step 1 Initial Send vs Step 2 Follow-Up) */}
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="inline-flex items-center gap-2">
+                                            {pieFullEmailSteps.map((st, idx) => (
+                                                <button
+                                                    key={st.stepNumber}
+                                                    type="button"
+                                                    onClick={() => setPieDrawerStepIdx(idx)}
+                                                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-[12px] font-semibold border transition-all cursor-pointer ${
+                                                        pieDrawerStepIdx === idx
+                                                            ? "bg-white text-slate-900 border-slate-300 shadow-xs"
+                                                            : "bg-slate-100/80 text-slate-500 border-slate-200/70 hover:text-slate-800"
+                                                    }`}
+                                                >
+                                                    <span className="size-5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center justify-center border border-slate-200">
+                                                        {st.stepNumber}
+                                                    </span>
+                                                    <span>
+                                                        {idx === 0 ? "First Email (Initial Send)" : `Follow-up ${idx} (+${st.delayDays} days)`}
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <span className="text-[11px] text-slate-400">
+                                            Dispatched with official TheBoredMonkey signature
+                                        </span>
+                                    </div>
+
+                                    {/* Exact Rich Email Card Matching Campaign Template View */}
+                                    {pieFullEmailSteps[pieDrawerStepIdx] && (
+                                        <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
+                                            <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200/80 flex items-center justify-between gap-3">
+                                                <div className="flex items-center gap-2.5">
+                                                    <span className="size-6 rounded-full bg-white border border-slate-200 text-slate-800 text-[11.5px] font-semibold flex items-center justify-center shadow-2xs">
+                                                        {pieDrawerStepIdx + 1}
+                                                    </span>
+                                                    <span className="text-[13.5px] font-semibold text-slate-900">
+                                                        {pieDrawerStepIdx === 0 ? "First Email (Initial Send)" : `Follow-Up Email #${pieDrawerStepIdx}`}
+                                                    </span>
+                                                    <span className="text-[11.5px] text-slate-400">
+                                                        • {pieDrawerStepIdx === 0 ? "Dispatched immediately when queue is active" : `Sent ${pieFullEmailSteps[pieDrawerStepIdx].delayDays} days after Step 1 if no reply`}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <div className="p-5">
+                                                <RichEmailEditor
+                                                    subject={pieFullEmailSteps[pieDrawerStepIdx].subject}
+                                                    onSubjectChange={(newSubj) => {
+                                                        setPieFullEmailSteps((prev) =>
+                                                            prev.map((s, i) => (i === pieDrawerStepIdx ? { ...s, subject: newSubj } : s))
+                                                        );
+                                                        if (pieDrawerStepIdx === 0) {
+                                                            setPieEditState((s) => ({ ...s, pie_subject: newSubj }));
+                                                        }
+                                                    }}
+                                                    bodyHtml={pieFullEmailSteps[pieDrawerStepIdx].bodyHtml}
+                                                    bodyPlain={pieFullEmailSteps[pieDrawerStepIdx].bodyPlain}
+                                                    onBodyChange={(newHtml, newPlain) => {
+                                                        setPieFullEmailSteps((prev) =>
+                                                            prev.map((s, i) =>
+                                                                i === pieDrawerStepIdx ? { ...s, bodyHtml: newHtml, bodyPlain: newPlain } : s
+                                                            )
+                                                        );
+                                                    }}
+                                                    isFollowUp={pieDrawerStepIdx > 0}
+                                                    stepIndex={pieDrawerStepIdx}
+                                                    previewLead={{
+                                                        ...pieDrawerLead,
+                                                        pieMergeFields: pieEditState,
+                                                    }}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                /* Structured PIE Merge Blocks View for granular paragraph editing */
+                                <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-5 space-y-4 text-[12.5px]">
+                                    <div className="pb-2 border-b border-slate-100 flex items-center justify-between">
+                                        <div>
+                                            <div className="text-[13px] font-semibold text-slate-900">
+                                                Granular Smartlead Merge Blocks (custom_fields.pie_*)
+                                            </div>
+                                            <div className="text-[11.5px] text-slate-500">
+                                                Editing these blocks automatically updates the full rendered email in Full Email View.
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                hydratePieStepsFromBlocks(pieDrawerLead, pieEditState);
+                                                setPieDrawerMode("editor");
+                                                toast.success("Synced merge blocks into Full Email View!");
+                                            }}
+                                            className="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11.5px] font-semibold cursor-pointer"
+                                        >
+                                            Apply to Full Email View →
+                                        </button>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                            Step 1 Subject Line ({"{{pie_subject}}"})
+                                        </label>
+                                        <input
+                                            value={pieEditState.pie_subject}
+                                            onChange={(e) => {
+                                                const v = e.target.value;
+                                                const next = { ...pieEditState, pie_subject: v };
+                                                setPieEditState(next);
+                                                hydratePieStepsFromBlocks(pieDrawerLead, next);
+                                            }}
+                                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-900 font-medium"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                            Opening Hook / Diagnosis ({"{{pie_opening_hook}}"})
+                                        </label>
+                                        <textarea
+                                            rows={3}
+                                            value={pieEditState.pie_opening_hook}
+                                            onChange={(e) => {
+                                                const v = e.target.value;
+                                                const next = { ...pieEditState, pie_opening_hook: v };
+                                                setPieEditState(next);
+                                                hydratePieStepsFromBlocks(pieDrawerLead, next);
+                                            }}
+                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                            Playbook & Proof Bullets ({"{{pie_playbook_body}}"})
+                                        </label>
+                                        <textarea
+                                            rows={5}
+                                            value={pieEditState.pie_playbook_body}
+                                            onChange={(e) => {
+                                                const v = e.target.value;
+                                                const next = { ...pieEditState, pie_playbook_body: v };
+                                                setPieEditState(next);
+                                                hydratePieStepsFromBlocks(pieDrawerLead, next);
+                                            }}
+                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-slate-900 font-mono text-[11.5px]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                            Closing CTA ({"{{pie_cta}}"})
+                                        </label>
+                                        <input
+                                            value={pieEditState.pie_cta}
+                                            onChange={(e) => {
+                                                const v = e.target.value;
+                                                const next = { ...pieEditState, pie_cta: v };
+                                                setPieEditState(next);
+                                                hydratePieStepsFromBlocks(pieDrawerLead, next);
+                                            }}
+                                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                            Verified Approved Proof Cited ({"{{pie_case_study}}"})
+                                        </label>
+                                        <input
+                                            value={pieEditState.pie_case_study}
+                                            onChange={(e) => setPieEditState((s) => ({ ...s, pie_case_study: e.target.value }))}
+                                            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-mono text-[11.5px]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                            Step 2 Follow-Up Body ({"{{pie_followup_1}}"})
+                                        </label>
+                                        <textarea
+                                            rows={4}
+                                            value={pieEditState.pie_followup_1}
+                                            onChange={(e) => {
+                                                const v = e.target.value;
+                                                const next = { ...pieEditState, pie_followup_1: v };
+                                                setPieEditState(next);
+                                                hydratePieStepsFromBlocks(pieDrawerLead, next);
+                                            }}
+                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Bottom Action Footer */}
+                        <div className="px-6 py-3.5 bg-white border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                            <span className="text-[11.5px] text-slate-500">
+                                Individual review gate — saves to Postgres & syncs dedicated copy to Smartlead
                             </span>
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
                                     disabled={pieSaving}
                                     onClick={() => handleSaveLeadPieCopy(false)}
-                                    className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[12px] font-medium"
+                                    className="h-8 px-3.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[12px] font-medium cursor-pointer"
                                 >
                                     Save Draft
                                 </button>
@@ -1964,7 +2223,7 @@ function ContactsTableBody({
                                     type="button"
                                     disabled={pieSaving}
                                     onClick={() => handleSaveLeadPieCopy(true)}
-                                    className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-semibold"
+                                    className="h-8 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-semibold shadow-2xs cursor-pointer"
                                 >
                                     {pieSaving ? "Saving…" : "✓ Save & Approve This Lead"}
                                 </button>

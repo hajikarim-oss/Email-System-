@@ -1602,24 +1602,22 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
         : await loadStorageLazy("campaigns", (c) => c?.campaigns || []);
     const deletedCampaignIds = loadStorage<string[]>("deleted_campaign_ids", []);
 
-    const isCampDeleted = (cId?: any, slId?: any, cName?: any) => {
+    const isCampDeleted = (cId?: any, slId?: any) => {
         if (!deletedCampaignIds || !deletedCampaignIds.length) return false;
         const idLower = String(cId || "").toLowerCase();
         const slStr = String(slId || "").toLowerCase();
-        const nameLower = String(cName || "").toLowerCase();
         return deletedCampaignIds.some((d) => {
             const dLower = String(d || "").toLowerCase();
             return (
                 (idLower && dLower === idLower) ||
-                (slStr && dLower === slStr) ||
-                (nameLower && (dLower === nameLower || nameLower.includes(dLower)))
+                (slStr && dLower === slStr)
             );
         });
     };
 
-    // Filter out any permanently deleted campaigns
+    // Filter out any permanently deleted campaigns (by ID or Smartlead ID only — never by name substring)
     for (let i = campaigns.length - 1; i >= 0; i--) {
-        if (isCampDeleted(campaigns[i].id, campaigns[i].smartlead_id, campaigns[i].name)) {
+        if (isCampDeleted(campaigns[i].id, campaigns[i].smartlead_id)) {
             campaigns.splice(i, 1);
         }
     }
@@ -2128,8 +2126,14 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
                 });
                 if (createRes.ok) {
                     const created = await createRes.json();
+                    // Remove any deleted_campaign_ids matching this new campaign ID
+                    const curDel = loadStorage<string[]>("deleted_campaign_ids", []).filter(
+                        (d) => String(d).toLowerCase() !== String(created.id || "").toLowerCase()
+                    );
+                    saveStorage("deleted_campaign_ids", curDel);
                     campaigns.unshift({ ...created, status: created.status || "draft" } as any);
                     saveStorage(userCampStorageKey, campaigns);
+                    saveStorage("campaigns", campaigns);
                     return res(created, 201);
                 }
             } catch {}
@@ -2270,6 +2274,7 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
                         } else {
                             campaigns.unshift(target);
                         }
+                        saveStorage(userCampStorageKey, campaigns);
                         saveStorage("campaigns", campaigns);
                         return res(target);
                     }
@@ -2340,7 +2345,6 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
             const curDelCamps = loadStorage<string[]>("deleted_campaign_ids", []);
             const toAdd = [targetId, campId, targetId.toLowerCase(), campId.toLowerCase()];
             if (smartleadIdToDelete) toAdd.push(String(smartleadIdToDelete));
-            if (strictMatch?.name) toAdd.push(strictMatch.name.toLowerCase());
             toAdd.forEach((id) => {
                 if (id && !curDelCamps.includes(id)) curDelCamps.push(id);
             });

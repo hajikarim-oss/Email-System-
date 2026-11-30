@@ -21,6 +21,10 @@ let pool: Pool | null = null;
 function readEnvFile(file: string): string | null {
     try {
         const content = fs.readFileSync(file, "utf8");
+        const writeMatch = content.match(/^\s*MASTER_WRITE_DATABASE_URL\s*=\s*(.+)\s*$/m);
+        if (writeMatch && writeMatch[1].trim()) {
+            return writeMatch[1].trim().replace(/^["']|["']$/g, "") || null;
+        }
         const match = content.match(/^\s*DATABASE_URL\s*=\s*(.+)\s*$/m);
         if (!match) return null;
         return match[1].trim().replace(/^["']|["']$/g, "") || null;
@@ -30,6 +34,7 @@ function readEnvFile(file: string): string | null {
 }
 
 export function resolveDatabaseUrl(): string | null {
+    if (process.env.MASTER_WRITE_DATABASE_URL) return process.env.MASTER_WRITE_DATABASE_URL;
     if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
 
     const roots = [

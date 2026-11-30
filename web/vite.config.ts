@@ -1049,11 +1049,12 @@ function smartleadApiPlugin() {
 
 function databaseIntelligencePlugin() {
     function getPrisma() {
-        const g = globalThis as unknown as { __tbmPrismaClient?: any };
-        if (!g.__tbmPrismaClient) {
+        const g = globalThis as unknown as { __tbmPrismaClient?: any; __tbmPrismaUrl?: string };
+        const resolvedUrl = process.env.MASTER_WRITE_DATABASE_URL || resolveDatabaseUrl() || process.env.DATABASE_URL || undefined;
+        if (!g.__tbmPrismaClient || (resolvedUrl && g.__tbmPrismaUrl !== resolvedUrl)) {
             try {
                 const { PrismaClient } = cjsRequire(path.resolve(__dirname, "../nexus-outbound/node_modules/@prisma/client"));
-                let dbUrl = process.env.DATABASE_URL || resolveDatabaseUrl() || undefined;
+                let dbUrl = resolvedUrl;
                 if (dbUrl && dbUrl.includes("pgbouncer=true") && !dbUrl.includes("connection_limit")) {
                     dbUrl += (dbUrl.includes("?") ? "&" : "?") + "connection_limit=2&pool_timeout=15";
                 }
@@ -1064,6 +1065,7 @@ function databaseIntelligencePlugin() {
                         },
                     },
                 });
+                g.__tbmPrismaUrl = resolvedUrl;
             } catch (e) {
                 console.warn("[DatabaseIntelligencePlugin] Prisma load error:", e);
             }
@@ -2271,13 +2273,18 @@ function databaseIntelligencePlugin() {
                                         body_html: s.bodyTemplate || "",
                                         wait_after: s.delayDays ?? 0,
                                     })),
-                                    leads: (camp.leads || []).map((l: any) => ({
-                                        email: l.email,
-                                        first_name: l.firstName || "",
-                                        last_name: l.lastName || "",
-                                        company: (l.customData as any)?.company || "",
-                                        title: (l.customData as any)?.title || "",
-                                    })),
+                                    leads: (camp.leads || []).map((l: any) => {
+                                        const cd = (typeof l.customData === "object" && l.customData) ? l.customData : {};
+                                        return {
+                                            email: l.email,
+                                            first_name: l.firstName || cd.firstName || cd.first_name || "",
+                                            last_name: l.lastName || cd.lastName || cd.last_name || "",
+                                            company: cd.company || cd.company_name || "",
+                                            title: cd.title || cd.job_title || "",
+                                            customData: cd,
+                                            custom_fields: cd,
+                                        };
+                                    }),
                                     sender_email: senderEmail,
                                     mailbox_ids: mailboxIds,
                                     timezone: camp.sendTimezone || "Asia/Kolkata",
@@ -2482,6 +2489,23 @@ function databaseIntelligencePlugin() {
                                         wait_after: created.delayDays,
                                     });
                                 }
+
+                                // If campaign is already linked to Smartlead, push updated sequences live
+                                if (targetCamp.providerCampaignId && /^\d+$/.test(String(targetCamp.providerCampaignId))) {
+                                    try {
+                                        const chosenKey = targetCamp.name.toLowerCase().includes("preeti") ? SECONDARY_SMARTLEAD_KEY : DEFAULT_SMARTLEAD_KEY;
+                                        const slSeqs = createdSteps.map((s: any, idx: number) => ({
+                                            seq_number: idx + 1,
+                                            seq_delay_details: { delay_in_days: idx === 0 ? 0 : (s.wait_after ?? 3) },
+                                            subject: s.subject,
+                                            email_body: s.body_html,
+                                        }));
+                                        await apiCall(`/campaigns/${targetCamp.providerCampaignId}/sequences`, "POST", { sequences: slSeqs }, chosenKey);
+                                    } catch (slSeqErr: any) {
+                                        console.warn("[Vite Steps Save] Smartlead sequence sync warning:", slSeqErr?.message);
+                                    }
+                                }
+
                                 res.writeHead(200, { "Content-Type": "application/json" });
                                 res.end(JSON.stringify(createdSteps));
                                 return;
@@ -2503,19 +2527,18 @@ function databaseIntelligencePlugin() {
                             return;
                         }
 
-                        // Check duplicate name for this user
+                        // If duplicate name exists for this user, append a short timestamp suffix so creation never fails and falls back to offline mock
+                        let finalCampaignName = campaignName;
                         const existing = await prisma.campaign.findFirst({
-                            where: { userId: scope.userId, name: campaignName },
+                            where: { userId: scope.userId, name: finalCampaignName },
                         });
                         if (existing) {
-                            res.writeHead(409, { "Content-Type": "application/json" });
-                            res.end(JSON.stringify({ error: "campaign_name_taken", name: campaignName }));
-                            return;
+                            finalCampaignName = `${campaignName} (${new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false })})`;
                         }
 
                         const created = await prisma.campaign.create({
                             data: {
-                                name: campaignName,
+                                name: finalCampaignName,
                                 userId: scope.userId,
                                 status: (input.status || "DRAFT").toUpperCase(),
                                 sendTimezone: input.timezone || "Asia/Kolkata",
@@ -2602,55 +2625,82 @@ function databaseIntelligencePlugin() {
                             } catch { }
                         }
 
-                        // If contacts/leads provided, save them now
+                        // If contacts/leads provided, batch-insert them in chunks of 100 so 1,500+ CSV uploads complete in <500ms
                         let leadCount = 0;
                         const leadsInput = input.contacts || input.leads || [];
                         if (Array.isArray(leadsInput) && leadsInput.length > 0) {
+                            const seenEmails = new Set<string>();
+                            const validLeads: Array<{
+                                email: string;
+                                firstName: string;
+                                lastName: string;
+                                domain: string;
+                                customData: Record<string, any>;
+                            }> = [];
                             for (const item of leadsInput) {
                                 const email = (item.email || "").toLowerCase().trim();
-                                if (!email || !email.includes("@")) continue;
-                                const firstName = item.first_name || item.firstName || "";
-                                const lastName = item.last_name || item.lastName || "";
+                                if (!email || !email.includes("@") || seenEmails.has(email)) continue;
+                                seenEmails.add(email);
+                                const firstName = (item.first_name || item.firstName || "").slice(0, 100);
+                                const lastName = (item.last_name || item.lastName || "").slice(0, 100);
                                 const company = item.company || item.company_name || "";
+                                const role = item.role || item.title || "";
+                                validLeads.push({
+                                    email,
+                                    firstName,
+                                    lastName,
+                                    domain: (email.split("@")[1] || "").slice(0, 120),
+                                    customData: {
+                                        ...(company ? { company } : {}),
+                                        ...(role ? { title: role, role } : {}),
+                                        ...(item.custom_fields || {}),
+                                    },
+                                });
+                            }
+
+                            const CHUNK = 100;
+                            for (let i = 0; i < validLeads.length; i += CHUNK) {
+                                const batch = validLeads.slice(i, i + CHUNK);
                                 try {
-                                    const existingInCamp = await prisma.lead.findFirst({ where: { email, campaignId: created.id } });
-                                    if (existingInCamp) {
-                                        leadCount++;
-                                    } else {
-                                        const unassigned = await prisma.lead.findFirst({ where: { email, campaignId: null } });
-                                        if (unassigned) {
-                                            await prisma.lead.update({
-                                                where: { id: unassigned.id },
-                                                data: {
-                                                    campaignId: created.id,
-                                                    status: "ACTIVE",
-                                                    ...(company ? { customData: { ...(typeof unassigned.customData === "object" && unassigned.customData ? unassigned.customData : {}), company } } : {})
-                                                }
-                                            });
-                                            leadCount++;
-                                        } else {
+                                    await prisma.lead.createMany({
+                                        data: batch.map((b) => ({
+                                            email: b.email,
+                                            firstName: b.firstName,
+                                            lastName: b.lastName,
+                                            campaignId: created.id,
+                                            domain: b.domain,
+                                            status: "ACTIVE",
+                                            outreachState: "NEVER_REACHED",
+                                            customData: b.customData,
+                                        })),
+                                        skipDuplicates: true,
+                                    });
+                                    leadCount += batch.length;
+                                } catch (e) {
+                                    console.warn("[Campaign Create] Batch lead insert fallback:", e);
+                                    for (const b of batch) {
+                                        try {
                                             await prisma.lead.create({
                                                 data: {
-                                                    email,
-                                                    firstName,
-                                                    lastName,
+                                                    email: b.email,
+                                                    firstName: b.firstName,
+                                                    lastName: b.lastName,
                                                     campaignId: created.id,
-                                                    domain: email.split("@")[1] || "",
+                                                    domain: b.domain,
                                                     status: "ACTIVE",
                                                     outreachState: "NEVER_REACHED",
-                                                    customData: {
-                                                        ...(company ? { company } : {}),
-                                                        ...(item.custom_fields || {}),
-                                                    },
+                                                    customData: b.customData,
                                                 },
                                             });
                                             leadCount++;
-                                        }
+                                        } catch {}
                                     }
-                                } catch (e) {
-                                    console.warn("Failed to persist lead during campaign create:", email, e);
                                 }
                             }
+                            await prisma.campaign.update({
+                                where: { id: created.id },
+                                data: { totalLeads: leadCount },
+                            }).catch(() => {});
                         }
 
                         res.writeHead(201, { "Content-Type": "application/json" });

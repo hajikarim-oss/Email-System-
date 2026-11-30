@@ -1126,8 +1126,25 @@ export const MCP_TOOLS: McpToolDefinition[] = [
                     type: "string",
                     description: "Optional decision-maker designation (e.g. 'CMO', 'Brand Manager', 'Influencer Head', 'Performance Head', 'Founder').",
                 },
+                brands: {
+                    type: "array",
+                    description: "Optional batch array of brands to enrich & diagnose in parallel in a single call (up to 50 brands at once), avoiding 100+ individual tool calls.",
+                    items: {
+                        type: "object",
+                        properties: {
+                            brand_name: { type: "string" },
+                            domain: { type: "string" },
+                            category_key: { type: "string" },
+                            problem_archetype: { type: "string" },
+                            hero_products: { type: "array", items: { type: "string" } },
+                            latest_launches: { type: "array", items: { type: "string" } },
+                            sub_brands: { type: "array", items: { type: "string" } },
+                            positioning: { type: "string" },
+                        },
+                    },
+                },
             },
-            required: ["brand_name"],
+            required: [],
         },
     },
     {
@@ -1143,7 +1160,15 @@ export const MCP_TOOLS: McpToolDefinition[] = [
                 },
                 limit: {
                     type: "number",
-                    description: "Maximum leads to process in this batch (default 500, max 3000).",
+                    description: "Maximum leads to process in this batch (default 1500, max 3000).",
+                },
+                offset: {
+                    type: "number",
+                    description: "Optional pagination offset (0-based) to resume from lead N (e.g. offset: 400).",
+                },
+                only_unprocessed: {
+                    type: "boolean",
+                    description: "If true, only processes leads in the campaign that do not yet have pie_source populated in Lead.customData.",
                 },
                 confirm: {
                     type: "boolean",
@@ -3345,6 +3370,51 @@ export async function executeMcpTool(name: string, args: Record<string, any> = {
         }
 
         case "enrich_and_diagnose_brand_portfolio": {
+            // Support batch array mode (`brands: [...]`) so Claude can enrich 25–50 brands in 1 fast parallel call instead of 100 separate calls
+            if (Array.isArray(args.brands) && args.brands.length > 0) {
+                const batchList = args.brands.slice(0, 50);
+                const CONC = 5;
+                const batchResults: any[] = [];
+                for (let i = 0; i < batchList.length; i += CONC) {
+                    const slice = batchList.slice(i, i + CONC);
+                    const chunkOut = await Promise.all(
+                        slice.map(async (bItem: any) => {
+                            try {
+                                const singleOut = await executeMcpTool("enrich_and_diagnose_brand_portfolio", bItem);
+                                return {
+                                    brand_name: singleOut.brand_overview?.brand_name || bItem.brand_name,
+                                    domain: singleOut.brand_overview?.domain || bItem.domain,
+                                    brand_id: singleOut.brand_overview?.brand_id,
+                                    category_key: singleOut.brand_overview?.category_key,
+                                    completeness_score: singleOut.harvested_portfolio_and_launches?.completeness_score,
+                                    hero_products_count: singleOut.harvested_portfolio_and_launches?.product_portfolio?.heroProducts?.length || 0,
+                                    latest_launches_count: singleOut.harvested_portfolio_and_launches?.latest_launches?.length || 0,
+                                    diagnosed_problem_archetype: singleOut.consultant_diagnosis_and_playbook?.diagnosed_problem_archetype,
+                                    distinction_note: singleOut.consultant_diagnosis_and_playbook?.distinction_note,
+                                    validated_gaps_count: singleOut.consultant_diagnosis_and_playbook?.validated_gaps?.length || 0,
+                                    cited_proof: singleOut.generated_3_step_tbm_sequence?.cited_proof || null,
+                                    ok: true,
+                                };
+                            } catch (e: any) {
+                                return {
+                                    brand_name: bItem.brand_name,
+                                    domain: bItem.domain,
+                                    ok: false,
+                                    error: e?.message || "Failed",
+                                };
+                            }
+                        }),
+                    );
+                    batchResults.push(...chunkOut);
+                }
+                return {
+                    mode: "BATCH_BRAND_PORTFOLIO_ENRICHED",
+                    total_brands_processed: batchResults.length,
+                    succeeded_count: batchResults.filter((r) => r.ok).length,
+                    results: batchResults,
+                };
+            }
+
             const rawBrandName = String(args.brand_name || "").trim();
             const rawDomain = String(args.domain || "")
                 .replace(/^https?:\/\//, "")
@@ -3534,7 +3604,9 @@ export async function executeMcpTool(name: string, args: Record<string, any> = {
             const q = String(args.campaign || args.campaign_name || args.campaign_id || "").trim();
             if (!q) throw new Error("campaign name or ID is required");
             const confirm = Boolean(args.confirm === true);
-            const limit = Math.min(3000, Math.max(1, Number(args.limit) || 500));
+            const limit = Math.min(3000, Math.max(1, Number(args.limit) || 1500));
+            const offset = Math.max(0, Number(args.offset) || 0);
+            const onlyUnprocessed = Boolean(args.only_unprocessed === true);
 
             const campRows = await pgQuery<any>(
                 `SELECT id, name, status, "providerCampaignId" AS provider_campaign_id
@@ -3550,14 +3622,52 @@ export async function executeMcpTool(name: string, args: Record<string, any> = {
             const summary = await personalizeCampaignLeadsBatch(camp.id, {
                 persistToLeadCustomData: confirm,
                 limit,
+                offset,
+                onlyUnprocessed,
             });
+
+            // If confirmed and campaign is linked to Smartlead, push ready leads' dedicated custom_fields directly to Smartlead
+            let smartleadLeadsSynced = 0;
+            if (confirm && camp.provider_campaign_id && /^\d+$/.test(String(camp.provider_campaign_id))) {
+                try {
+                    const readyLeads = summary.leads.filter((l) => l.pieSource !== "HELD" && l.valid);
+                    for (let i = 0; i < readyLeads.length; i += 50) {
+                        const batch = readyLeads.slice(i, i + 50).map((l) => {
+                            const [firstName = "", ...rest] = (l.name || "").split(" ");
+                            const lastName = rest.join(" ");
+                            return {
+                                email: l.email,
+                                first_name: firstName || l.email.split("@")[0],
+                                last_name: lastName,
+                                company_name: l.company,
+                                custom_fields: {
+                                    firstName: firstName || l.email.split("@")[0],
+                                    lastName,
+                                    company: l.company,
+                                    title: l.role,
+                                    ...l.pieMergeFields,
+                                },
+                            };
+                        });
+                        const slRes = await smartleadApiCall(`/campaigns/${camp.provider_campaign_id}/leads`, "POST", { lead_list: batch });
+                        if (slRes.status >= 200 && slRes.status < 300) {
+                            smartleadLeadsSynced += batch.length;
+                        }
+                    }
+                } catch {}
+            }
 
             return {
                 mode: confirm ? "PIE_PERSONALIZATION_PERSISTED" : "PIE_PERSONALIZATION_PREVIEW",
                 confirm_required: !confirm,
                 campaign_id: camp.id,
                 campaign_name: camp.name,
+                smartlead_campaign_id: camp.provider_campaign_id || null,
+                smartlead_dedicated_custom_fields_synced: smartleadLeadsSynced,
                 total_leads_evaluated: summary.totalLeads,
+                offset: summary.offset,
+                next_offset: summary.nextOffset,
+                remaining_unprocessed_leads: summary.remainingUnprocessedCount,
                 unique_brands_deduped: summary.uniqueBrands,
                 breakdown: {
                     gap_derived_consultant_grade_count: summary.gapDerivedCount,

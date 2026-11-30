@@ -623,17 +623,19 @@ export function RichEmailEditor({
                         </button>
                         
                                 <div className="h-3 w-px bg-slate-300 mx-0.5" />
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        insertHtmlAtCaret(` <a href="{{form_link}}" target="_blank" style="color: #ea580c; font-weight: 700; text-decoration: underline;">Link</a> `);
-                                    }}
-                                    className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 transition-colors inline-flex items-center gap-1 shadow-xs cursor-pointer"
-                                    title="Insert dedicated dynamic Creator Form Link ({{form_link}})"
-                                >
-                                    <LinkIcon className="w-3 h-3 text-amber-600" />
-                                    + {"{{form_link}}"}
-                                </button>
+                                {typeof window !== "undefined" && localStorage.getItem("tbm_active_workspace") === "troops" && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            insertHtmlAtCaret(` <a href="{{form_link}}" target="_blank" style="color: #ea580c; font-weight: 700; text-decoration: underline;">Link</a> `);
+                                        }}
+                                        className="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 transition-colors inline-flex items-center gap-1 shadow-xs cursor-pointer"
+                                        title="Insert dedicated dynamic Creator Form Link ({{form_link}})"
+                                    >
+                                        <LinkIcon className="w-3 h-3 text-amber-600" />
+                                        + {"{{form_link}}"}
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={handleFixSpacing}

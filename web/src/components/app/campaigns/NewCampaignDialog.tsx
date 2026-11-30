@@ -577,7 +577,11 @@ export function NewCampaignDialog({ open, onClose, initialContacts }: Props) {
                             }));
                             localStorage.setItem(`tbm_core_data_v5_campaign_leads_${created.id}`, JSON.stringify(leadsCache));
                         } catch {}
-                        await addContactsMutation.mutateAsync(toAdd);
+                        // If backend already enrolled the contacts during POST /api/campaigns, skip redundant 1,500-contact addContactsMutation loop
+                        const enrolledCount = Number((created as any).total_leads ?? (created as any).totalLeads ?? 0);
+                        if (!enrolledCount || enrolledCount < toAdd.length) {
+                            await addContactsMutation.mutateAsync(toAdd);
+                        }
                     } catch (cErr) {
                         console.warn("Could not auto-enrol contacts:", cErr);
                     }
@@ -1586,7 +1590,7 @@ function EmailsStep({
 
     const hasContacts = draft.selectedContacts && draft.selectedContacts.length > 0;
     const [viewMode, setViewMode] = React.useState<"ai_writer" | "sequence_editor">(
-        hasContacts ? "ai_writer" : "sequence_editor"
+        "sequence_editor"
     );
     const [activeContactIdx, setActiveContactIdx] = React.useState(0);
 
@@ -1607,32 +1611,22 @@ function EmailsStep({
                 validationIssues?: string[];
             }
         >
-    >(() => {
-        const init: Record<string, any> = {};
-        for (const c of draft.selectedContacts || []) {
-            const firstName = c.first_name || (c.email.split("@")[0] || "");
-            const company = c.company || "your brand";
-            init[c.email] = {
-                subject: `Creator acquisition angle for ${company}`,
-                body: `Hi ${firstName},\n\nReaching out regarding ${company}'s creator strategy.\n\nOpen to checking out how the workflow operates?`,
-                approved: false,
-                hasGroundedThesis: false,
-            };
-        }
-        return init;
-    });
+    >({});
 
-    // Generate real grounded pitches via Layer 6 (L6)
+    // Generate real grounded pitches via Layer 6 (L6) ONLY when user explicitly opens the AI Theses Pitches tab
     const [isGeneratingPitches, setIsGeneratingPitches] = React.useState(false);
     React.useEffect(() => {
+        if (viewMode !== "ai_writer") return;
         if (!draft.selectedContacts || draft.selectedContacts.length === 0) return;
 
+        // Cap interactive preview generation inside the modal at 50 contacts so 1,500+ CSV uploads never block the browser
+        const contactsSubset = draft.selectedContacts.slice(0, 50);
         setIsGeneratingPitches(true);
         fetch("/api/brain/pitch/generate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                contacts: draft.selectedContacts.map((c) => ({
+                contacts: contactsSubset.map((c) => ({
                     id: c.id,
                     email: c.email,
                     firstName: c.first_name,
@@ -1670,7 +1664,7 @@ function EmailsStep({
             })
             .catch((err) => console.warn("[EmailsStep] L6 Pitch generation fallback:", err))
             .finally(() => setIsGeneratingPitches(false));
-    }, [draft.selectedContacts]);
+    }, [draft.selectedContacts, viewMode]);
 
     // Sequence & Follow-ups is strictly manual; AI pitches stay isolated in `pitches` state
     const syncActivePitchToSequence = (_subject: string, _body: string, _steps?: any[]) => {
