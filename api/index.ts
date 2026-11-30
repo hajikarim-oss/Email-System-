@@ -85,6 +85,12 @@ const routes: Record<string, Handler> = {
     "/api/analytics/report": analyticsReport,
     "/api/mcp": handleMcpHttp,
     "/api/mcp/openapi.json": handleMcpHttp,
+    "/api/mcp/oauth/register": handleMcpHttp,
+    "/api/mcp/oauth/authorize": handleMcpHttp,
+    "/api/mcp/oauth/token": handleMcpHttp,
+    "/register": handleMcpHttp,
+    "/authorize": handleMcpHttp,
+    "/token": handleMcpHttp,
     "/api/campaigns/stats": campaignStats,
     "/api/campaigns/analytics": campaignAnalytics,
     "/api/intelligence/mailboxes": intelligenceMailboxes,
@@ -234,6 +240,8 @@ const prefixes: [string, Handler][] = [
     ["/api/tally", handleTallyApi],
     ["/api/brain", brainHandler],
     ["/api/mcp", handleMcpHttp],
+    ["/.well-known/oauth-", handleMcpHttp],
+    ["/.well-known/openid-configuration", handleMcpHttp],
 ];
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {

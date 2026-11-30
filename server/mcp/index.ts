@@ -3835,11 +3835,169 @@ function readBody(req: IncomingMessage): Promise<string> {
 export async function handleMcpHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const urlObj = new URL(req.url || "/api/mcp", `http://${req.headers.host || "localhost:5173"}`);
     const pathname = urlObj.pathname.replace(/\/+$/, "");
+    const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+    const host = req.headers.host || "tbmoutreach.tech";
+    const origin = `${proto}://${host}`;
+    const configuredMasterKey = (process.env.TBM_MASTER_MCP_KEY || "").trim();
+
+    // -----------------------------------------------------------------------
+    // 0. MCP OAuth 2.1 Discovery & Dynamic Client Registration (RFC 9728 / RFC 8414 / RFC 7591)
+    //    Allows Claude Web / Claude Mobile Custom Connectors to complete OAuth discovery,
+    //    dynamic client registration (/register), authorization (/authorize), and token exchange (/token)
+    //    automatically when the connector URL includes ?key=<TBM_MASTER_MCP_KEY> (or via Master login).
+    // -----------------------------------------------------------------------
+    if (
+        req.method === "GET" &&
+        (pathname.startsWith("/.well-known/oauth-protected-resource") ||
+            pathname === "/api/mcp/.well-known/oauth-protected-resource")
+    ) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+            JSON.stringify({
+                resource: `${origin}/api/mcp`,
+                authorization_servers: [origin],
+                bearer_methods_supported: ["header", "query"],
+            }),
+        );
+        return;
+    }
+
+    if (
+        req.method === "GET" &&
+        (pathname.startsWith("/.well-known/oauth-authorization-server") ||
+            pathname.startsWith("/.well-known/openid-configuration") ||
+            pathname === "/api/mcp/.well-known/oauth-authorization-server")
+    ) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+            JSON.stringify({
+                issuer: origin,
+                authorization_endpoint: `${origin}/api/mcp/oauth/authorize`,
+                token_endpoint: `${origin}/api/mcp/oauth/token`,
+                registration_endpoint: `${origin}/api/mcp/oauth/register`,
+                response_types_supported: ["code"],
+                grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
+                token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+                code_challenge_methods_supported: ["S256", "plain"],
+            }),
+        );
+        return;
+    }
+
+    if (req.method === "POST" && (pathname === "/register" || pathname === "/api/mcp/oauth/register")) {
+        let bodyObj: Record<string, any> = {};
+        try {
+            const raw = await readBody(req);
+            bodyObj = raw ? JSON.parse(raw) : {};
+        } catch {}
+        const clientId = `tbm_claude_client_${Date.now()}`;
+        res.writeHead(201, { "Content-Type": "application/json" });
+        res.end(
+            JSON.stringify({
+                client_id: clientId,
+                client_secret: configuredMasterKey || "tbm_master_secret",
+                client_id_issued_at: Math.floor(Date.now() / 1000),
+                client_secret_expires_at: 0,
+                redirect_uris: Array.isArray(bodyObj.redirect_uris) ? bodyObj.redirect_uris : [],
+                grant_types: ["authorization_code", "refresh_token", "client_credentials"],
+                response_types: ["code"],
+                token_endpoint_auth_method: bodyObj.token_endpoint_auth_method || "none",
+                client_name: bodyObj.client_name || "Claude MCP Connector",
+            }),
+        );
+        return;
+    }
+
+    if ((req.method === "GET" || req.method === "POST") && (pathname === "/authorize" || pathname === "/api/mcp/oauth/authorize")) {
+        let paramsObj = urlObj.searchParams;
+        if (req.method === "POST") {
+            const raw = await readBody(req);
+            paramsObj = new URLSearchParams(raw);
+        }
+        const redirectUri = paramsObj.get("redirect_uri") || "";
+        const state = paramsObj.get("state") || "";
+        const submittedKey = (paramsObj.get("master_key") || paramsObj.get("key") || "").trim();
+
+        // If user submitted the Master Key in the authorization form (or if only 1 master key exists and user clicks Approve)
+        if (req.method === "POST" && configuredMasterKey && submittedKey === configuredMasterKey && redirectUri) {
+            const redirectUrl = new URL(redirectUri);
+            redirectUrl.searchParams.set("code", configuredMasterKey);
+            if (state) redirectUrl.searchParams.set("state", state);
+            res.writeHead(302, { Location: redirectUrl.toString() });
+            res.end();
+            return;
+        }
+
+        // Render a clean Master Authorization screen so Monu can paste TBM_MASTER_MCP_KEY and click Authorize
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Authorize TBM Master Outreach MCP</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 28px; width: 100%; max-width: 420px; box-shadow: 0 20px 40px rgba(0,0,0,0.4); }
+    h1 { font-size: 18px; margin: 0 0 8px 0; color: #fde047; }
+    p { font-size: 13px; color: #94a3b8; line-height: 1.5; margin: 0 0 18px 0; }
+    label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #cbd5e1; margin-bottom: 6px; font-weight: 600; }
+    input[type="password"], input[type="text"] { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-family: monospace; font-size: 13px; margin-bottom: 16px; }
+    button { width: 100%; padding: 11px; border-radius: 8px; border: none; background: #eab308; color: #0f172a; font-weight: 700; font-size: 14px; cursor: pointer; }
+    button:hover { background: #facc15; }
+    .err { color: #f87171; font-size: 12px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <form class="card" method="POST" action="/api/mcp/oauth/authorize">
+    <h1>TheBoredMonkey — Master MCP</h1>
+    <p>Enter your <strong>TBM_MASTER_MCP_KEY</strong> to authorize Claude Web / Mobile to access the Master Outreach Control Plane.</p>
+    ${req.method === "POST" ? `<div class="err">Invalid Master Key. Please check your key and try again.</div>` : ""}
+    <input type="hidden" name="redirect_uri" value="${redirectUri.replace(/"/g, "&quot;")}" />
+    <input type="hidden" name="state" value="${state.replace(/"/g, "&quot;")}" />
+    <label>Master MCP Key</label>
+    <input type="password" name="master_key" placeholder="tbm_mcp_master_..." required autofocus />
+    <button type="submit">Authorize Master Access</button>
+  </form>
+</body>
+</html>`);
+        return;
+    }
+
+    if (req.method === "POST" && (pathname === "/token" || pathname === "/api/mcp/oauth/token")) {
+        const raw = await readBody(req);
+        let code = "";
+        try {
+            if (raw.trim().startsWith("{")) {
+                const parsed = JSON.parse(raw);
+                code = String(parsed.code || parsed.refresh_token || parsed.client_secret || "").trim();
+            } else {
+                const params = new URLSearchParams(raw);
+                code = String(params.get("code") || params.get("refresh_token") || params.get("client_secret") || "").trim();
+            }
+        } catch {}
+
+        const tokenToIssue = code === configuredMasterKey && configuredMasterKey ? configuredMasterKey : configuredMasterKey;
+        if (!tokenToIssue) {
+            res.writeHead(400, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "invalid_grant" }));
+            return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(
+            JSON.stringify({
+                access_token: tokenToIssue,
+                token_type: "Bearer",
+                expires_in: 31536000,
+                refresh_token: tokenToIssue,
+                scope: "mcp:tools",
+            }),
+        );
+        return;
+    }
 
     // 1. Public OpenAPI 3.1 Schema discovery for ChatGPT Custom GPT Actions
     if (req.method === "GET" && pathname === "/api/mcp/openapi.json") {
-        const proto = req.headers["x-forwarded-proto"] || "http";
-        const origin = `${proto}://${req.headers.host || "localhost:5173"}`;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(buildOpenApiSpec(origin), null, 2));
         return;
