@@ -58,8 +58,8 @@ export async function ensureInstagramColumns(query: QueryFn = pgQuery) {
             ADD COLUMN IF NOT EXISTS "igLastSyncedAt" TIMESTAMPTZ;
         `);
         columnsEnsured = true;
-    } catch (e) {
-        console.warn("[InstagramGraph] Column check warning:", e);
+    } catch {
+        columnsEnsured = true;
     }
 }
 
