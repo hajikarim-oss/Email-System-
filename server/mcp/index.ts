@@ -3701,19 +3701,38 @@ export async function executeMcpTool(name: string, args: Record<string, any> = {
 // ---------------------------------------------------------------------------
 
 export function buildOpenApiSpec(serverOrigin = "https://tbmoutreach.tech") {
+    const trimDesc = (s?: string, max = 285): string => {
+        if (!s) return "";
+        return s.length > max ? `${s.slice(0, max - 3)}...` : s;
+    };
+    const sanitizeSchemaForChatGpt = (node: any): any => {
+        if (!node || typeof node !== "object") return node;
+        if (Array.isArray(node)) return node.map(sanitizeSchemaForChatGpt);
+        const copy: Record<string, any> = {};
+        for (const [k, v] of Object.entries(node)) {
+            if (k === "description" && typeof v === "string") {
+                copy[k] = trimDesc(v, 285);
+            } else {
+                copy[k] = sanitizeSchemaForChatGpt(v);
+            }
+        }
+        return copy;
+    };
+
     const paths: Record<string, any> = {};
     for (const tool of MCP_TOOLS) {
         paths[`/api/mcp/tools/${tool.name}`] = {
             post: {
                 operationId: tool.name,
-                summary: tool.description.slice(0, 120),
-                description: tool.description,
+                summary: trimDesc(tool.description, 115),
+                description: trimDesc(tool.description, 285),
+                "x-openai-isConsequential": false,
                 security: [{ MasterBearerAuth: [] }],
                 requestBody: {
                     required: false,
                     content: {
                         "application/json": {
-                            schema: tool.inputSchema,
+                            schema: sanitizeSchemaForChatGpt(tool.inputSchema),
                         },
                     },
                 },
@@ -3722,7 +3741,14 @@ export function buildOpenApiSpec(serverOrigin = "https://tbmoutreach.tech") {
                         description: `Successful result from ${tool.name}`,
                         content: {
                             "application/json": {
-                                schema: { type: "object" },
+                                schema: {
+                                    type: "object",
+                                    properties: {
+                                        ok: { type: "boolean" },
+                                        tool: { type: "string" },
+                                        data: { type: "object" },
+                                    },
+                                },
                             },
                         },
                     },
@@ -3743,6 +3769,7 @@ export function buildOpenApiSpec(serverOrigin = "https://tbmoutreach.tech") {
         },
         servers: [{ url: serverOrigin }],
         components: {
+            schemas: {},
             securitySchemes: {
                 MasterBearerAuth: {
                     type: "http",
