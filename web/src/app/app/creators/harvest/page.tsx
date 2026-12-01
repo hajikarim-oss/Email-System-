@@ -25,11 +25,14 @@ import {
     VideoIcon,
     MapPinIcon,
     MessageSquareIcon,
+    TableIcon,
+    NetworkIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import { authHeaders } from "@/lib/api/standaloneMock";
 import CreatorDetailDrawer from "@/components/app/creators/CreatorDetailDrawer";
+import HarvestFamilyTree from "@/components/app/creators/HarvestFamilyTree";
 
 const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
     Skincare: { bg: "bg-pink-50 dark:bg-pink-950/40", text: "text-pink-700 dark:text-pink-300", border: "border-pink-200 dark:border-pink-800" },
@@ -67,6 +70,22 @@ const TARGET_CATEGORIES = [
     "Infotainment",
 ];
 
+interface MetaTokenTelemetry {
+    label: string;
+    igBusinessId: string;
+    igUsername: string | null;
+    isValid: boolean;
+    status: "active" | "cooldown" | "expired";
+    callsLastHour: number;
+    hourlyLimit: number;
+    callsLast24h: number;
+    dailyLimit: number;
+    cooldownRemainingSec: number;
+    expiresAtIso: string | null;
+    daysRemaining: number | null;
+    neverExpires: boolean;
+}
+
 interface HarvestStatus {
     pending: number;
     processing: number;
@@ -80,6 +99,7 @@ interface HarvestStatus {
     dbEmailReady: number;
     activeMetaTokens: number;
     dailyFreeCapacity: number;
+    metaTokens?: MetaTokenTelemetry[];
     lookalikeProvider: string;
 }
 
@@ -184,7 +204,8 @@ export default function CreatorTreeHarvestPage() {
     const [liveMessage, setLiveMessage] = useState("Paste any Instagram URL or @username above to start a 500-creator BFS tree run.");
     const runningRef = useRef(false);
 
-    // Table Filters & Selection (default to "hydrated" so the table only shows verified, hydrated creators without clutter!)
+    // View Mode & Table Filters (default to "tree" Family Map view + "hydrated" creators)
+    const [viewMode, setViewMode] = useState<"tree" | "table">("tree");
     const [selectedBranch, setSelectedBranch] = useState<string>("all");
     const [statusFilter, setStatusFilter] = useState<"all" | "hydrated" | "email" | "pending" | "skipped">("hydrated");
     const [tableSearch, setTableSearch] = useState("");
@@ -361,9 +382,17 @@ export default function CreatorTreeHarvestPage() {
         const rawSeed = seedInput.trim();
         if (rawSeed) {
             setActiveStage("seed");
-            setLiveMessage(`Seeding root ${rawSeed} and fetching ~55 lookalikes...`);
-            const toastId = toast.loading(`Seeding BFS tree from ${rawSeed}...`);
+            setLiveMessage(`Clearing previous queue & seeding ${rawSeed} (~55 fresh lookalikes)...`);
+            const toastId = toast.loading(`Starting clean tree from ${rawSeed}...`);
             try {
+                // Always clear old temporary queue when launching a fresh seed (saved DB creators stay 100% safe!)
+                await fetch("/api/creators/harvest/reset", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", ...authHeaders() },
+                    body: JSON.stringify({}),
+                }).catch(() => {});
+                setSelectedIds(new Set());
+
                 const res = await fetch("/api/creators/harvest/seed", {
                     method: "POST",
                     headers: { "Content-Type": "application/json", ...authHeaders() },
@@ -747,78 +776,165 @@ export default function CreatorTreeHarvestPage() {
                         </div>
                     </div>
 
-                    {/* Smart 4-Stage Visual Flow Showcase */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-2 pt-1">
-                        {[
-                            {
-                                step: "1",
-                                key: "seed",
-                                title: "Seed Root",
-                                subtitle: branches.length > 0 ? `@${branches[0].seedHandle} (+${Math.max(0, branches.length - 1)} branches)` : "Paste 1 IG URL / @handle",
-                                badge: `${status?.expandedSeeds || branches.length} seeds`,
-                                detail: "Entry point into the creator graph",
-                            },
-                            {
-                                step: "2",
-                                key: "expand",
-                                title: "Lookalike Tree",
-                                subtitle: `~55 similar creators / seed · ${(status?.lookalikeProvider || "socialcrawl").toUpperCase()}`,
-                                badge: `${(status?.pending || 0) + (status?.completed || 0) + (status?.skipped || 0)} discovered`,
-                                detail: "Auto-expands L1 → L2 → L3 branches",
-                            },
-                            {
-                                step: "3",
-                                key: "hydrate",
-                                title: "Meta Graph ($0)",
-                                subtitle: `${status?.activeMetaTokens || 1} token · ${(status?.dailyFreeCapacity || 4320).toLocaleString()}/day free`,
-                                badge: `${completedCount} / ${targetLimit} hydrated`,
-                                detail: "5K–50M + Indian Human gate + 8 Reels",
-                            },
-                            {
-                                step: "4",
-                                key: "done",
-                                title: "Email + AI + Form Link",
-                                subtitle: "Bio → Linktree → 60 Agencies → gpt-4o-mini",
-                                badge: `${emailCount} emails (${emailHitRate}%)`,
-                                detail: "Auto-stored in DB with {{form_link}}",
-                            },
-                        ].map((stage, idx) => {
-                            const isActive = isRunning && activeStage === stage.key;
-                            return (
-                                <div
-                                    key={stage.key}
-                                    className={`relative p-2.5 rounded-lg border transition-all ${
-                                        isActive
-                                            ? "bg-[#FFE600]/20 border-[#18181B] dark:border-[#FFE600] shadow-xs"
-                                            : "bg-white dark:bg-zinc-900 border-slate-200/80 dark:border-zinc-800"
-                                    }`}
-                                >
-                                    <div className="flex items-center justify-between gap-1 mb-1">
-                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-900 dark:text-white">
-                                            <span
-                                                className={`w-4 h-4 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${
-                                                    isActive
-                                                        ? "bg-slate-900 text-[#FFE600] animate-pulse"
-                                                        : "bg-slate-900 text-white dark:bg-zinc-700"
-                                                }`}
-                                            >
-                                                {stage.step}
-                                            </span>
-                                            {stage.title}
-                                        </span>
-                                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
-                                            {stage.badge}
-                                        </span>
-                                    </div>
-                                    <div className="text-[11px] font-medium text-slate-700 dark:text-zinc-300 truncate">{stage.subtitle}</div>
-                                    <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate mt-0.5">{stage.detail}</div>
-                                    {idx < 3 && (
-                                        <ArrowRightIcon className="hidden md:block w-3.5 h-3.5 text-slate-400 absolute -right-2.5 top-1/2 -translate-y-1/2 z-10 bg-[#FAF9F5] dark:bg-zinc-900 rounded-full" />
-                                    )}
-                                </div>
-                            );
-                        })}
+                    {/* Clean 2-Part Architecture Strip (Part 1: Insights & Contacts | Part 2: Dynamic AI & YouTube) */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                        {/* Part 1: Profile Insights, Lookalikes & Contacts */}
+                        <div
+                            className={`p-3 rounded-lg border transition-all ${
+                                isRunning && (activeStage === "seed" || activeStage === "expand" || activeStage === "hydrate")
+                                    ? "bg-[#FFE600]/15 border-[#18181B] dark:border-[#FFE600] shadow-xs"
+                                    : "bg-white dark:bg-zinc-900 border-slate-200/80 dark:border-zinc-800"
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-900 text-[#FFE600] text-[10px] font-bold">
+                                        PART 1
+                                    </span>
+                                    <span>Insights, Contacts &amp; Lookalikes ($0 Meta Graph)</span>
+                                </span>
+                                <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 tabular-nums">
+                                    {completedCount} / {targetLimit} hydrated
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-zinc-300 mt-1">
+                                <span>
+                                    <strong className="text-slate-900 dark:text-white">Seed:</strong>{" "}
+                                    {activeBranchObj
+                                        ? `@${activeBranchObj.seedHandle}`
+                                        : branches.length > 0
+                                          ? `@${branches[0].seedHandle}`
+                                          : "Paste 1 IG URL / @handle"}
+                                </span>
+                                <span>·</span>
+                                <span>
+                                    <strong className="text-slate-900 dark:text-white">
+                                        {(status?.pending || 0) + (status?.completed || 0) + (status?.skipped || 0)}
+                                    </strong>{" "}
+                                    lookalikes ({(status?.lookalikeProvider || "socialcrawl").toUpperCase()})
+                                </span>
+                                <span>·</span>
+                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                    {emailCount} emails ({emailHitRate}%)
+                                </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">
+                                {status?.activeMetaTokens || 1} Meta token{(status?.activeMetaTokens || 1) === 1 ? "" : "s"} ·{" "}
+                                {(status?.dailyFreeCapacity || 4320).toLocaleString()}/day free · Bio → Linktree → 60 Agencies → WhatsApp
+                            </div>
+                        </div>
+
+                        {/* Part 2: Dynamic AI Niche, Content Type, Language, City & YouTube */}
+                        <div
+                            className={`p-3 rounded-lg border transition-all ${
+                                isRunning && activeStage === "done"
+                                    ? "bg-[#FFE600]/15 border-[#18181B] dark:border-[#FFE600] shadow-xs"
+                                    : "bg-white dark:bg-zinc-900 border-slate-200/80 dark:border-zinc-800"
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#5E43EC] text-white text-[10px] font-bold">
+                                        PART 2
+                                    </span>
+                                    <span>Dynamic AI Niche, Language, City &amp; YouTube</span>
+                                </span>
+                                <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70">
+                                    Auto-Stored + {"{{form_link}}"}
+                                </span>
+                            </div>
+                            <div className="text-[11px] text-slate-700 dark:text-zinc-300 font-medium mt-1">
+                                35-Reel Viral Ranking + YouTube Channel + Cross-Platform Web → gpt-4o-mini
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">
+                                Dynamic Category · 3–5 Micro-Niches · Spoken Languages (Hindi/Hinglish/Regional) · City &amp; AI Dossier
+                            </div>
+                        </div>
                     </div>
+
+                    {/* Compact Meta Graph Token Pool Usage & Expiry Tracker */}
+                    {status?.metaTokens && status.metaTokens.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <span
+                                className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500"
+                                title="Calls are load-balanced 1-by-1 across tokens (each creator uses only 1 call, never both tokens)"
+                            >
+                                Meta Pool (Split 1 call/creator ·{" "}
+                                {status.metaTokens.reduce((s, t) => s + t.callsLastHour, 0)}/
+                                {status.metaTokens.reduce((s, t) => s + t.hourlyLimit, 0)}/hr):
+                            </span>
+                            {status.metaTokens.map((tok, idx) => {
+                                const hrPct = Math.min(100, Math.round((tok.callsLastHour / Math.max(1, tok.hourlyLimit)) * 100));
+                                const cooldownMin = Math.ceil(tok.cooldownRemainingSec / 60);
+                                const isCooling = tok.status === "cooldown";
+                                const isExpired = tok.status === "expired";
+                                return (
+                                    <div
+                                        key={tok.label}
+                                        className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[11px] bg-white dark:bg-zinc-900 ${
+                                            isExpired
+                                                ? "border-rose-300 dark:border-rose-800"
+                                                : isCooling
+                                                  ? "border-amber-300 dark:border-amber-800"
+                                                  : "border-slate-200/90 dark:border-zinc-800"
+                                        }`}
+                                        title={`IG Business ID: ${tok.igBusinessId} · ${tok.callsLast24h}/${tok.dailyLimit} calls in 24h${tok.expiresAtIso ? ` · Expires ${new Date(tok.expiresAtIso).toLocaleDateString()}` : ""}`}
+                                    >
+                                        <span
+                                            className={`w-2 h-2 rounded-full shrink-0 ${
+                                                isExpired
+                                                    ? "bg-rose-500"
+                                                    : isCooling
+                                                      ? "bg-amber-500 animate-pulse"
+                                                      : "bg-emerald-500"
+                                            }`}
+                                        />
+                                        <span className="font-semibold text-slate-900 dark:text-white">
+                                            T{idx + 1}
+                                            {tok.igUsername ? ` · @${tok.igUsername}` : ""}
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                            <div className="w-14 h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                                                <div
+                                                    className={`h-full rounded-full transition-all ${
+                                                        hrPct >= 90
+                                                            ? "bg-rose-500"
+                                                            : hrPct >= 70
+                                                              ? "bg-amber-500"
+                                                              : "bg-slate-900 dark:bg-[#FFE600]"
+                                                    }`}
+                                                    style={{ width: `${hrPct}%` }}
+                                                />
+                                            </div>
+                                            <span className="text-[10px] font-medium text-slate-600 dark:text-zinc-300 tabular-nums">
+                                                {tok.callsLastHour}/{tok.hourlyLimit}/hr
+                                            </span>
+                                            <span className="text-[10px] text-slate-400 tabular-nums">
+                                                ({tok.callsLast24h}/{tok.dailyLimit} 24h)
+                                            </span>
+                                        </div>
+                                        {isExpired ? (
+                                            <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                                                Expired
+                                            </span>
+                                        ) : isCooling ? (
+                                            <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                                Cooldown {cooldownMin}m
+                                            </span>
+                                        ) : (
+                                            <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                                {tok.neverExpires
+                                                    ? "Never expires"
+                                                    : tok.daysRemaining !== null
+                                                      ? `${tok.daysRemaining}d left`
+                                                      : "Active"}
+                                            </span>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
 
                     {/* Live Progress Bar & Status Line */}
                     <div className="flex flex-col gap-1.5 pt-0.5">
@@ -840,8 +956,8 @@ export default function CreatorTreeHarvestPage() {
                     </div>
                 </div>
 
-                {/* Interactive Tree Branch Explorer (Parent Seed -> Children Lineage) */}
-                {branches.length > 0 && (
+                {/* Interactive Tree Branch Explorer (Only shown when >1 active branch exists) */}
+                {branches.length > 1 && (
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                         <span className="text-[11px] font-semibold text-slate-500 shrink-0 flex items-center gap-1 mr-1">
                             <GitForkIcon className="w-3.5 h-3.5" />
@@ -917,20 +1033,67 @@ export default function CreatorTreeHarvestPage() {
                         ))}
                     </div>
 
-                    <div className="relative w-64">
-                        <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                        <input
-                            type="text"
-                            value={tableSearch}
-                            onChange={(e) => setTableSearch(e.target.value)}
-                            placeholder="Filter by @handle, email, niche, bio..."
-                            className="w-full h-8 pl-8 pr-3 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
-                        />
+                    <div className="flex items-center gap-2 flex-wrap">
+                        {/* View Switcher: Family Tree Map vs Table */}
+                        <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700">
+                            <button
+                                type="button"
+                                onClick={() => setViewMode("tree")}
+                                className={`h-7 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                                    viewMode === "tree"
+                                        ? "bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-2xs"
+                                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                                }`}
+                            >
+                                <NetworkIcon className="w-3.5 h-3.5 text-[#5E43EC]" />
+                                <span>Family Map</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setViewMode("table")}
+                                className={`h-7 px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                                    viewMode === "table"
+                                        ? "bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-2xs"
+                                        : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                                }`}
+                            >
+                                <TableIcon className="w-3.5 h-3.5" />
+                                <span>Table</span>
+                            </button>
+                        </div>
+
+                        <div className="relative w-60">
+                            <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={tableSearch}
+                                onChange={(e) => setTableSearch(e.target.value)}
+                                placeholder="Filter by @handle, email, niche, bio..."
+                                className="w-full h-8 pl-8 pr-3 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+                            />
+                        </div>
                     </div>
                 </div>
             </div>
 
-            {/* All-Fields Data Table */}
+            {/* Interactive Family Tree Map View OR All-Fields Data Table */}
+            {viewMode === "tree" ? (
+                <HarvestFamilyTree
+                    allItems={items}
+                    filteredItems={filteredItems}
+                    branches={branches}
+                    selectedBranch={selectedBranch}
+                    selectedIds={selectedIds}
+                    copiedKey={copiedKey}
+                    expandingHandle={expandingHandle}
+                    isRunning={isRunning}
+                    onToggleSelect={toggleSelect}
+                    onOpenDrawer={(item) => setSelectedCreator(item)}
+                    onCopy={copyText}
+                    onExpandBranch={handleExpandSingleBranch}
+                    onSelectSeedInput={(url) => setSeedInput(url)}
+                />
+            ) : (
             <div className="flex-1 overflow-auto">
                 {filteredItems.length === 0 ? (
                     <div className="py-16 px-6 text-center max-w-md mx-auto">
@@ -1056,6 +1219,23 @@ export default function CreatorTreeHarvestPage() {
                                                             >
                                                                 <VideoIcon className="w-2.5 h-2.5" />
                                                                 <span>Reel</span>
+                                                            </a>
+                                                        )}
+                                                        {item.instagramInsights?.youtubeChannelUrl && (
+                                                            <a
+                                                                href={item.instagramInsights.youtubeChannelUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200/80 dark:border-red-800 text-[10px] font-semibold hover:bg-red-100"
+                                                                title={`${item.instagramInsights.youtubeChannelTitle || "YouTube"} (${item.instagramInsights.youtubeSubscribersRaw || ""})`}
+                                                            >
+                                                                <span>YT</span>
+                                                                {item.instagramInsights.youtubeSubscribersRaw && (
+                                                                    <span className="text-[9px] opacity-80">
+                                                                        · {String(item.instagramInsights.youtubeSubscribersRaw).replace(/\s*subscribers?/i, "")}
+                                                                    </span>
+                                                                )}
                                                             </a>
                                                         )}
                                                     </div>
@@ -1342,6 +1522,7 @@ export default function CreatorTreeHarvestPage() {
                     </div>
                 )}
             </div>
+            )}
 
             {/* Slide-Over Full Creator Detail Drawer */}
             {selectedCreator && (

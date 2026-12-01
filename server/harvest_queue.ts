@@ -7,7 +7,7 @@ import {
     parseCreatorInput,
     scoutAndAutoStoreCreator,
 } from "./creator_scout";
-import { getMetaTokenPool } from "./instagram_graph";
+import { getMetaTokenPool, getMetaTokenPoolTelemetry } from "./instagram_graph";
 
 let queueSchemaReady = false;
 
@@ -412,7 +412,7 @@ export async function getHarvestQueueStatus(workspaceId: string = "org_troops_ou
         ).catch(() => [{ total: 0, verified_indian: 0, email_ready: 0 }]),
     ]);
 
-    const tokenPool = getMetaTokenPool();
+    const [tokenPool, metaTokens] = [getMetaTokenPool(), await getMetaTokenPoolTelemetry()];
     const qs = queueStats?.[0] || {};
     const cs = creatorStats?.[0] || { total: 0, verified_indian: 0, email_ready: 0 };
 
@@ -429,6 +429,7 @@ export async function getHarvestQueueStatus(workspaceId: string = "org_troops_ou
         dbEmailReady: Number(cs.email_ready || 0),
         activeMetaTokens: tokenPool.length,
         dailyFreeCapacity: tokenPool.length * 4320,
+        metaTokens,
         lookalikeProvider: getActiveLookalikeProvider(),
     };
 }

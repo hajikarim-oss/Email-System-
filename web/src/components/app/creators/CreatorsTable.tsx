@@ -76,7 +76,7 @@ export default function CreatorsTable() {
     const [batchModalOpen, setBatchModalOpen] = useState(false);
     const [scoutInput, setScoutInput] = useState("");
     const [scoutBrand, setScoutBrand] = useState("");
-    const [scoutCategory, setScoutCategory] = useState("Skincare");
+    const [scoutCategory, setScoutCategory] = useState("all");
     const [scoutSearchEngine, setScoutSearchEngine] = useState<"both" | "instagram" | "google">("both");
     const [dbBrandSuggestions, setDbBrandSuggestions] = useState<Array<{ name: string; domain: string | null; categoryKey: string | null; totalContacts: number; creatorCount: number }>>([]);
     const [brandDropdownOpen, setBrandDropdownOpen] = useState(false);
@@ -188,7 +188,7 @@ export default function CreatorsTable() {
         if (isScouting) return;
         const inputVal = (opts?.customInput ?? scoutInput).trim();
         const brandVal = (opts?.customBrand ?? scoutBrand).trim();
-        const catVal = opts?.customCategory ?? scoutCategory;
+        const catVal = opts?.customCategory ?? (category !== "all" ? category : scoutCategory);
         const engineVal = opts?.customEngine ?? scoutSearchEngine;
         const urlsList = opts?.customUrls || [];
 
@@ -978,6 +978,9 @@ export default function CreatorsTable() {
                                 onClick={() => {
                                     setCategory(isSelected ? "all" : cat.category);
                                     setIntakeStatus("all");
+                                    if (/instagram\.com\/|^@/i.test(search.trim())) {
+                                        setSearch("");
+                                    }
                                     setPage(1);
                                 }}
                                 className={`px-3 py-1 rounded-full font-medium shrink-0 transition-all cursor-pointer ${
@@ -1111,10 +1114,28 @@ export default function CreatorsTable() {
                     </div>
                 </div>
 
-                {/* Active Advanced Filter Chips (1-click remove) */}
-                {(subGenre !== "all" || languageFilter !== "all" || agencyFilter !== "all" || source !== "all" || intakeStatus !== "all" || cityFilter !== "all" || brandFilter !== "all") && (
+                {/* Active Filter Chips (1-click remove for EVERY active filter including Tier, Category, Channel & Search) */}
+                {(tier !== "all" || category !== "all" || channel !== "all" || subGenre !== "all" || languageFilter !== "all" || agencyFilter !== "all" || source !== "all" || intakeStatus !== "all" || cityFilter !== "all" || brandFilter !== "all") && (
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                         <span className="text-slate-400 font-medium">Active:</span>
+                        {tier !== "all" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-medium">
+                                Tier: {tier}
+                                <button type="button" onClick={() => { setTier("all"); setPage(1); }} className="hover:text-rose-400 cursor-pointer">×</button>
+                            </span>
+                        )}
+                        {category !== "all" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#5E43EC]/10 text-[#5E43EC] border border-[#5E43EC]/30 font-medium">
+                                Category: {category}
+                                <button type="button" onClick={() => { setCategory("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
+                            </span>
+                        )}
+                        {channel !== "all" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-medium">
+                                Channel: {channel}
+                                <button type="button" onClick={() => { setChannel("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
+                            </span>
+                        )}
                         {brandFilter !== "all" && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-medium">
                                 Brand: {brandFilter}
@@ -1277,10 +1298,10 @@ export default function CreatorsTable() {
                 )}
             </div>
 
-            {/* Dense High-Performance Creators Table */}
+            {/* Clean, Well-Proportioned Creators Table */}
             <div className="flex-1 overflow-auto relative">
-                <table className="w-full text-left text-xs border-collapse">
-                    <thead className="sticky top-0 bg-[#FAF9F5] dark:bg-zinc-900/90 backdrop-blur-xs border-b border-slate-200/80 dark:border-zinc-800 z-10 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <table className="w-full min-w-[1120px] text-left text-xs border-collapse">
+                    <thead className="sticky top-0 bg-[#FAF9F5] dark:bg-zinc-900/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-zinc-800 z-10 text-[10.5px] font-semibold text-slate-500 uppercase tracking-wider">
                         <tr>
                             <th className="w-10 px-3 py-2.5">
                                 <input
@@ -1290,13 +1311,13 @@ export default function CreatorsTable() {
                                     className="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
                                 />
                             </th>
-                            <th className="px-3 py-2.5">Creator / Instagram</th>
-                            <th className="px-3 py-2.5">Followers</th>
-                            <th className="px-3 py-2.5">Vertical &amp; Brand</th>
-                            <th className="px-3 py-2.5">Insights &amp; Fit</th>
-                            <th className="px-3 py-2.5">Outreach Channels</th>
-                            <th className="px-3 py-2.5">Intake Status</th>
-                            <th className="w-36 px-3 py-2.5 text-right">Actions</th>
+                            <th className="px-3 py-2.5 min-w-[235px]">Creator / Channels</th>
+                            <th className="px-3 py-2.5 w-[105px]">Reach</th>
+                            <th className="px-3 py-2.5 min-w-[275px]">Niche, Language &amp; City</th>
+                            <th className="px-3 py-2.5 w-[145px]">Insights &amp; Fit</th>
+                            <th className="px-3 py-2.5 min-w-[205px]">Outreach</th>
+                            <th className="px-3 py-2.5 w-[125px]">Status</th>
+                            <th className="w-28 px-3 py-2.5 text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/60 font-normal">
@@ -1378,6 +1399,27 @@ export default function CreatorsTable() {
                                                             <span>Reel</span>
                                                         </a>
                                                     )}
+                                                    {(c.instagramInsights?.youtubeChannelUrl || c.mediaKitUrl) && (
+                                                        <a
+                                                            href={c.instagramInsights?.youtubeChannelUrl || c.mediaKitUrl}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            title={
+                                                                c.instagramInsights?.youtubeChannelTitle
+                                                                    ? `YouTube: ${c.instagramInsights.youtubeChannelTitle}${c.instagramInsights?.youtubeSubscribersRaw ? ` (${c.instagramInsights.youtubeSubscribersRaw})` : ""}`
+                                                                    : "Open YouTube Channel"
+                                                            }
+                                                            className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-red-700 bg-red-50 dark:bg-red-950/50 dark:text-red-300 px-1.5 py-0.2 rounded border border-red-200 dark:border-red-800 hover:bg-red-100"
+                                                        >
+                                                            <span>YT</span>
+                                                            {c.instagramInsights?.youtubeSubscribersRaw && (
+                                                                <span className="text-[9px] opacity-80">
+                                                                    · {String(c.instagramInsights.youtubeSubscribersRaw).replace(/\s*subscribers?/i, "")}
+                                                                </span>
+                                                            )}
+                                                        </a>
+                                                    )}
                                                     {c.discoveryKeyword?.startsWith("referral:") ? (
                                                         <span
                                                             title={`Referred by @${c.discoveryKeyword.replace(/^referral:/, "").trim()}`}
@@ -1415,131 +1457,152 @@ export default function CreatorsTable() {
                                         </div>
                                     </td>
 
-                                    {/* Category, Sub-Niches, Languages & Location */}
-                                    <td className="px-3 py-2 max-w-[235px]">
-                                        <div className="flex flex-col gap-1">
-                                            <div className="flex items-center gap-1 flex-wrap">
-                                                <span className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold border w-fit ${catStyle.bg} ${catStyle.text} ${catStyle.border}`}>
+                                    {/* Category, Sub-Niches, Languages & Location — Clean 2-Line Hierarchy */}
+                                    <td className="px-3 py-2.5 min-w-[275px] max-w-[340px]">
+                                        <div className="flex flex-col gap-1.5">
+                                            {/* Line 1: Dynamic Category + Languages + Location */}
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${catStyle.bg} ${catStyle.text} ${catStyle.border}`}>
                                                     {c.category}
                                                 </span>
                                                 {c.brandAffinity && (
-                                                    <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700">
+                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 whitespace-nowrap">
                                                         {c.brandAffinity}
                                                     </span>
                                                 )}
                                                 {(c.languages || []).slice(0, 3).map((lang: string) => (
                                                     <span
                                                         key={lang}
-                                                        className="inline-block px-1.5 py-0.2 rounded text-[9.5px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/80"
+                                                        className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/80 whitespace-nowrap"
                                                     >
                                                         {lang}
                                                     </span>
                                                 ))}
                                             </div>
-                                            {Array.isArray(c.subGenres) && c.subGenres.length > 0 && (
-                                                <div className="flex flex-wrap gap-1">
-                                                    {c.subGenres.slice(0, 3).map((sg: string) => (
+                                            {/* Line 2: Micro-Niches + City & India Confidence */}
+                                            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-1">
+                                                {Array.isArray(c.subGenres) &&
+                                                    c.subGenres.slice(0, 3).map((sg: string) => (
                                                         <span
                                                             key={sg}
-                                                            className="text-[9.5px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-medium"
+                                                            className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100/90 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-medium whitespace-nowrap"
                                                         >
                                                             {sg}
                                                         </span>
                                                     ))}
-                                                </div>
-                                            )}
-                                            {c.city ? (
-                                                <span className="text-[10px] text-slate-500 dark:text-zinc-400 flex items-center gap-1">
-                                                    <MapPinIcon className="w-2.5 h-2.5 text-slate-400" />
-                                                    <span>{c.city}{c.state ? `, ${c.state}` : ""}</span>
-                                                    <span
-                                                        title={`Multi-Signal India Score: ${c.indiaConfidenceScore || 85}% (${(c.indiaSignals || []).join(" · ")})`}
-                                                        className="text-[9.5px] font-semibold text-emerald-700 dark:text-emerald-400"
-                                                    >
-                                                        · 🇮🇳 {c.indiaConfidenceScore || 85}%
-                                                    </span>
-                                                </span>
-                                            ) : (
-                                                <span
-                                                    title={`Multi-Signal India Score: ${c.indiaConfidenceScore || 75}% (${(c.indiaSignals || []).join(" · ") || "Indian Brand & Google India SERP"})`}
-                                                    className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium"
-                                                >
-                                                    🇮🇳 India Verified ({c.indiaConfidenceScore || 75}%)
-                                                </span>
-                                            )}
-                                        </div>
-                                    </td>
-
-                                    {/* On-Demand Insights & Fit Score */}
-                                    <td className="px-3 py-2 whitespace-nowrap">
-                                        <div className="flex items-center gap-2">
-                                            <div className="flex flex-col">
-                                                <div className="flex items-center gap-1">
-                                                    {erPct ? (
-                                                        <span className="text-[11px] font-bold text-purple-700 dark:text-purple-300">
-                                                            {erPct}% ER
+                                                {c.city ? (
+                                                    <span className="inline-flex items-center gap-1 text-[10.5px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+                                                        <MapPinIcon className="w-3 h-3 text-slate-400 shrink-0" />
+                                                        <span>{c.city}</span>
+                                                        <span
+                                                            title={`Multi-Signal India Score: ${c.indiaConfidenceScore || 85}% (${(c.indiaSignals || []).join(" · ")})`}
+                                                            className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400"
+                                                        >
+                                                            · 🇮🇳 {c.indiaConfidenceScore || 85}%
                                                         </span>
-                                                    ) : (
-                                                        <span className="text-[10.5px] text-slate-400">Insights ready</span>
-                                                    )}
-                                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold">
-                                                        Fit {fitScore}
-                                                    </span>
-                                                </div>
-                                                {estViews ? (
-                                                    <span className="text-[10px] text-slate-400">
-                                                        ~{estViews >= 1000 ? `${(estViews / 1000).toFixed(1)}K` : estViews} views/reel
                                                     </span>
                                                 ) : (
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => syncRowInsights(c, e)}
-                                                        disabled={isSyncingThisRow}
-                                                        className="text-[10px] text-[#5E43EC] hover:underline font-medium text-left flex items-center gap-1 cursor-pointer"
+                                                    <span
+                                                        title={`Multi-Signal India Score: ${c.indiaConfidenceScore || 75}% (${(c.indiaSignals || []).join(" · ") || "Indian Brand & Google India SERP"})`}
+                                                        className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap"
                                                     >
-                                                        <RefreshCcwIcon className={`w-2.5 h-2.5 ${isSyncingThisRow ? "animate-spin" : ""}`} />
-                                                        <span>{isSyncingThisRow ? "Fetching..." : "Fetch Insights"}</span>
-                                                    </button>
+                                                        🇮🇳 {c.indiaConfidenceScore || 75}%
+                                                    </span>
                                                 )}
                                             </div>
                                         </div>
                                     </td>
 
-                                    {/* Outreach Channels */}
-                                    <td className="px-3 py-2 whitespace-nowrap">
-                                        <div className="flex items-center gap-2">
+                                    {/* On-Demand Insights & Fit Score */}
+                                    <td className="px-3 py-2.5 whitespace-nowrap">
+                                        <div className="flex flex-col gap-0.5">
+                                            <div className="flex items-center gap-1.5">
+                                                {erPct ? (
+                                                    <span className="text-[11.5px] font-bold text-[#5E43EC] dark:text-violet-300 tabular-nums">
+                                                        {erPct}% ER
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[10.5px] text-slate-400">No ER yet</span>
+                                                )}
+                                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold tabular-nums">
+                                                    Fit {fitScore}
+                                                </span>
+                                            </div>
+                                            {estViews ? (
+                                                <span className="text-[10.5px] text-slate-500 dark:text-zinc-400 tabular-nums">
+                                                    ~{estViews >= 1_000_000
+                                                        ? `${(estViews / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
+                                                        : estViews >= 1_000
+                                                          ? `${(estViews / 1_000).toFixed(1).replace(/\.0$/, "")}K`
+                                                          : estViews}{" "}
+                                                    views/reel
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => syncRowInsights(c, e)}
+                                                    disabled={isSyncingThisRow}
+                                                    className="text-[10px] text-[#5E43EC] hover:underline font-medium text-left flex items-center gap-1 cursor-pointer"
+                                                >
+                                                    <RefreshCcwIcon className={`w-2.5 h-2.5 ${isSyncingThisRow ? "animate-spin" : ""}`} />
+                                                    <span>{isSyncingThisRow ? "Fetching..." : "Fetch Insights"}</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                    </td>
+
+                                    {/* Outreach Channels — Wider Email + 1-Click Copy + WhatsApp */}
+                                    <td className="px-3 py-2.5 min-w-[205px] max-w-[250px]">
+                                        <div className="flex flex-col gap-1">
                                             {c.primaryEmail ? (
-                                                <div className="flex flex-col">
+                                                <div className="flex items-center gap-1 min-w-0">
+                                                    <MailIcon className="w-3 h-3 text-emerald-600 shrink-0" />
                                                     <span
                                                         title={c.primaryEmail}
-                                                        className="inline-flex items-center gap-1 text-[11px] text-slate-700 dark:text-zinc-300 font-mono"
+                                                        className="text-[11px] text-slate-800 dark:text-zinc-200 font-medium truncate"
                                                     >
-                                                        <MailIcon className="w-3 h-3 text-slate-400" />
-                                                        <span className="truncate max-w-28">{c.primaryEmail}</span>
+                                                        {c.primaryEmail}
                                                     </span>
-                                                    {(c.agencyEmail || c.agencyName) && (
-                                                        <span className="text-[9.5px] text-purple-600 dark:text-purple-400 font-medium truncate max-w-28">
-                                                            Agency: {c.agencyName || c.agencyEmail}
-                                                        </span>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            navigator.clipboard.writeText(c.primaryEmail);
+                                                            toast.success(`Copied ${c.primaryEmail}`);
+                                                        }}
+                                                        className="p-0.5 text-slate-400 hover:text-slate-800 dark:hover:text-white shrink-0 cursor-pointer"
+                                                        title="Copy email"
+                                                    >
+                                                        <CopyIcon className="w-3 h-3" />
+                                                    </button>
                                                 </div>
                                             ) : (
-                                                <span className="text-[10px] text-slate-300">No email</span>
+                                                <span className="text-[10.5px] text-slate-400">IG DM Only</span>
                                             )}
 
-                                            {(c.whatsappNumber || c.phone) && (
-                                                <a
-                                                    href={`https://wa.me/${(c.whatsappNumber || c.phone).replace(/\D/g, "")}`}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold hover:bg-emerald-100 transition-colors"
-                                                    title={`WhatsApp: ${c.whatsappNumber || c.phone}`}
-                                                >
-                                                    <PhoneIcon className="w-2.5 h-2.5 text-emerald-600" />
-                                                    <span>WhatsApp</span>
-                                                </a>
-                                            )}
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                {(c.whatsappNumber || c.phone) && (
+                                                    <a
+                                                        href={`https://wa.me/${(c.whatsappNumber || c.phone).replace(/\D/g, "")}`}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        onClick={(e) => e.stopPropagation()}
+                                                        className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold hover:bg-emerald-100 transition-colors"
+                                                        title={`WhatsApp: ${c.whatsappNumber || c.phone}`}
+                                                    >
+                                                        <PhoneIcon className="w-2.5 h-2.5 text-emerald-600" />
+                                                        <span>WhatsApp</span>
+                                                    </a>
+                                                )}
+                                                {(c.agencyName || c.agencyEmail) && (
+                                                    <span
+                                                        title={c.agencyName || c.agencyEmail}
+                                                        className="text-[10px] px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/70 font-medium truncate max-w-[165px]"
+                                                    >
+                                                        {c.agencyName || c.agencyEmail}
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
                                     </td>
 

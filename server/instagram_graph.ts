@@ -189,6 +189,134 @@ export function getMetaTokenPool(): MetaBusinessTokenEntry[] {
     return pool;
 }
 
+const tokenCooldownUntil = new Map<string, number>();
+const tokenCallHistory = new Map<string, number[]>();
+const tokenMetaInfoCache = new Map<
+    string,
+    {
+        fetchedAt: number;
+        username: string | null;
+        isValid: boolean;
+        expiresAtIso: string | null;
+        daysRemaining: number | null;
+        neverExpires: boolean;
+    }
+>();
+
+function recordTokenCall(accessToken: string) {
+    const now = Date.now();
+    const cutoff24h = now - 24 * 3600 * 1000;
+    const prev = tokenCallHistory.get(accessToken) || [];
+    const pruned = prev.filter((ts) => ts >= cutoff24h);
+    pruned.push(now);
+    tokenCallHistory.set(accessToken, pruned);
+}
+
+export interface MetaTokenTelemetry {
+    label: string;
+    igBusinessId: string;
+    igUsername: string | null;
+    isValid: boolean;
+    status: "active" | "cooldown" | "expired";
+    callsLastHour: number;
+    hourlyLimit: number;
+    callsLast24h: number;
+    dailyLimit: number;
+    cooldownRemainingSec: number;
+    expiresAtIso: string | null;
+    daysRemaining: number | null;
+    neverExpires: boolean;
+}
+
+/**
+ * Returns live usage, rate-limit cooldown, and token expiry countdown for every configured Meta Graph token.
+ * Caches /debug_token & IG username for 30 minutes per token so UI polling uses 0 extra Meta quota.
+ */
+export async function getMetaTokenPoolTelemetry(): Promise<MetaTokenTelemetry[]> {
+    const pool = getMetaTokenPool();
+    const now = Date.now();
+    const cutoff1h = now - 3600 * 1000;
+    const cutoff24h = now - 24 * 3600 * 1000;
+
+    return Promise.all(
+        pool.map(async (entry) => {
+            const history = (tokenCallHistory.get(entry.accessToken) || []).filter((ts) => ts >= cutoff24h);
+            tokenCallHistory.set(entry.accessToken, history);
+            const callsLastHour = history.filter((ts) => ts >= cutoff1h).length;
+            const callsLast24h = history.length;
+
+            const cooldownUntil = tokenCooldownUntil.get(entry.accessToken) || 0;
+            const cooldownRemainingSec = cooldownUntil > now ? Math.ceil((cooldownUntil - now) / 1000) : 0;
+
+            let info = tokenMetaInfoCache.get(entry.accessToken);
+            if (!info || now - info.fetchedAt > 30 * 60 * 1000) {
+                let username: string | null = null;
+                let isValid = true;
+                let expiresAtIso: string | null = null;
+                let daysRemaining: number | null = null;
+                let neverExpires = false;
+
+                try {
+                    const [dbgRes, igRes] = await Promise.all([
+                        fetch(
+                            `https://graph.facebook.com/${graphVersion()}/debug_token?input_token=${encodeURIComponent(entry.accessToken)}&access_token=${encodeURIComponent(entry.accessToken)}`,
+                            { signal: AbortSignal.timeout(5000) }
+                        ),
+                        fetch(
+                            `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(entry.igBusinessId)}?fields=username&access_token=${encodeURIComponent(entry.accessToken)}`,
+                            { signal: AbortSignal.timeout(5000) }
+                        ),
+                    ]);
+
+                    if (dbgRes.ok) {
+                        const dbgJson = (await dbgRes.json()) as any;
+                        const d = dbgJson?.data;
+                        if (d) {
+                            isValid = Boolean(d.is_valid);
+                            if (d.expires_at && Number(d.expires_at) > 0) {
+                                const expMs = Number(d.expires_at) * 1000;
+                                expiresAtIso = new Date(expMs).toISOString();
+                                daysRemaining = Math.max(0, Math.round((expMs - now) / (86400 * 1000)));
+                            } else if (d.expires_at === 0) {
+                                neverExpires = true;
+                            }
+                        }
+                    }
+                    if (igRes.ok) {
+                        const igJson = (await igRes.json()) as any;
+                        if (igJson?.username) username = String(igJson.username);
+                    }
+                } catch {}
+
+                info = { fetchedAt: now, username, isValid, expiresAtIso, daysRemaining, neverExpires };
+                tokenMetaInfoCache.set(entry.accessToken, info);
+            }
+
+            const status: "active" | "cooldown" | "expired" = !info.isValid
+                ? "expired"
+                : cooldownRemainingSec > 0
+                  ? "cooldown"
+                  : "active";
+
+            return {
+                label: entry.label,
+                igBusinessId: entry.igBusinessId,
+                igUsername: info.username,
+                isValid: info.isValid,
+                status,
+                callsLastHour,
+                hourlyLimit: 200,
+                callsLast24h,
+                dailyLimit: 4320,
+                cooldownRemainingSec,
+                expiresAtIso: info.expiresAtIso,
+                daysRemaining: info.daysRemaining,
+                neverExpires: info.neverExpires,
+            };
+        })
+    );
+}
+
 /**
  * 1. Fetch via Official Meta Instagram Graph API Business Discovery (with Multi-Token Round-Robin & 429 Failover)
  * Requires IG_ACCESS_TOKEN and IG_BUSINESS_ACCOUNT_ID in environment.
@@ -197,13 +325,19 @@ async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<Instagram
     const pool = getMetaTokenPool();
     if (pool.length === 0) return null;
 
-    const fields = `business_discovery.username(${cleanHandle}){id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count,media.limit(12){id,caption,media_type,media_product_type,like_count,comments_count,timestamp,permalink}}`;
+    const fields = `business_discovery.username(${cleanHandle}){id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count,media.limit(35){id,caption,media_type,media_product_type,like_count,comments_count,timestamp,permalink}}`;
 
     for (let attempt = 0; attempt < pool.length; attempt++) {
         const entry = pool[(metaTokenRoundRobinIdx + attempt) % pool.length];
         metaTokenRoundRobinIdx = (metaTokenRoundRobinIdx + 1) % pool.length;
 
+        const cooldown = tokenCooldownUntil.get(entry.accessToken) || 0;
+        if (cooldown > Date.now()) {
+            continue;
+        }
+
         try {
+            recordTokenCall(entry.accessToken);
             let igIdToUse = resolvedTokenIgIdCache.get(entry.accessToken) || entry.igBusinessId;
             let url = `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(igIdToUse)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(entry.accessToken)}`;
             let res = await fetch(url, { signal: AbortSignal.timeout(9000) });
@@ -223,9 +357,10 @@ async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<Instagram
             }
             if (!res.ok) {
                 const errBody = await res.text().catch(() => "");
-                // Rate limit / token error -> rotate to next token in pool
+                // Rate limit / token error -> cooldown 15 mins & rotate to next token in pool
                 if (res.status === 429 || res.status === 401 || res.status === 403 || errBody.includes("Application request limit reached") || errBody.includes("User request limit reached")) {
-                    console.warn(`[InstagramGraph] Token ${entry.label} rate-limited/expired (HTTP ${res.status}), rotating...`);
+                    tokenCooldownUntil.set(entry.accessToken, Date.now() + 15 * 60 * 1000);
+                    console.warn(`[InstagramGraph] Token ${entry.label} rate-limited/expired (HTTP ${res.status}), cooling down 15m & rotating...`);
                     continue;
                 }
                 console.warn(`[InstagramGraph] Business discovery HTTP ${res.status} for @${cleanHandle}: ${errBody.slice(0, 240)}`);
@@ -251,6 +386,42 @@ async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<Instagram
                     ? Number((((avgLikes + avgComments) / followersCount) * 100).toFixed(2))
                     : undefined;
 
+            // Keep top 12 engagement-ranked viral posts + latest 8 posts (up to 16 deduplicated)
+            // Code-point safe slice so 4-byte emojis are never split mid-surrogate pair
+            const stripFyp = (s: string) =>
+                Array.from(
+                    s
+                        .replace(/#fyp[p]*/gi, "")
+                        .replace(/\s+/g, " ")
+                        .trim()
+                )
+                    .slice(0, 320)
+                    .join("");
+
+            const sortedByEngagement = [...mediaItems].sort((a: any, b: any) => {
+                const scoreA = Number(a?.like_count || 0) + Number(a?.comments_count || 0) * 25;
+                const scoreB = Number(b?.like_count || 0) + Number(b?.comments_count || 0) * 25;
+                return scoreB - scoreA;
+            });
+
+            const seenIds = new Set<string>();
+            const curatedMedia: any[] = [];
+            for (const m of [...mediaItems.slice(0, 8), ...sortedByEngagement.slice(0, 12)]) {
+                const id = String(m?.id || "");
+                if (!id || seenIds.has(id)) continue;
+                seenIds.add(id);
+                curatedMedia.push({
+                    id,
+                    permalink: m.permalink,
+                    mediaType: m.media_product_type || m.media_type,
+                    likeCount: Number(m.like_count || 0),
+                    commentsCount: Number(m.comments_count || 0),
+                    timestamp: m.timestamp,
+                    caption: typeof m.caption === "string" ? stripFyp(m.caption) : undefined,
+                });
+                if (curatedMedia.length >= 16) break;
+            }
+
             return {
                 handle: bd.username || cleanHandle,
                 fullName: bd.name || undefined,
@@ -265,15 +436,7 @@ async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<Instagram
                 engagementRatePct,
                 avgLikes,
                 avgComments,
-                recentMedia: mediaItems.slice(0, 8).map((m: any) => ({
-                    id: String(m.id),
-                    permalink: m.permalink,
-                    mediaType: m.media_product_type || m.media_type,
-                    likeCount: Number(m.like_count || 0),
-                    commentsCount: Number(m.comments_count || 0),
-                    timestamp: m.timestamp,
-                    caption: typeof m.caption === "string" ? m.caption.slice(0, 280) : undefined,
-                })),
+                recentMedia: curatedMedia,
                 syncedAt: new Date().toISOString(),
             };
         } catch (e) {
@@ -318,19 +481,25 @@ async function fetchViaPublicMetadata(cleanHandle: string): Promise<Partial<Inst
                 html.match(/property="og:image"\s+content="([^"]+)"/i) ||
                 html.match(/content="([^"]+)"\s+property="og:image"/i);
 
-            const desc = (descMatch?.[1] || "")
-                .replace(/&amp;/g, "&")
-                .replace(/&#0*64;/g, "@")
-                .replace(/&#0*39;/g, "'")
-                .replace(/&#x27;/gi, "'")
-                .replace(/&quot;/g, '"');
+            const decodeHtmlEntities = (str: string) =>
+                str
+                    .replace(/&#x([0-9a-fA-F]+);/gi, (_, hex) => {
+                        const code = parseInt(hex, 16);
+                        return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+                    })
+                    .replace(/&#(\d+);/g, (_, dec) => {
+                        const code = parseInt(dec, 10);
+                        return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+                    })
+                    .replace(/&amp;/g, "&")
+                    .replace(/&quot;/g, '"')
+                    .replace(/&lt;/g, "<")
+                    .replace(/&gt;/g, ">")
+                    .replace(/[\u200e\u200f\u202a-\u202e]/g, "")
+                    .trim();
 
-            const title = (titleMatch?.[1] || "")
-                .replace(/&amp;/g, "&")
-                .replace(/&#0*64;/g, "@")
-                .replace(/&#0*39;/g, "'")
-                .replace(/&#x27;/gi, "'")
-                .replace(/&quot;/g, '"');
+            const desc = decodeHtmlEntities(descMatch?.[1] || "");
+            const title = decodeHtmlEntities(titleMatch?.[1] || "");
 
             const imageUrl = imageMatch?.[1]?.replace(/&amp;/g, "&");
 

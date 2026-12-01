@@ -28,6 +28,8 @@ import {
     discoverCreatorsByBrandOrKeyword,
     discoverCandidateCreatorsFast,
     discoverSimilarLookalikeHandles,
+    resolveCreatorYouTubeChannelFree,
+    analyzeCreatorBioAndCaptionsWithLlm,
     searchDatabaseBrands,
 } from "../../server/creator_scout";
 import {
@@ -559,6 +561,107 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                 if (!updated) return sendJson(res, 404, { error: "Creator not found or update failed" });
                 return sendJson(res, 200, updated);
             }
+        }
+
+        // 4a. Fast On-Demand YouTube Channel Intelligence Sync (0 Meta Graph calls, 1–3 YouTube API v3 units)
+        if ((pathname.startsWith("/api/creators/") || pathname.startsWith("/api/v1/creators/")) && pathname.split("/").length === 5 && pathname.endsWith("/sync-youtube") && method === "POST") {
+            const parts = pathname.split("/").filter(Boolean);
+            const id = parts[parts.length - 2];
+            const existing = await getCreatorById(undefined, id);
+            if (!existing) return sendJson(res, 404, { error: "Creator not found" });
+
+            const prevIg = (existing.instagramInsights && typeof existing.instagramInsights === "object") ? existing.instagramInsights : {};
+            const yt = await resolveCreatorYouTubeChannelFree({
+                handle: existing.handle || "",
+                fullName: existing.fullName || undefined,
+                bio: prevIg.biography || undefined,
+                externalUrl: prevIg.youtubeChannelUrl || existing.mediaKitUrl || prevIg.website || undefined,
+            });
+            if (!yt) {
+                return sendJson(res, 200, { found: false, creator: existing, insights: prevIg });
+            }
+
+            // Reconfirm Content Type, Micro-Niches, Languages & Style Summary using 10 Long + 10 Short titles & captions + IG captions
+            const ytLongCtx = yt.recentLongVideos?.length
+                ? `Long-Form Videos (${yt.recentLongVideos.length}): ${yt.recentLongVideos.map((v) => `${v.title}${v.captionSnippet ? ` (${v.captionSnippet.slice(0, 90)})` : ""}`).join(" | ")}`
+                : "";
+            const ytShortCtx = yt.recentShortVideos?.length
+                ? `YouTube Shorts (${yt.recentShortVideos.length}): ${yt.recentShortVideos.map((v) => `${v.title}${v.captionSnippet ? ` (${v.captionSnippet.slice(0, 70)})` : ""}`).join(" | ")}`
+                : "";
+            const igCaptions = Array.isArray(prevIg.recentMedia)
+                ? prevIg.recentMedia.map((m: any) => String(m?.caption || "")).filter(Boolean).slice(0, 10)
+                : [];
+            const llmReconfirm = await analyzeCreatorBioAndCaptionsWithLlm({
+                handle: String(existing.handle || "").replace(/^@+/, ""),
+                fullName: existing.fullName || "",
+                bio: prevIg.biography || "",
+                city: existing.city || null,
+                externalUrl: yt.channelUrl,
+                externalContext: `YouTube Channel: ${yt.channelTitle} (${yt.subscribersRaw || ""}). About: ${yt.description}. ${[ytLongCtx, ytShortCtx].filter(Boolean).join(" || ")}`.slice(0, 2600),
+                recentCaptions: igCaptions,
+            }).catch(() => null);
+
+            const mergedInsights = {
+                ...prevIg,
+                youtubeChannelId: yt.channelId || prevIg.youtubeChannelId,
+                youtubeChannelUrl: yt.channelUrl,
+                youtubeChannelTitle: yt.channelTitle,
+                youtubeSubscribersRaw: yt.subscribersRaw || prevIg.youtubeSubscribersRaw,
+                youtubeSubscribersCount: yt.subscribersCount ?? prevIg.youtubeSubscribersCount,
+                youtubeTotalViews: yt.totalViewsCount ?? prevIg.youtubeTotalViews,
+                youtubeVideoCount: yt.videoCount ?? prevIg.youtubeVideoCount,
+                youtubeAvgViews: yt.avgVideoViews ?? prevIg.youtubeAvgViews,
+                youtubeAvgLikes: yt.avgVideoLikes ?? prevIg.youtubeAvgLikes,
+                youtubeAvgComments: yt.avgVideoComments ?? prevIg.youtubeAvgComments,
+                youtubeEngagementRatePct: yt.engagementRatePct ?? prevIg.youtubeEngagementRatePct,
+                youtubeLongStats: yt.longStats ?? prevIg.youtubeLongStats,
+                youtubeShortsStats: yt.shortsStats ?? prevIg.youtubeShortsStats,
+                youtubeCountry: yt.country || prevIg.youtubeCountry,
+                youtubeDescription: yt.description || prevIg.youtubeDescription,
+                youtubeRecentVideos: yt.recentVideoTitles?.length ? yt.recentVideoTitles : prevIg.youtubeRecentVideos,
+                youtubeRecentVideoItems: yt.recentVideos?.length ? yt.recentVideos : prevIg.youtubeRecentVideoItems,
+                youtubeRecentLongVideos: yt.recentLongVideos?.length ? yt.recentLongVideos : prevIg.youtubeRecentLongVideos,
+                youtubeRecentShortVideos: yt.recentShortVideos?.length ? yt.recentShortVideos : prevIg.youtubeRecentShortVideos,
+                youtubeSource: yt.source || prevIg.youtubeSource || "youtube_public",
+                youtubeSyncedAt: yt.syncedAt || new Date().toISOString(),
+                ...(llmReconfirm?.agencyPitchSummary ? { agencyPitchSummary: llmReconfirm.agencyPitchSummary } : {}),
+            };
+
+            const nextEmail = existing.primaryEmail || yt.discoveredEmails?.[0] || null;
+            const nextCategory = llmReconfirm?.primaryCategory || existing.category;
+            const nextSubGenres = llmReconfirm?.subNiches?.length ? llmReconfirm.subNiches : existing.subGenres;
+            const nextLanguages = llmReconfirm?.contentLanguages?.length ? llmReconfirm.contentLanguages : existing.languages;
+            const nextContentDesc =
+                existing.intakeStatus === "COMPLETED" && existing.contentDescription
+                    ? existing.contentDescription
+                    : llmReconfirm?.agencyPitchSummary || existing.contentDescription || null;
+
+            await pgQuery(
+                `UPDATE "Creator"
+                 SET "instagramInsights" = $1::jsonb,
+                     "primaryEmail" = COALESCE("primaryEmail", $2),
+                     "category" = COALESCE($3, "category"),
+                     "subGenres" = COALESCE($4, "subGenres"),
+                     "languages" = COALESCE($5, "languages"),
+                     "contentDescription" = COALESCE($6, "contentDescription"),
+                     "updatedAt" = NOW()
+                 WHERE "id" = $7`,
+                [
+                    JSON.stringify(mergedInsights),
+                    nextEmail,
+                    nextCategory,
+                    nextSubGenres,
+                    nextLanguages,
+                    nextContentDesc,
+                    id,
+                ]
+            );
+            const updatedCreator = await getCreatorById(undefined, id);
+            return sendJson(res, 200, {
+                found: true,
+                creator: updatedCreator || existing,
+                insights: mergedInsights,
+            });
         }
 
         // 4. Single Creator by ID or On-Demand Sync Instagram + Deep Contact Mining

@@ -37,6 +37,8 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
     const [copied, setCopied] = useState(false);
     const [copiedHandle, setCopiedHandle] = useState(false);
     const [syncingIg, setSyncingIg] = useState(false);
+    const [syncingYt, setSyncingYt] = useState(false);
+    const [ytFormatTab, setYtFormatTab] = useState<"long" | "shorts" | null>(null);
     const [localIgInsights, setLocalIgInsights] = useState<any>(creator?.instagramInsights || null);
 
     if (!creator) return null;
@@ -74,6 +76,31 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
             toast.error(err?.message || "Unable to sync Instagram insights");
         } finally {
             setSyncingIg(false);
+        }
+    };
+
+    const handleSyncYt = async () => {
+        setSyncingYt(true);
+        try {
+            const res = await fetch(`/api/creators/${encodeURIComponent(creator.id)}/sync-youtube`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+            });
+            if (!res.ok) throw new Error("Failed to sync YouTube insights");
+            const payload = await res.json();
+            if (!payload.found) {
+                toast("No matching YouTube channel found for this creator");
+                return;
+            }
+            const updatedCreator = payload.creator || creator;
+            const insightsData = payload.insights || updatedCreator.instagramInsights || {};
+            setLocalIgInsights(insightsData);
+            if (onUpdate) onUpdate({ ...creator, ...updatedCreator, instagramInsights: insightsData });
+            toast.success("YouTube channel insights synced via YouTube Data API v3!");
+        } catch (err: any) {
+            toast.error(err?.message || "Unable to sync YouTube insights");
+        } finally {
+            setSyncingYt(false);
         }
     };
 
@@ -371,6 +398,276 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                                 )}
                             </div>
 
+                            {/* Matching YouTube Channel Intelligence Card (YouTube Data API v3 — 10 Long + 10 Shorts) */}
+                            {(() => {
+                                const hasYt = Boolean(igData?.youtubeChannelUrl || creator.mediaKitUrl);
+                                const longStats = igData?.youtubeLongStats || null;
+                                const shortsStats = igData?.youtubeShortsStats || null;
+                                const hasSplitData = Boolean(longStats || shortsStats);
+                                const hasLong = Boolean(longStats && longStats.count > 0);
+                                const hasShorts = Boolean(shortsStats && shortsStats.count > 0);
+                                const effectiveTab: "long" | "shorts" =
+                                    ytFormatTab ?? (hasLong ? "long" : hasShorts ? "shorts" : "long");
+                                const activeStats =
+                                    effectiveTab === "long"
+                                        ? longStats
+                                        : shortsStats;
+                                const activeVideoList =
+                                    effectiveTab === "long"
+                                        ? igData?.youtubeRecentLongVideos || []
+                                        : igData?.youtubeRecentShortVideos || [];
+
+                                const ytEr = parseFloat(String(activeStats?.engagementRatePct || "0"));
+                                const ytBenchmark =
+                                    ytEr >= 6
+                                        ? "🔥 Elite (>6%)"
+                                        : ytEr >= 3.5
+                                          ? "✨ Strong (>3.5%)"
+                                          : ytEr > 0
+                                            ? "Standard"
+                                            : null;
+                                const fmtYt = (n?: number) => {
+                                    if (!n || n <= 0) return "–";
+                                    if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1).replace(/\.0$/, "")}B`;
+                                    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+                                    if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+                                    return n.toLocaleString();
+                                };
+                                const fmtDur = (sec?: number) => {
+                                    if (!sec || sec <= 0) return "";
+                                    const m = Math.floor(sec / 60);
+                                    const s = sec % 60;
+                                    return `${m}:${String(s).padStart(2, "0")}`;
+                                };
+
+                                return (
+                                    <div className="p-4 rounded-2xl border border-rose-200/90 bg-gradient-to-br from-rose-50/45 via-white to-red-50/25 dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-900 dark:border-zinc-800 shadow-xs space-y-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <div className="size-6 rounded-lg bg-gradient-to-tr from-red-600 via-rose-600 to-red-500 text-white flex items-center justify-center shadow-xs shrink-0">
+                                                    <VideoIcon className="w-3.5 h-3.5" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                                                        <span>YouTube Channel Intelligence</span>
+                                                        {igData?.youtubeCountry && (
+                                                            <span className="text-[9.5px] font-semibold px-1.5 py-0.2 rounded bg-rose-100/80 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                                                                {igData.youtubeCountry}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate block">
+                                                        {hasYt
+                                                            ? igData?.youtubeChannelTitle || "Fetched via YouTube Data API v3"
+                                                            : "Discover & hydrate linked YouTube channel via Data API v3"}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {hasYt && (
+                                                    <a
+                                                        href={igData?.youtubeChannelUrl || creator.mediaKitUrl}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="px-2 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-zinc-800 hover:bg-rose-50 text-rose-600 dark:text-rose-300 font-semibold text-[10.5px] inline-flex items-center gap-1"
+                                                        title="Open YouTube Channel"
+                                                    >
+                                                        <span>Channel</span>
+                                                        <ExternalLinkIcon className="w-2.5 h-2.5" />
+                                                    </a>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={handleSyncYt}
+                                                    disabled={syncingYt}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-[11px] transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-xs"
+                                                >
+                                                    <RefreshCwIcon className={`w-3 h-3 ${syncingYt ? "animate-spin" : ""}`} />
+                                                    <span>{syncingYt ? "Syncing…" : hasYt ? "Re-sync" : "Sync YouTube"}</span>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        {hasYt ? (
+                                            <>
+                                                {/* Channel Totals Strip (Subscribers · Total Views · Videos) */}
+                                                <div className="grid grid-cols-3 gap-2 text-center">
+                                                    <div className="p-2 rounded-xl bg-white/90 dark:bg-zinc-800/70 border border-rose-100 dark:border-zinc-700/70">
+                                                        <span className="text-[10px] text-slate-400 font-medium block">Subscribers</span>
+                                                        <span className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                                                            {igData?.youtubeSubscribersCount
+                                                                ? fmtYt(igData.youtubeSubscribersCount)
+                                                                : igData?.youtubeSubscribersRaw
+                                                                  ? String(igData.youtubeSubscribersRaw).replace(/\s*subscribers?/i, "")
+                                                                  : "–"}
+                                                        </span>
+                                                    </div>
+                                                    <div className="p-2 rounded-xl bg-white/90 dark:bg-zinc-800/70 border border-rose-100 dark:border-zinc-700/70">
+                                                        <span className="text-[10px] text-slate-400 font-medium block">Total Views</span>
+                                                        <span className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                                                            {fmtYt(igData?.youtubeTotalViews)}
+                                                        </span>
+                                                    </div>
+                                                    <div className="p-2 rounded-xl bg-white/90 dark:bg-zinc-800/70 border border-rose-100 dark:border-zinc-700/70">
+                                                        <span className="text-[10px] text-slate-400 font-medium block">Videos</span>
+                                                        <span className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                                                            {igData?.youtubeVideoCount ? Number(igData.youtubeVideoCount).toLocaleString() : "–"}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Always-Visible Long-Form (10) vs Shorts (10) Tabs */}
+                                                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-rose-100/50 dark:bg-zinc-800/80 border border-rose-200/60 dark:border-zinc-700">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setYtFormatTab("long")}
+                                                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center justify-between gap-1 cursor-pointer ${
+                                                            effectiveTab === "long"
+                                                                ? "bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-2xs ring-1 ring-rose-200/80 dark:ring-zinc-700"
+                                                                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                                                        }`}
+                                                    >
+                                                        <span>Long-Form ({longStats?.count ?? 0})</span>
+                                                        {hasLong ? (
+                                                            <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                                                                {longStats.engagementRatePct}% · {fmtYt(longStats.avgViews)}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[9.5px] text-slate-400">
+                                                                {hasSplitData ? "None" : "Sync"}
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setYtFormatTab("shorts")}
+                                                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center justify-between gap-1 cursor-pointer ${
+                                                            effectiveTab === "shorts"
+                                                                ? "bg-white dark:bg-zinc-900 text-slate-900 dark:text-white shadow-2xs ring-1 ring-rose-200/80 dark:ring-zinc-700"
+                                                                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                                                        }`}
+                                                    >
+                                                        <span>Shorts ({shortsStats?.count ?? 0})</span>
+                                                        {hasShorts ? (
+                                                            <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                                                                {shortsStats.engagementRatePct}% · {fmtYt(shortsStats.avgViews)}
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-[9.5px] text-slate-400">
+                                                                {hasSplitData ? "None" : "Sync"}
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                </div>
+
+                                                {/* 3 Performance Metric Boxes (Separate for Long-Form vs Shorts Tab) */}
+                                                {!hasSplitData ? (
+                                                    <div className="p-3 rounded-xl bg-white/90 dark:bg-zinc-800/70 border border-dashed border-rose-200 dark:border-zinc-700 text-center space-y-1">
+                                                        <p className="text-[11px] font-medium text-slate-700 dark:text-zinc-200">
+                                                            Click <strong>Re-sync</strong> above to load separate <strong>Long-Form (10)</strong> &amp; <strong>Shorts (10)</strong> engagement &amp; views.
+                                                        </p>
+                                                        {igData?.youtubeAvgViews ? (
+                                                            <p className="text-[10px] text-slate-400">
+                                                                Previous combined avg: {Number(igData.youtubeAvgViews).toLocaleString()} views · {igData.youtubeEngagementRatePct || 0}% ER
+                                                            </p>
+                                                        ) : null}
+                                                    </div>
+                                                ) : !activeStats ? (
+                                                    <div className="p-3 rounded-xl bg-white/80 dark:bg-zinc-800/60 border border-slate-200/80 dark:border-zinc-700 text-center text-[11px] text-slate-500 dark:text-zinc-400">
+                                                        No {effectiveTab === "long" ? "Long-Form videos" : "YouTube Shorts"} found in this channel’s latest 50 uploads.
+                                                    </div>
+                                                ) : (
+                                                <div className="grid grid-cols-3 gap-2 text-center">
+                                                    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700/80 shadow-2xs">
+                                                        <span className="text-[10.5px] text-slate-400 font-medium block">Engagement Rate</span>
+                                                        <span className="text-sm font-extrabold text-slate-900 dark:text-white block pt-0.5 tabular-nums">
+                                                            {activeStats.engagementRatePct ? `${activeStats.engagementRatePct}%` : "–"}
+                                                        </span>
+                                                        <span className="text-[9.5px] font-semibold text-rose-600 dark:text-rose-300 block pt-0.5">
+                                                            {ytBenchmark || "Standard"}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700/80 shadow-2xs">
+                                                        <span className="text-[10.5px] text-slate-400 font-medium flex items-center justify-center gap-1">
+                                                            <HeartIcon className="w-3 h-3 text-rose-500" /> Avg Likes
+                                                        </span>
+                                                        <span className="text-sm font-extrabold text-slate-900 dark:text-white block pt-0.5 tabular-nums">
+                                                            {activeStats.avgLikes ? Number(activeStats.avgLikes).toLocaleString() : "–"}
+                                                        </span>
+                                                        <span className="text-[9.5px] text-slate-400 block pt-0.5">
+                                                            Last {activeStats.count} {effectiveTab === "long" ? "long" : "shorts"}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700/80 shadow-2xs">
+                                                        <span className="text-[10.5px] text-slate-400 font-medium flex items-center justify-center gap-1">
+                                                            <EyeIcon className="w-3 h-3 text-red-500" /> Avg Views
+                                                        </span>
+                                                        <span className="text-sm font-extrabold text-slate-900 dark:text-white block pt-0.5 tabular-nums">
+                                                            {activeStats.avgViews ? Number(activeStats.avgViews).toLocaleString() : "–"}
+                                                        </span>
+                                                        <span className="text-[9.5px] text-emerald-600 font-semibold block pt-0.5">
+                                                            ✓ Verified API
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                )}
+
+                                                {/* Recent Uploads Preview (Long-Form or Shorts) */}
+                                                {Array.isArray(activeVideoList) && activeVideoList.length > 0 && (
+                                                    <div className="space-y-1 pt-0.5">
+                                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                                                            Recent {effectiveTab === "long" ? "Long-Form" : "Shorts"} ({Math.min(4, activeVideoList.length)} of {activeVideoList.length})
+                                                        </span>
+                                                        <div className="space-y-1">
+                                                            {activeVideoList.slice(0, 4).map((vid: any) => (
+                                                                <a
+                                                                    key={vid.id}
+                                                                    href={vid.url}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/70 hover:border-rose-300 text-[11px] transition-colors"
+                                                                >
+                                                                    <span className="text-slate-700 dark:text-zinc-200 font-medium truncate flex items-center gap-1.5">
+                                                                        {vid.durationSec ? (
+                                                                            <span className="text-[9.5px] font-mono px-1 py-0.2 rounded bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300 shrink-0">
+                                                                                {fmtDur(vid.durationSec)}
+                                                                            </span>
+                                                                        ) : null}
+                                                                        <span className="truncate">{vid.title}</span>
+                                                                    </span>
+                                                                    <span className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400 shrink-0 tabular-nums">
+                                                                        {fmtYt(vid.views)} views
+                                                                    </span>
+                                                                </a>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Snapshot Footer (mirrors Instagram Graph Intelligence) */}
+                                                <div className="text-[10.5px] text-slate-400 dark:text-zinc-500 flex items-center justify-between pt-1 border-t border-rose-100/80 dark:border-zinc-800">
+                                                    <span className="flex items-center gap-1">
+                                                        <ClockIcon className="w-3 h-3" />
+                                                        {igData?.youtubeSyncedAt
+                                                            ? `Snapshot: ${new Date(igData.youtubeSyncedAt).toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`
+                                                            : "Click Re-sync for 10 Long + 10 Shorts"}
+                                                    </span>
+                                                    <span className="font-mono text-[10px] text-slate-500">
+                                                        source: {igData?.youtubeSource || "youtube_public"}
+                                                    </span>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                                                No YouTube channel linked yet. Click <strong>Sync YouTube</strong> to analyze their latest 10 Long + 10 Shorts, engagement rate, and reconfirm content type via AI.
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+
                             {/* Creator Pitch & AI Content Summary */}
                             {(creator.contentDescription || igData?.agencyPitchSummary) && (
                                 <div className="p-4 rounded-xl border border-slate-200/80 dark:border-zinc-800 space-y-1.5 bg-slate-50/50 dark:bg-zinc-900/40">
@@ -428,24 +725,6 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                                     ))}
                                 </div>
                             </div>
-
-                            {/* Media Kit / YouTube Portfolio Link */}
-                            {creator.mediaKitUrl && (
-                                <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-zinc-800 flex items-center justify-between text-xs bg-white dark:bg-zinc-900">
-                                    <span className="text-slate-500 flex items-center gap-1.5">
-                                        <VideoIcon className="w-3.5 h-3.5 text-rose-500" /> Media Kit / Portfolio:
-                                    </span>
-                                    <a
-                                        href={creator.mediaKitUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="font-medium text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1"
-                                    >
-                                        <span>View Portfolio</span>
-                                        <ExternalLinkIcon className="w-3 h-3" />
-                                    </a>
-                                </div>
-                            )}
 
                             {/* Vertical & Content Taxonomy */}
                             <div className="p-4 rounded-xl border border-slate-200/80 dark:border-zinc-800 space-y-2">

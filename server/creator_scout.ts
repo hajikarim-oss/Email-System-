@@ -163,7 +163,10 @@ export async function analyzeCreatorBioAndCaptionsWithLlm(params: {
         } catch {}
     }
 
-    const captions = (params.recentCaptions || []).filter(Boolean).slice(0, 8);
+    const captions = (params.recentCaptions || [])
+        .filter(Boolean)
+        .slice(0, 10)
+        .map((c) => String(c).slice(0, 220));
     const heuristicLanguages = detectContentLanguagesFromText({
         fullName: params.fullName,
         bio: params.bio,
@@ -193,20 +196,23 @@ export async function analyzeCreatorBioAndCaptionsWithLlm(params: {
                     {
                         role: "system",
                         content: `You are a Principal Indian Influencer Marketing Agency Analyst.
-Analyze the Instagram creator based on their @handle, fullName, bio, Linktree/website titles, recent media types (REELS/VIDEO/CAROUSEL), and recent 8 post/Reel captions.
+Analyze the Instagram creator based on their @handle, fullName, bio, Linktree/website titles, recent media types (REELS/VIDEO/CAROUSEL), and recent post/Reel captions.
 CRITICAL RULES:
-1. Choose primaryCategory STRICTLY from this exact list: [${validCategoriesList}].
-   - If the handle, display name, bio, or captions are about cars, SUVs, car reviews, car care, or automotive news (e.g. @motoroctane, "Aapka Auto Expert", Tata/Mahindra/Hyundai/MG/EVs), you MUST choose "Automotive (Cars)" (or "Automotive (Bikes)" for bikes/motovlogs, "Automotive (EV)" for pure EV channels) — NEVER classify an automotive creator as "Finance" just because captions mention car price, value for money, or cost!
-   - Weight the @handle, fullName, and bio Topic FIRST, then verify with the 8 recent Reel captions.
-2. Provide 3 to 5 specific subNiches describing the exact kind of Videos, Reels, or Posts they make (e.g. ["Car Reviews", "Automotive News", "Car-Buying Advice", "SUV & EV Comparisons"] or ["GRWM Reels", "Affordable Skincare Reviews", " Sunscreen Tests"]).
+1. Determine the creator's most accurate primaryCategory (concise 1–3 words in Title Case).
+   - Common agency verticals include: [${validCategoriesList}].
+   - Use one of those when it genuinely fits the creator's core niche.
+   - HOWEVER, every creator can have a dynamic niche: if their true primary niche is NOT accurately represented in that list (for example: "Nature & Wildlife", "Music & Singing", "Art & Illustration", "Spirituality & Astrology", "Books & Literature", "Stand-up Comedy", "Agriculture & Farming"), create and return that exact accurate 1–3 word Title Case category instead of forcing them into "Lifestyle"!
+   - Weight the @handle, fullName, bio, YouTube channel, and recent Reel/Post captions together.
+   - NEVER classify an automotive creator as "Finance" just because captions mention price/EMI, and NEVER classify a non-automotive creator as "Automotive".
+2. Provide 3 to 5 specific subNiches describing the exact kind of Videos, Reels, or Posts they make (e.g. ["Car Reviews", "Automotive News", "Car-Buying Advice"] or ["Nature Photography", "Wildlife", "Astronomy"]).
 3. Content Languages:
    - NEVER guess language from a person's surname (e.g. Sharma, Nair, Reddy).
-   - DO check fullName, bio, captions, and externalContext for Romanized Hindi / Hinglish words (e.g. "Aapka Auto Expert" -> "Aapka" is Hinglish/Hindi; "Ghumantu", "Desi", "Kya aapko"), Devanagari/regional scripts, regional hashtags, or well-known Indian creator language (e.g. MotorOctane is India's largest Hindi/Hinglish & English automotive channel).
+   - DO check fullName, bio, captions, and externalContext for Romanized Hindi / Hinglish words (e.g. "Aapka Auto Expert" -> "Aapka" is Hinglish/Hindi; "Ghumantu", "Desi", "Kya aapko"), Devanagari/regional scripts, regional hashtags, or well-known Indian creator language.
    - Include all applicable languages from: ["English", "Hindi", "Hinglish", "Marathi", "Tamil", "Telugu", "Malayalam", "Kannada", "Bengali", "Gujarati", "Punjabi"].
 4. Location (detectedCity & detectedState):
-   - Extract the Indian city and state if mentioned or implied in bio, captions, externalContext, or if the creator/channel is a well-known Indian creator with a known HQ city (e.g. MotorOctane -> "Navi Mumbai", "Maharashtra"; Brotomotiv Pune/Gurugram/Delhi). Otherwise return null.
+   - Extract the Indian city and state if mentioned or implied in bio, externalContext (Facebook/YouTube), or known HQ city. Otherwise return null.
 5. Account Type:
-   - Set accountType to "HUMAN_CREATOR" for individual creators, bloggers, reviewers, educators, doctors, and creator-led media channels (like MotorOctane, TechBurner, CurlyTales).
+   - Set accountType to "HUMAN_CREATOR" for individual creators, bloggers, reviewers, educators, doctors, and creator-led media channels.
    - Set "BRAND_STORE" only for commercial shops, D2C product stores, salons, or clinics selling products/services without creator content.
    - Set "MEME_PAGE" for anonymous meme/repost pages.
 6. Write a concise 1-2 sentence agencyPitchSummary describing what kind of Reels/Videos/Posts they create, their niche, and language vibe.
@@ -220,24 +226,30 @@ Return JSON: { "accountType": "HUMAN_CREATOR"|"BRAND_STORE"|"MEME_PAGE", "origin
                             bio: params.bio,
                             knownCity: params.city,
                             externalUrl: params.externalUrl,
-                            externalPageTitlesAndHeadings: params.externalContext,
+                            externalPageTitlesAndHeadings: params.externalContext ? String(params.externalContext).slice(0, 700) : null,
                             recentMediaTypes: params.mediaTypes,
                             recentPostAndReelCaptions: captions,
                         }),
                     },
                 ],
             }),
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(18000),
         });
-        if (!res.ok) return null;
+        if (!res.ok) {
+            console.warn(`[CreatorScout] OpenAI HTTP ${res.status} for @${params.handle}`);
+            return null;
+        }
         const data = (await res.json()) as any;
         const parsed = JSON.parse(data?.choices?.[0]?.message?.content || "{}");
 
-        // Validate primaryCategory against official list (case-insensitive fallback)
+        // Accept AI's dynamic primaryCategory (normalizing to existing agency vertical casing when it matches)
         let validatedCategory: string | undefined;
-        if (parsed.primaryCategory) {
-            const exact = validCategoryNames.find((c) => c.toLowerCase() === String(parsed.primaryCategory).trim().toLowerCase());
-            validatedCategory = exact || undefined;
+        if (parsed.primaryCategory && typeof parsed.primaryCategory === "string") {
+            const cleaned = parsed.primaryCategory.trim().replace(/\s+/g, " ");
+            if (cleaned.length >= 2 && cleaned.length <= 45) {
+                const exact = validCategoryNames.find((c) => c.toLowerCase() === cleaned.toLowerCase());
+                validatedCategory = exact || cleaned;
+            }
         }
 
         const mergedLanguages = Array.from(
@@ -294,7 +306,7 @@ const COLLAB_TAGS = [
 
 // 42 Official TBM Categories from Creator Scouting Master Taxonomy
 export const TBM_CREATOR_CATEGORIES: { category: string; keywords: string[] }[] = [
-    { category: "Automotive (Cars)", keywords: ["automotive", "automobile", "automobiles", "car review", "car reviews", "auto expert", "auto news", "car news", "test drive", "suv", "sedan", "hatchback", "motoroctane", "carwale", "cardekho", "autocar", "evoindia", "cars", "car buyer", "car care", "car detailing", "bodyshop", "ppf"] },
+    { category: "Automotive (Cars)", keywords: ["automotive", "automobile", "automobiles", "car review", "car reviews", "auto expert", "auto news", "car news", "test drive", "suv", "sedan", "hatchback", "motoroctane", "carwale", "cardekho", "autocar", "evoindia", "car buyer", "car care", "car detailing", "bodyshop", "ppf"] },
     { category: "Automotive (Bikes)", keywords: ["motovlog", "motovlogger", "superbike", "motorcycle", "motorcycles", "bike review", "biker", "riding spirit", "two wheeler", "royal enfield", "ktm"] },
     { category: "Automotive (EV)", keywords: ["electric vehicle", "ev review", "electric scooter", "electric car", "ev cars"] },
     { category: "Skincare", keywords: ["skincare", "skin care", "sunscreen", "serum", "acne", "glass skin", "dermat", "moisturizer", "cleanser", "hyphen"] },
@@ -319,6 +331,7 @@ export const TBM_CREATOR_CATEGORIES: { category: string; keywords: string[] }[] 
     { category: "Career & Jobs", keywords: ["career tips", "job search", "interview prep", "resume", "corporate life", "linkedin"] },
     { category: "Traveller", keywords: ["travel", "traveller", "wanderlust", "backpacker", "road trip", "staycation", "hotel review", "tourism", "solo travel", "travel vlogger"] },
     { category: "Gaming", keywords: ["gaming", "gamer", "bgmi", "esports", "streamer", "valorant", "playstation", "pc gaming"] },
+    { category: "Dance & Choreography", keywords: ["dance", "dancer", "choreography", "choreographer", "choreo", "bhangra", "kathak", "bharatanatyam", "dance cover", "dance reels", "naach"] },
     { category: "Comedy", keywords: ["comedy", "comedian", "funny", "humor", "standup", "stand-up", "memes", "sketch", "roast"] },
     { category: "Family & Parenting", keywords: ["mom blogger", "parenting", "motherhood", "baby care", "toddler", "family vlog"] },
     { category: "Couple & Relationships", keywords: ["couple", "relationship", "married life", "couple goals"] },
@@ -1010,9 +1023,21 @@ function cleanEmails(rawEmails: string[]): { primaryEmail: string | null; agency
 
 function cleanPhones(rawText: string): string | null {
     const phones: string[] = [];
+    const isFakeOrPlaceholderPhone = (digits: string): boolean => {
+        if (/^(?:9876543210|6789012345|9999999999|8888888888|7777777777|6666666666|6666666667)$/.test(digits)) {
+            return true;
+        }
+        // Reject numbers where any single digit repeats 7+ times (e.g. 6666666667 from linkin.bio HTML/JS)
+        const freq: Record<string, number> = {};
+        for (const ch of digits) {
+            freq[ch] = (freq[ch] || 0) + 1;
+            if (freq[ch] >= 7) return true;
+        }
+        return false;
+    };
     const addPhone = (raw: string) => {
         const digits = raw.replace(/\D/g, "").slice(-10);
-        if (digits.length === 10 && "6789".includes(digits[0])) {
+        if (digits.length === 10 && "6789".includes(digits[0]) && !isFakeOrPlaceholderPhone(digits)) {
             const formatted = `+91 ${digits}`;
             if (!phones.includes(formatted)) phones.push(formatted);
         }
@@ -1052,9 +1077,10 @@ export function inferCategoryFromText(text: string, fallback = "Lifestyle"): str
         let score = 0;
         for (const kw of item.keywords) {
             const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i");
-            if (re.test(lower)) {
-                score += kw.includes(" ") ? 3 : 2;
+            const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "gi");
+            const matches = lower.match(re);
+            if (matches && matches.length > 0) {
+                score += (kw.includes(" ") ? 3 : 2) * Math.min(4, matches.length);
             }
         }
         if (score > bestScore) {
@@ -1783,10 +1809,503 @@ export async function resolveMentionedAgencyViaMetaGraph(
     }
 }
 
+export interface YouTubeVideoItem {
+    id: string;
+    title: string;
+    captionSnippet?: string;
+    views: number;
+    likes: number;
+    comments: number;
+    durationSec: number;
+    isShort: boolean;
+    url: string;
+}
+
+export interface YouTubeFormatStats {
+    count: number;
+    avgViews: number;
+    avgLikes: number;
+    avgComments: number;
+    engagementRatePct: number;
+}
+
+export interface YouTubeChannelIntelligence {
+    channelId: string | null;
+    channelUrl: string;
+    channelTitle: string;
+    subscribersRaw: string | null;
+    subscribersCount?: number;
+    totalViewsCount?: number;
+    videoCount?: number;
+    avgVideoViews?: number;
+    avgVideoLikes?: number;
+    avgVideoComments?: number;
+    engagementRatePct?: number;
+    longStats?: YouTubeFormatStats;
+    shortsStats?: YouTubeFormatStats;
+    country?: string | null;
+    description: string;
+    recentVideoTitles: string[];
+    recentVideos?: YouTubeVideoItem[];
+    recentLongVideos?: YouTubeVideoItem[];
+    recentShortVideos?: YouTubeVideoItem[];
+    discoveredEmails: string[];
+    source?: "youtube_api_v3" | "youtube_public";
+    syncedAt?: string;
+}
+
+function parseIsoDurationToSeconds(iso: string): number {
+    const m = String(iso || "").match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+    if (!m) return 0;
+    return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+}
+
+function computeYtFormatStats(list: YouTubeVideoItem[]): YouTubeFormatStats | undefined {
+    if (!list.length) return undefined;
+    const avgViews = Math.round(list.reduce((s, v) => s + v.views, 0) / list.length);
+    const avgLikes = Math.round(list.reduce((s, v) => s + v.likes, 0) / list.length);
+    const avgComments = Math.round(list.reduce((s, v) => s + v.comments, 0) / list.length);
+    const engagementRatePct =
+        avgViews > 0 ? Number((((avgLikes + avgComments) / avgViews) * 100).toFixed(2)) : 0;
+    return { count: list.length, avgViews, avgLikes, avgComments, engagementRatePct };
+}
+
+function formatYtCompact(n: number): string {
+    if (!Number.isFinite(n) || n <= 0) return "";
+    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+    return String(n);
+}
+
+async function fetchYouTubeChannelViaApiV3(params: {
+    apiKey: string;
+    channelId?: string | null;
+    handle?: string | null;
+}): Promise<YouTubeChannelIntelligence | null> {
+    const qs = params.channelId
+        ? `id=${encodeURIComponent(params.channelId)}`
+        : params.handle
+          ? `forHandle=${encodeURIComponent(params.handle.replace(/^@+/, ""))}`
+          : null;
+    if (!qs) return null;
+
+    try {
+        // 1 API unit: exact channel snippet, statistics & uploads playlist
+        const chUrl = `https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,contentDetails&${qs}&key=${encodeURIComponent(params.apiKey)}`;
+        const chRes = await fetch(chUrl, { signal: AbortSignal.timeout(5000) });
+        if (!chRes.ok) return null;
+        const chJson = (await chRes.json()) as any;
+        const item = chJson?.items?.[0];
+        if (!item?.id) return null;
+
+        const snippet = item.snippet || {};
+        const stats = item.statistics || {};
+        const uploadsPlaylistId = item.contentDetails?.relatedPlaylists?.uploads || null;
+
+        const subCount = Number(stats.subscriberCount || 0);
+        const totalViews = Number(stats.viewCount || 0);
+        const vidCount = Number(stats.videoCount || 0);
+        const customUrl = snippet.customUrl ? String(snippet.customUrl).replace(/^\/+/, "") : null;
+        const channelUrl = customUrl
+            ? `https://www.youtube.com/${customUrl.startsWith("@") ? customUrl : `@${customUrl}`}`
+            : `https://www.youtube.com/channel/${item.id}`;
+        const description = String(snippet.description || "");
+        const recentVideoTitles: string[] = [];
+        const recentLongVideos: YouTubeVideoItem[] = [];
+        const recentShortVideos: YouTubeVideoItem[] = [];
+        let longStats: YouTubeFormatStats | undefined;
+        let shortsStats: YouTubeFormatStats | undefined;
+        let avgVideoViews: number | undefined;
+        let avgVideoLikes: number | undefined;
+        let avgVideoComments: number | undefined;
+        let engagementRatePct: number | undefined;
+
+        // 2 API units total: fetch latest 50 uploads -> classify into latest 10 Long-Form + latest 10 Shorts with exact stats & captions
+        if (uploadsPlaylistId) {
+            try {
+                const plRes = await fetch(
+                    `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&playlistId=${encodeURIComponent(uploadsPlaylistId)}&maxResults=50&key=${encodeURIComponent(params.apiKey)}`,
+                    { signal: AbortSignal.timeout(5500) }
+                );
+                if (plRes.ok) {
+                    const plJson = (await plRes.json()) as any;
+                    const plItems = Array.isArray(plJson?.items) ? plJson.items : [];
+                    const videoIds: string[] = [];
+                    for (const pi of plItems) {
+                        const title = pi?.snippet?.title;
+                        const vid = pi?.snippet?.resourceId?.videoId;
+                        if (vid && title && title !== "Private video" && title !== "Deleted video") {
+                            videoIds.push(String(vid));
+                        }
+                    }
+                    if (videoIds.length > 0) {
+                        const vRes = await fetch(
+                            `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,statistics,snippet&id=${encodeURIComponent(videoIds.slice(0, 50).join(","))}&key=${encodeURIComponent(params.apiKey)}`,
+                            { signal: AbortSignal.timeout(5500) }
+                        );
+                        if (vRes.ok) {
+                            const vJson = (await vRes.json()) as any;
+                            const videoMap = new Map<string, any>();
+                            for (const v of vJson?.items || []) {
+                                if (v?.id) videoMap.set(String(v.id), v);
+                            }
+
+                            for (const vid of videoIds) {
+                                const v = videoMap.get(vid);
+                                if (!v) continue;
+                                const vSnip = v.snippet || {};
+                                const vStats = v.statistics || {};
+                                const durationSec = parseIsoDurationToSeconds(v.contentDetails?.duration || "");
+                                const title = String(vSnip.title || "").trim();
+                                const rawDesc = String(vSnip.description || "")
+                                    .replace(/https?:\/\/\S+/gi, "")
+                                    .replace(/\s+/g, " ")
+                                    .trim();
+                                const captionSnippet = Array.from(rawDesc).slice(0, 180).join("");
+                                const views = Number(vStats.viewCount || 0);
+                                const likes = Number(vStats.likeCount || 0);
+                                const comments = Number(vStats.commentCount || 0);
+                                const isShort =
+                                    (durationSec > 0 && durationSec <= 65) ||
+                                    (durationSec > 0 && durationSec <= 180 && /#shorts?\b/i.test(`${title} ${rawDesc}`));
+
+                                const videoItem: YouTubeVideoItem = {
+                                    id: vid,
+                                    title,
+                                    captionSnippet: captionSnippet || undefined,
+                                    views,
+                                    likes,
+                                    comments,
+                                    durationSec,
+                                    isShort,
+                                    url: isShort
+                                        ? `https://www.youtube.com/shorts/${vid}`
+                                        : `https://www.youtube.com/watch?v=${vid}`,
+                                };
+
+                                if (isShort) {
+                                    if (recentShortVideos.length < 10) recentShortVideos.push(videoItem);
+                                } else {
+                                    if (recentLongVideos.length < 10) recentLongVideos.push(videoItem);
+                                }
+
+                                if (recentLongVideos.length >= 10 && recentShortVideos.length >= 10) break;
+                            }
+
+                            longStats = computeYtFormatStats(recentLongVideos);
+                            shortsStats = computeYtFormatStats(recentShortVideos);
+
+                            const combinedSample = [...recentLongVideos, ...recentShortVideos];
+                            for (const v of combinedSample) {
+                                if (v.title) recentVideoTitles.push(v.title);
+                            }
+                            const primary = longStats || shortsStats || computeYtFormatStats(combinedSample);
+                            if (primary) {
+                                avgVideoViews = primary.avgViews;
+                                avgVideoLikes = primary.avgLikes;
+                                avgVideoComments = primary.avgComments;
+                                engagementRatePct = primary.engagementRatePct;
+                            }
+                        }
+                    }
+                }
+            } catch {}
+        }
+
+        const recentVideos = [...recentLongVideos.slice(0, 4), ...recentShortVideos.slice(0, 4)];
+
+        return {
+            channelId: String(item.id),
+            channelUrl,
+            channelTitle: String(snippet.title || params.handle || item.id),
+            subscribersRaw: subCount > 0 ? `${formatYtCompact(subCount)} subscribers` : null,
+            subscribersCount: subCount > 0 ? subCount : undefined,
+            totalViewsCount: totalViews > 0 ? totalViews : undefined,
+            videoCount: vidCount > 0 ? vidCount : undefined,
+            avgVideoViews,
+            avgVideoLikes,
+            avgVideoComments,
+            engagementRatePct,
+            longStats,
+            shortsStats,
+            country: snippet.country || null,
+            description,
+            recentVideoTitles,
+            recentVideos,
+            recentLongVideos,
+            recentShortVideos,
+            discoveredEmails: Array.from(description.match(EMAIL_RE) || []),
+            source: "youtube_api_v3",
+            syncedAt: new Date().toISOString(),
+        };
+    } catch {
+        return null;
+    }
+}
+
 /**
- * Serper.dev Contact & Profile Enricher:
- * Searches Google's index for "@handle" emails, talent agency desks, WhatsApp numbers, and follower snippets.
+ * Hybrid YouTube Channel & Video Resolver (YouTube Data API v3 + $0 Free Discovery):
+ * 1. If YOUTUBE_API_KEY is configured, checks explicit bio/link YT URL or direct @handle via channels.list (1 unit!).
+ * 2. If not matched directly, discovers channelId via $0 ytInitialData search (0 API units), then hydrates exact stats via API v3 (1–3 units total).
+ * 3. Automatically falls back to $0 public page metadata if API key is missing or daily quota is reached.
  */
+function getYouTubeApiKey(): string {
+    const fromEnv = String(process.env.YOUTUBE_API_KEY || "").trim();
+    if (fromEnv) return fromEnv;
+    for (const rel of [".env", "../.env", ".env.local", "../.env.local"]) {
+        try {
+            const p = path.resolve(process.cwd(), rel);
+            if (!fs.existsSync(p)) continue;
+            const text = fs.readFileSync(p, "utf8");
+            const m = text.match(/^\s*YOUTUBE_API_KEY\s*=\s*(.+)\s*$/m);
+            if (m?.[1]) return m[1].trim().replace(/^["']|["']$/g, "");
+        } catch {}
+    }
+    return "";
+}
+
+export async function resolveCreatorYouTubeChannelFree(params: {
+    handle: string;
+    fullName?: string;
+    bio?: string;
+    externalUrl?: string | null;
+}): Promise<YouTubeChannelIntelligence | null> {
+    const cleanHandle = String(params.handle || "").replace(/^@+/, "").toLowerCase();
+    if (!cleanHandle) return null;
+    const ytApiKey = getYouTubeApiKey();
+
+    const cleanName = String(params.fullName || "")
+        .replace(/[|•✨🇮🇳!()].*$/, "")
+        .replace(/[^\p{L}\p{N}\s._-]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    // 1. Check if bio or externalUrl explicitly has a YouTube channel link
+    const combinedLinks = `${params.externalUrl || ""} ${params.bio || ""}`;
+    const explicitYtMatch = combinedLinks.match(
+        /https?:\/\/(?:www\.|m\.)?youtube\.com\/(@[A-Za-z0-9._-]+|channel\/[A-Za-z0-9_-]+|c\/[A-Za-z0-9._-]+|user\/[A-Za-z0-9._-]+)/i
+    );
+
+    // 1b. Fast Path with YouTube Data API v3 (1–3 units, zero search.list 100-unit burn!)
+    if (ytApiKey) {
+        if (explicitYtMatch?.[1]) {
+            const pathPart = explicitYtMatch[1];
+            const apiDirect = pathPart.toLowerCase().startsWith("channel/")
+                ? await fetchYouTubeChannelViaApiV3({ apiKey: ytApiKey, channelId: pathPart.slice(8) })
+                : pathPart.startsWith("@")
+                  ? await fetchYouTubeChannelViaApiV3({ apiKey: ytApiKey, handle: pathPart })
+                  : null;
+            if (apiDirect) return apiDirect;
+        }
+        // Try exact IG handle as YouTube @handle (1 unit; verify name/handle match so random channels never collide)
+        if (cleanHandle.length >= 4) {
+            const byHandle = await fetchYouTubeChannelViaApiV3({ apiKey: ytApiKey, handle: cleanHandle });
+            if (byHandle) {
+                const normH = cleanHandle.replace(/[^a-z0-9]/g, "");
+                const normN = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "");
+                const tNorm = byHandle.channelTitle.toLowerCase().replace(/[^a-z0-9]/g, "");
+                const uNorm = byHandle.channelUrl.toLowerCase().replace(/[^a-z0-9]/g, "");
+                if (uNorm.includes(normH) || tNorm.includes(normH) || (normN.length >= 4 && tNorm.includes(normN))) {
+                    return byHandle;
+                }
+            }
+        }
+    }
+
+    let candidateChannelUrl: string | null = explicitYtMatch ? explicitYtMatch[0] : null;
+    let channelId: string | null = null;
+    let channelTitle = "";
+    let subscribersRaw: string | null = null;
+    let description = "";
+    const recentVideoTitles: string[] = [];
+
+    // 2. Search YouTube ytInitialData for handle + name
+    const searchQuery =
+        cleanName && cleanName.toLowerCase() !== cleanHandle && cleanName.length >= 3
+            ? `${cleanHandle} ${cleanName}`
+            : cleanHandle;
+
+    try {
+        const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchQuery)}`;
+        const res = await fetch(searchUrl, {
+            headers: {
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept-Language": "en-IN,en;q=0.9",
+            },
+            signal: AbortSignal.timeout(5500),
+        });
+        if (res.ok) {
+            const html = await res.text();
+            const dataMatch = html.match(/var\s+ytInitialData\s*=\s*(\{[\s\S]*?\});<\/script>/);
+            if (dataMatch?.[1]) {
+                const json = JSON.parse(dataMatch[1]);
+                const contents =
+                    json?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+
+                const normHandle = cleanHandle.replace(/[^a-z0-9]/g, "");
+                const normName = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+                const matchesCreatorIdentity = (titleStr: string, urlStr: string) => {
+                    const tNorm = String(titleStr || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+                    const uNorm = String(urlStr || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+                    if (normHandle.length >= 4 && (tNorm.includes(normHandle) || uNorm.includes(normHandle))) return true;
+                    if (normName.length >= 5 && (tNorm.includes(normName) || uNorm.includes(normName))) return true;
+                    return false;
+                };
+
+                for (const sec of contents) {
+                    for (const it of sec?.itemSectionRenderer?.contents || []) {
+                        if (it.channelRenderer) {
+                            const cr = it.channelRenderer;
+                            const baseUrl = cr.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl || `/channel/${cr.channelId}`;
+                            const cTitle = cr.title?.simpleText || "";
+                            if (!candidateChannelUrl && matchesCreatorIdentity(cTitle, baseUrl)) {
+                                candidateChannelUrl = `https://www.youtube.com${baseUrl}`;
+                                channelId = cr.channelId || null;
+                                channelTitle = cTitle;
+                                // Note: YouTube Indian locale puts subscriber count in videoCountText and handle in subscriberCountText
+                                const subA = cr.videoCountText?.simpleText || "";
+                                const subB = cr.subscriberCountText?.simpleText || "";
+                                subscribersRaw = /subscriber/i.test(subA) ? subA : /subscriber/i.test(subB) ? subB : subA || subB || null;
+                                description = (cr.descriptionSnippet?.runs || []).map((r: any) => r.text).join("");
+                            }
+                        } else if (it.videoRenderer) {
+                            const vr = it.videoRenderer;
+                            const vTitle = (vr.title?.runs || []).map((r: any) => r.text).join("");
+                            const cTitle = (vr.ownerText?.runs || []).map((r: any) => r.text).join("");
+                            const cBaseUrl = vr.ownerText?.runs?.[0]?.navigationEndpoint?.browseEndpoint?.canonicalBaseUrl || "";
+                            if (matchesCreatorIdentity(cTitle, cBaseUrl)) {
+                                if (!candidateChannelUrl && cBaseUrl) {
+                                    candidateChannelUrl = `https://www.youtube.com${cBaseUrl}`;
+                                    channelTitle = cTitle;
+                                }
+                                if (vTitle && recentVideoTitles.length < 6 && !recentVideoTitles.includes(vTitle)) {
+                                    recentVideoTitles.push(vTitle);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } catch {}
+
+    if (!candidateChannelUrl) return null;
+
+    // 2b. If we discovered a channelId or @handle via $0 search and have YOUTUBE_API_KEY, upgrade to official API v3 stats (1–3 units!)
+    if (ytApiKey) {
+        const discoveredHandle = candidateChannelUrl.match(/youtube\.com\/(@[A-Za-z0-9._-]+)/i)?.[1] || null;
+        const apiHydrated = await fetchYouTubeChannelViaApiV3({
+            apiKey: ytApiKey,
+            channelId,
+            handle: discoveredHandle,
+        });
+        if (apiHydrated) {
+            if (recentVideoTitles.length > 0 && apiHydrated.recentVideoTitles.length === 0) {
+                apiHydrated.recentVideoTitles = recentVideoTitles;
+            }
+            return apiHydrated;
+        }
+    }
+
+    // 3. Fallback: Fetch the YouTube channel page itself to get the full og:description (which often contains their business email & full bio!)
+    try {
+        const chRes = await fetch(candidateChannelUrl, {
+            headers: {
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept-Language": "en-IN,en;q=0.9",
+            },
+            signal: AbortSignal.timeout(5000),
+        });
+        if (chRes.ok) {
+            const chHtml = await chRes.text();
+            const ogTitle = chHtml.match(/<meta\s+property="og:title"\s+content="([^"]+)"/i)?.[1] || "";
+            const ogDesc = chHtml.match(/<meta\s+property="og:description"\s+content="([^"]+)"/i)?.[1] || "";
+            if (ogTitle && ogTitle !== "YouTube" && !channelTitle) channelTitle = ogTitle;
+            if (ogDesc && ogDesc.length > description.length) description = ogDesc;
+            if (!subscribersRaw) {
+                const subMatch =
+                    chHtml.match(/"subscriberCountText":\{"accessibility":\{"accessibilityData":\{"label":"([^"]+)"\}\},"simpleText":"([^"]+)"\}/i) ||
+                    chHtml.match(/"subscriberCountText":\{"simpleText":"([^"]+)"\}/i);
+                if (subMatch) subscribersRaw = subMatch[2] || subMatch[1];
+            }
+        }
+    } catch {}
+
+    const discoveredEmails = Array.from(description.match(EMAIL_RE) || []);
+
+    return {
+        channelId,
+        channelUrl: candidateChannelUrl,
+        channelTitle: channelTitle || cleanName || cleanHandle,
+        subscribersRaw,
+        description: description.replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/&quot;/g, '"'),
+        recentVideoTitles,
+        discoveredEmails,
+    };
+}
+
+/**
+ * $0 Free Cross-Platform Web Footprint Search (DuckDuckGo HTML Index):
+ * Pulls cross-platform snippets (Facebook page city, X/Twitter bio, LinkedIn, Instagram indexed reels, articles)
+ * without using paid Serper credits.
+ */
+export async function searchFreeCrossPlatformWebFootprint(params: {
+    handle: string;
+    fullName?: string;
+}): Promise<{ snippets: string[]; emails: string[]; phone: string | null }> {
+    const cleanHandle = String(params.handle || "").replace(/^@+/, "").toLowerCase();
+    const cleanName = String(params.fullName || "")
+        .replace(/[|•✨🇮🇳!()].*$/, "")
+        .replace(/[^\p{L}\p{N}\s._-]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const q =
+        cleanName && cleanName.toLowerCase() !== cleanHandle && cleanName.length >= 3
+            ? `${cleanHandle} ${cleanName} instagram youtube facebook`
+            : `${cleanHandle} instagram youtube facebook`;
+
+    const snippets: string[] = [];
+    const emails: string[] = [];
+    let phone: string | null = null;
+
+    try {
+        const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
+        const res = await fetch(url, {
+            headers: {
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept-Language": "en-IN,en;q=0.9",
+            },
+            signal: AbortSignal.timeout(5500),
+        });
+        if (res.ok) {
+            const html = await res.text();
+            const titles = Array.from(html.matchAll(/class="result__a"[^>]*>([\s\S]*?)<\/a>/gi)).map((m) =>
+                m[1].replace(/<[^>]+>/g, "").trim()
+            );
+            const snips = Array.from(html.matchAll(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi)).map((m) =>
+                m[1].replace(/<[^>]+>/g, "").trim()
+            );
+            const links = Array.from(html.matchAll(/class="result__url"[^>]*>([\s\S]*?)<\/a>/gi)).map((m) =>
+                m[1].replace(/<[^>]+>/g, "").trim()
+            );
+
+            for (let i = 0; i < Math.min(7, titles.length); i++) {
+                const line = `${titles[i]} (${links[i] || ""}) — ${snips[i] || ""}`
+                    .replace(/&amp;/g, "&")
+                    .replace(/&#x27;/g, "'")
+                    .replace(/&quot;/g, '"');
+                snippets.push(line);
+                const ems = line.match(EMAIL_RE) || [];
+                emails.push(...ems);
+                if (!phone) phone = cleanPhones(line);
+            }
+        }
+    } catch {}
+
+    return { snippets, emails, phone };
+}
 async function enrichViaSerperSearch(cleanHandle: string): Promise<{
     emails: string[];
     phone: string | null;
@@ -2114,11 +2633,33 @@ export async function scoutAndAutoStoreCreator(
         mentionedAgencyMeta = await resolveMentionedAgencyViaMetaGraph(bioText, cleanHandle);
     }
 
+    const resolvedDisplayName =
+        graphOrOg?.fullName ||
+        webProf?.fullName ||
+        existing?.fullName ||
+        cleanHandle;
+
+    // Upgrade 3 ($0): Free Direct YouTube Channel & Video Resolver + Cross-Platform Web Footprint (YouTube/Facebook/X)
+    const [ytChannel, freeWebFootprint] = await Promise.all([
+        resolveCreatorYouTubeChannelFree({
+            handle: cleanHandle,
+            fullName: resolvedDisplayName,
+            bio: bioText,
+            externalUrl,
+        }),
+        searchFreeCrossPlatformWebFootprint({
+            handle: cleanHandle,
+            fullName: resolvedDisplayName,
+        }),
+    ]);
+
     let serperData: Awaited<ReturnType<typeof enrichViaSerperSearch>> = { emails: [], phone: null };
     const preSerperClean = cleanEmails([
         ...initialEmails,
         ...linktreeResult.emails,
         ...(mentionedAgencyMeta.email ? [mentionedAgencyMeta.email] : []),
+        ...(ytChannel?.discoveredEmails || []),
+        ...freeWebFootprint.emails,
     ]);
     if (!opts.skipSerper && (preSerperClean.allEmails.length === 0 || (!graphOrOg?.followersCount && !webProf?.followersCount))) {
         serperData = await enrichViaSerperSearch(cleanHandle);
@@ -2128,6 +2669,8 @@ export async function scoutAndAutoStoreCreator(
         ...initialEmails,
         ...linktreeResult.emails,
         ...(mentionedAgencyMeta.email ? [mentionedAgencyMeta.email] : []),
+        ...(ytChannel?.discoveredEmails || []),
+        ...freeWebFootprint.emails,
         ...serperData.emails,
     ]);
 
@@ -2141,6 +2684,7 @@ export async function scoutAndAutoStoreCreator(
         cleanPhones(bioText) ||
         linktreeResult.phone ||
         mentionedAgencyMeta.phone ||
+        freeWebFootprint.phone ||
         serperData.phone ||
         null;
 
@@ -2217,7 +2761,23 @@ export async function scoutAndAutoStoreCreator(
             : webProf?.recentMedia) ||
         existing?.instagramInsights?.recentMedia ||
         [];
-    const recentCaptions: string[] = recentMediaList.map((m: any) => m?.caption).filter(Boolean);
+
+    // Rank recent media by engagement score (likeCount + commentsCount * 25) so viral outlier posts & hidden-like comment hits come first
+    const rankedMediaList = [...recentMediaList].sort((a: any, b: any) => {
+        const scoreA = Number(a?.likeCount || 0) + Number(a?.commentsCount || 0) * 25;
+        const scoreB = Number(b?.likeCount || 0) + Number(b?.commentsCount || 0) * 25;
+        return scoreB - scoreA;
+    });
+
+    const recentCaptions: string[] = rankedMediaList
+        .map((m: any) => {
+            if (!m?.caption) return "";
+            const likesTag = m.likeCount ? `♥${m.likeCount}` : "";
+            const commentsTag = m.commentsCount ? `💬${m.commentsCount}` : "";
+            const prefix = [m.mediaType, likesTag, commentsTag].filter(Boolean).join(" ");
+            return prefix ? `[${prefix}] ${m.caption}` : String(m.caption);
+        })
+        .filter(Boolean);
     const recentMediaTypes: string[] = Array.from(
         new Set<string>(recentMediaList.map((m: any) => String(m?.mediaType || "")).filter(Boolean))
     );
@@ -2232,19 +2792,43 @@ export async function scoutAndAutoStoreCreator(
         existing?.fullName ||
         cleanHandle;
 
-    // Weight Handle + Display Name + Bio x3 over single caption mentions so identity always wins
-    const identitySignalText = `${cleanHandle} ${fullName} ${bioText} ${linktreeResult.pageContext || ""}`;
-    const combinedContext = `${identitySignalText} ${identitySignalText} ${recentCaptions.join(" ")} ${webProf?.categoryName || ""} ${opts.brand || ""}`;
-    const loc = inferCityFromText(`${identitySignalText} ${recentCaptions.join(" ")}`);
+    const ytLongContext = ytChannel?.recentLongVideos?.length
+        ? `Long-Form Videos (${ytChannel.recentLongVideos.length}): ${ytChannel.recentLongVideos
+              .map((v) => `${v.title}${v.captionSnippet ? ` (${v.captionSnippet.slice(0, 90)})` : ""}`)
+              .join(" | ")}`
+        : "";
+    const ytShortContext = ytChannel?.recentShortVideos?.length
+        ? `YouTube Shorts (${ytChannel.recentShortVideos.length}): ${ytChannel.recentShortVideos
+              .map((v) => `${v.title}${v.captionSnippet ? ` (${v.captionSnippet.slice(0, 70)})` : ""}`)
+              .join(" | ")}`
+        : "";
+    const youtubeContextSnippet = ytChannel
+        ? `YouTube Channel: ${ytChannel.channelTitle} (${ytChannel.channelUrl}, ${ytChannel.subscribersRaw || "Creator"}). About: ${ytChannel.description}. ${ytLongContext || ytShortContext ? [ytLongContext, ytShortContext].filter(Boolean).join(" || ") : `Videos: ${ytChannel.recentVideoTitles.join(" | ")}`}`
+        : "";
+    const crossPlatformContext = [
+        linktreeResult.pageContext || "",
+        youtubeContextSnippet,
+        ...freeWebFootprint.snippets.slice(0, 5),
+        serperData.bioSnippet || "",
+    ]
+        .filter(Boolean)
+        .join("\n")
+        .slice(0, 2600);
 
-    // Run LLM Multi-Post Caption & Bio Analyst (gpt-4o-mini) when we have bio, displayName, or post captions
+    // Weight Handle + Display Name + Bio + YouTube/Web Footprint x3 over single caption mentions so identity always wins
+    const identitySignalText = `${cleanHandle} ${fullName} ${bioText} ${crossPlatformContext}`;
+    const combinedContext = `${identitySignalText} ${identitySignalText} ${recentCaptions.join(" ")} ${webProf?.categoryName || ""} ${opts.brand || ""}`;
+    // Only extract deterministic city from Identity/Bio/YouTube/Facebook Footprint (not random travel/concert captions!)
+    const loc = inferCityFromText(identitySignalText);
+
+    // Run LLM Multi-Post Caption & Bio Analyst (gpt-4o-mini) when we have bio, displayName, YouTube/Web context, or post captions
     const llmAnalysis = await analyzeCreatorBioAndCaptionsWithLlm({
         handle: cleanHandle,
         fullName,
         bio: bioText,
         city: existing?.city || loc.city || null,
-        externalUrl,
-        externalContext: linktreeResult.pageContext || serperData.bioSnippet || null,
+        externalUrl: externalUrl || ytChannel?.channelUrl || null,
+        externalContext: crossPlatformContext || null,
         mediaTypes: recentMediaTypes,
         recentCaptions,
     });
@@ -2277,7 +2861,12 @@ export async function scoutAndAutoStoreCreator(
 
     const city = existing?.city || llmAnalysis?.detectedCity || loc.city || null;
     const state = existing?.state || llmAnalysis?.detectedState || loc.state || null;
-    const contentDescription = existing?.contentDescription || llmAnalysis?.agencyPitchSummary || null;
+    const isCreatorSubmittedIntake = existing?.intakeStatus === "COMPLETED" || existing?.intakeStatus === "ENRICHED";
+    const contentDescription =
+        (isCreatorSubmittedIntake && existing?.contentDescription) ||
+        llmAnalysis?.agencyPitchSummary ||
+        existing?.contentDescription ||
+        null;
 
     const sampleReelUrl =
         parsed.reelUrl ||
@@ -2291,10 +2880,12 @@ export async function scoutAndAutoStoreCreator(
         existing?.brandAffinity ||
         (reelMeta.brandMentions && reelMeta.brandMentions.length > 0 ? reelMeta.brandMentions[0] : null);
 
-    const agencyDomain = agencyEmail ? agencyEmail.split("@")[1]?.split(".")[0] : null;
+    const GENERIC_MAIL_PROVIDERS = new Set(["gmail", "yahoo", "outlook", "hotmail", "icloud", "protonmail", "rediffmail", "live", "msn", "me", "aol"]);
+    const rawAgencyDomain = agencyEmail ? agencyEmail.split("@")[1]?.split(".")[0]?.toLowerCase() : null;
+    const agencyDomain = rawAgencyDomain && !GENERIC_MAIL_PROVIDERS.has(rawAgencyDomain) ? rawAgencyDomain : null;
     const agencyName =
         matchedAgencyFromBio?.agencyName ||
-        existing?.agencyName ||
+        (existing?.agencyName && !GENERIC_MAIL_PROVIDERS.has(existing.agencyName.toLowerCase().replace(/\s*talent$/i, "").trim()) ? existing.agencyName : null) ||
         (agencyDomain ? agencyDomain.charAt(0).toUpperCase() + agencyDomain.slice(1) + " Talent" : null);
     const managementType = existing?.managementType || (agencyName ? "agency" : "self");
 
@@ -2340,6 +2931,12 @@ export async function scoutAndAutoStoreCreator(
     const enrichedInsights = {
         ...(existing?.instagramInsights || {}),
         ...(graphOrOg || {}),
+        source:
+            graphOrOg?.source === "business_discovery"
+                ? "business_discovery"
+                : existing?.instagramInsights?.source === "business_discovery"
+                  ? "business_discovery"
+                  : graphOrOg?.source || existing?.instagramInsights?.source || "public_metadata",
         handle: cleanHandle,
         fullName,
         biography: bioText || undefined,
@@ -2368,6 +2965,26 @@ export async function scoutAndAutoStoreCreator(
         contentLanguages,
         originRegion: llmAnalysis?.originRegion || "INDIA",
         agencyPitchSummary: llmAnalysis?.agencyPitchSummary || undefined,
+        youtubeChannelUrl: ytChannel?.channelUrl || existing?.instagramInsights?.youtubeChannelUrl || undefined,
+        youtubeChannelTitle: ytChannel?.channelTitle || existing?.instagramInsights?.youtubeChannelTitle || undefined,
+        youtubeSubscribersRaw: ytChannel?.subscribersRaw || existing?.instagramInsights?.youtubeSubscribersRaw || undefined,
+        youtubeSubscribersCount: ytChannel?.subscribersCount ?? existing?.instagramInsights?.youtubeSubscribersCount ?? undefined,
+        youtubeTotalViews: ytChannel?.totalViewsCount ?? existing?.instagramInsights?.youtubeTotalViews ?? undefined,
+        youtubeVideoCount: ytChannel?.videoCount ?? existing?.instagramInsights?.youtubeVideoCount ?? undefined,
+        youtubeAvgViews: ytChannel?.avgVideoViews ?? existing?.instagramInsights?.youtubeAvgViews ?? undefined,
+        youtubeAvgLikes: ytChannel?.avgVideoLikes ?? existing?.instagramInsights?.youtubeAvgLikes ?? undefined,
+        youtubeAvgComments: ytChannel?.avgVideoComments ?? existing?.instagramInsights?.youtubeAvgComments ?? undefined,
+        youtubeEngagementRatePct: ytChannel?.engagementRatePct ?? existing?.instagramInsights?.youtubeEngagementRatePct ?? undefined,
+        youtubeLongStats: ytChannel?.longStats ?? existing?.instagramInsights?.youtubeLongStats ?? undefined,
+        youtubeShortsStats: ytChannel?.shortsStats ?? existing?.instagramInsights?.youtubeShortsStats ?? undefined,
+        youtubeCountry: ytChannel?.country || existing?.instagramInsights?.youtubeCountry || undefined,
+        youtubeDescription: ytChannel?.description || existing?.instagramInsights?.youtubeDescription || undefined,
+        youtubeRecentVideos: ytChannel?.recentVideoTitles?.length ? ytChannel.recentVideoTitles : existing?.instagramInsights?.youtubeRecentVideos || undefined,
+        youtubeRecentVideoItems: ytChannel?.recentVideos?.length ? ytChannel.recentVideos : existing?.instagramInsights?.youtubeRecentVideoItems || undefined,
+        youtubeRecentLongVideos: ytChannel?.recentLongVideos?.length ? ytChannel.recentLongVideos : existing?.instagramInsights?.youtubeRecentLongVideos || undefined,
+        youtubeRecentShortVideos: ytChannel?.recentShortVideos?.length ? ytChannel.recentShortVideos : existing?.instagramInsights?.youtubeRecentShortVideos || undefined,
+        youtubeSource: ytChannel?.source || existing?.instagramInsights?.youtubeSource || undefined,
+        youtubeSyncedAt: ytChannel?.syncedAt || existing?.instagramInsights?.youtubeSyncedAt || undefined,
         indiaConfidenceScore: verification.indiaConfidenceScore,
         indiaSignals: verification.indiaSignals,
         isIndianCreator: verification.isIndianCreator,
@@ -2400,7 +3017,7 @@ export async function scoutAndAutoStoreCreator(
             "city", "state", "managementType", "agencyName",
             "intakeToken", "intakeStatus", "intakeCompletionPct",
             "instagramInsights", "igConnected", "igLastSyncedAt",
-            "contentDescription",
+            "contentDescription", "mediaKitUrl",
             "createdAt", "updatedAt"
         ) VALUES (
             $1, $2, $3, 'instagram', $4, $5,
@@ -2411,7 +3028,7 @@ export async function scoutAndAutoStoreCreator(
             $19, $20, $21, $22,
             $23, 'SCRAPED_BASELINE', 35,
             $24::jsonb, $25, NOW(),
-            $29,
+            $29, $30,
             NOW(), NOW()
         )
         ON CONFLICT ("workspaceId", "handle") DO UPDATE SET
@@ -2436,7 +3053,11 @@ export async function scoutAndAutoStoreCreator(
             "isVerified" = ("Creator"."isVerified" OR EXCLUDED."isVerified"),
             "indiaSignal" = EXCLUDED."indiaSignal",
             "instagramInsights" = EXCLUDED."instagramInsights",
-            "contentDescription" = COALESCE("Creator"."contentDescription", EXCLUDED."contentDescription"),
+            "contentDescription" = CASE
+                WHEN "Creator"."intakeStatus" IN ('COMPLETED', 'ENRICHED') AND "Creator"."contentDescription" IS NOT NULL THEN "Creator"."contentDescription"
+                ELSE COALESCE(NULLIF(EXCLUDED."contentDescription", ''), "Creator"."contentDescription")
+            END,
+            "mediaKitUrl" = COALESCE("Creator"."mediaKitUrl", EXCLUDED."mediaKitUrl"),
             "igLastSyncedAt" = NOW(),
             "updatedAt" = NOW()
         RETURNING *`,
@@ -2470,6 +3091,7 @@ export async function scoutAndAutoStoreCreator(
             subGenres,
             contentLanguages,
             contentDescription,
+            ytChannel?.channelUrl || existing?.mediaKitUrl || null,
         ]
     ).catch((err) => {
         console.warn("[CreatorScout] Upsert warning:", err?.message);
