@@ -1,0 +1,79 @@
+{
+  "thresholds": {
+    "precision_at_15": 0.60,
+    "quote_grounding_rate": 0.90,
+    "p95_latency_ms": 25000,
+    "cost_usd_per_brief": 0.06
+  },
+  "briefs": [
+    {
+      "id": "sleep_company_aeroplus_desk",
+      "raw_brief": "Brand - Sleep Company\nProduct - AeroPlus Adjustable Desk (https://thesleepcompany.in/products/adjustable-desk)\nDeliverables - IG Normal Reel\nLocation & Language - PAN India\nNiches:\n1) Tech and Gaming (tech and coding, WFH and productivity, gaming setup) - 15 profiles\n2) WFH lifestyle creators (Desk setup and home office, day-in-the-life, DIY) - 15 profiles\nA mix of micro (10K to 100K) and macro (100K to 500K+)\nBudget - 2 Lacs - need to close 6-7 creators",
+      "product_url": "https://thesleepcompany.in/products/adjustable-desk",
+      "expected_buckets": [
+        {
+          "name": "Tech & Gaming",
+          "expected_handles": [
+            "rahulmhinduja",
+            "vermaxtv",
+            "venomstech",
+            "techterminus",
+            "mankutech",
+            "gopikrishna_techy",
+            "iammanubajaj",
+            "techsuperstarofficial"
+          ],
+          "keywords": [
+            "tech",
+            "gaming",
+            "coding",
+            "gadget",
+            "setup",
+            "pc",
+            "laptop",
+            "productivity",
+            "software",
+            "developer",
+            "unboxing",
+            "review",
+            "ai",
+            "work"
+          ]
+        },
+        {
+          "name": "WFH Lifestyle",
+          "expected_handles": [
+            "prishaganeriwal",
+            "_kritikaasharma",
+            "okay.pranjul",
+            "onseventhsky",
+            "withloveshivangi",
+            "greymurmurs",
+            "thatchicgirll",
+            "theweekndplan",
+            "apt_1901"
+          ],
+          "keywords": [
+            "lifestyle",
+            "wfh",
+            "desk",
+            "home",
+            "decor",
+            "diy",
+            "interior",
+            "day in the life",
+            "diml",
+            "routine",
+            "aesthetic",
+            "vlog",
+            "minimalist",
+            "productivity",
+            "office",
+            "room",
+            "workspace"
+          ]
+        }
+      ]
+    }
+  ]
+}

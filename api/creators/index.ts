@@ -154,8 +154,8 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                 const urls: string[] = Array.isArray(body.urls)
                     ? body.urls
                     : typeof body.urls === "string"
-                      ? body.urls.split(/[\r\n,]+/).map((s: string) => s.trim()).filter(Boolean)
-                      : [];
+                        ? body.urls.split(/[\r\n,]+/).map((s: string) => s.trim()).filter(Boolean)
+                        : [];
 
                 if (singleInput && urls.length === 0 && !body.brand && !body.keyword) {
                     const result = await scoutAndAutoStoreCreator(String(singleInput), {
@@ -205,11 +205,301 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
             return sendJson(res, 200, { brands });
         }
 
-        // 0c. BFS Tree Harvest Queue Endpoints (/api/creators/harvest/status | /tree | /seed | /expand-next | /tick | /reset)
+        // 0c. BFS Tree Harvest Queue Endpoints (/api/creators/harvest/status | /daily-progress | /tree | /seed | /expand-next | /tick | /reset)
         if (pathname === "/api/creators/harvest/status" || pathname === "/api/v1/creators/harvest/status") {
             const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
             const status = await getHarvestQueueStatus(workspaceId);
             return sendJson(res, 200, status);
+        }
+
+        if (pathname === "/api/creators/harvest/daily-progress" || pathname === "/api/v1/creators/harvest/daily-progress") {
+            const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const rangeDays = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
+            const categoryFilter = (url.searchParams.get("category") || "").trim();
+            const catParam = [categoryFilter];
+            const [
+                status,
+                todayStatsRes,
+                hourlyRes,
+                categoriesRes,
+                recentRes,
+                seedsRes,
+                dbTotalsRes,
+                tiersRes,
+                citiesRes,
+                langsRes,
+                agenciesRes,
+                emailMsgRes,
+                emailEventRes,
+                formFunnelRes,
+            ] = await Promise.all([
+                getHarvestQueueStatus(workspaceId),
+                pgQuery<any>(`
+                    SELECT
+                        COUNT(*) FILTER (WHERE NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata'))::int AS hydrated_24h,
+                        COUNT(*) FILTER (WHERE "createdAt" AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata'))::int AS new_24h,
+                        COUNT(*) FILTER (WHERE "createdAt" >= NOW() - ($2 || ' days')::interval)::int AS new_range,
+                        COUNT(*) FILTER (WHERE "indiaSignal" = true AND "createdAt" AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata'))::int AS india_new_today,
+                        COUNT(*) FILTER (WHERE "indiaSignal" = true AND "createdAt" >= NOW() - ($2 || ' days')::interval)::int AS india_new_range,
+                        COUNT(*) FILTER (WHERE NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz >= NOW() - INTERVAL '1 hour')::int AS hydrated_1h,
+                        COUNT(*) FILTER (WHERE NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AND COALESCE("primaryEmail", '') <> '')::int AS emails_24h,
+                        COUNT(*) FILTER (WHERE NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AND COALESCE("instagramInsights"->>'youtubeChannelUrl', '') <> '')::int AS yt_24h,
+                        COUNT(*) FILTER (WHERE NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata') AND "indiaSignal" = true)::int AS india_24h
+                    FROM "Creator"
+                    WHERE ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
+                `, [categoryFilter, String(rangeDays)]),
+                pgQuery<any>(`
+                    SELECT
+                        to_char(date_trunc('hour', NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz), 'HH24:00') AS hour_label,
+                        date_trunc('hour', NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz) AS hour_ts,
+                        COUNT(*)::int AS count
+                    FROM "Creator"
+                    WHERE COALESCE("instagramInsights"->>'syncedAt', '') <> ''
+                      AND NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz >= NOW() - INTERVAL '18 hours'
+                      AND ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
+                    GROUP BY 1, 2
+                    ORDER BY 2 ASC
+                `, catParam),
+                pgQuery<any>(`
+                    SELECT
+                        COALESCE(NULLIF(TRIM("category"), ''), 'Lifestyle') AS category,
+                        COUNT(*)::int AS count,
+                        COUNT(*) FILTER (WHERE COALESCE("primaryEmail", '') <> '')::int AS email_ready,
+                        COUNT(*) FILTER (WHERE COALESCE("instagramInsights"->>'youtubeChannelUrl', '') <> '')::int AS yt_linked
+                    FROM "Creator"
+                    WHERE "indiaSignal" = true
+                    GROUP BY 1
+                    ORDER BY 2 DESC
+                    LIMIT 16
+                `),
+                pgQuery<any>(`
+                    SELECT
+                        "id", "handle", "fullName", "avatarUrl", "profileUrl",
+                        "followersCount", "followersRaw", "category", "city",
+                        "primaryEmail", "whatsappNumber", "indiaSignal",
+                        "instagramInsights"->>'youtubeChannelUrl' AS "youtubeUrl",
+                        "instagramInsights"->>'youtubeSubscribersRaw' AS "youtubeSubs",
+                        "instagramInsights"->>'engagementRatePct' AS "erPct",
+                        "updatedAt"
+                    FROM "Creator"
+                    WHERE ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
+                    ORDER BY "updatedAt" DESC NULLS LAST
+                    LIMIT 14
+                `, catParam),
+                pgQuery<any>(`
+                    SELECT
+                        "seedHandle",
+                        COUNT(*)::int AS total,
+                        COUNT(*) FILTER (WHERE "status" = 'COMPLETED')::int AS completed,
+                        COUNT(*) FILTER (WHERE "status" IN ('PENDING', 'PROCESSING'))::int AS pending,
+                        COUNT(*) FILTER (WHERE "status" LIKE 'SKIPPED%' OR "status" = 'FAILED')::int AS skipped,
+                        MAX("updatedAt") AS last_active
+                    FROM "CreatorHarvestQueue"
+                    WHERE COALESCE("seedHandle", '') <> ''
+                    GROUP BY "seedHandle"
+                    ORDER BY MAX("updatedAt") DESC
+                    LIMIT 12
+                `).catch(() => []),
+                pgQuery<any>(`
+                    SELECT
+                        COUNT(*)::int AS total_all,
+                        COUNT(*) FILTER (WHERE "indiaSignal" = true)::int AS verified_indian,
+                        COUNT(*) FILTER (WHERE "indiaSignal" = true AND COALESCE("primaryEmail", '') <> '')::int AS email_ready,
+                        COUNT(*) FILTER (WHERE "indiaSignal" = true AND (COALESCE("whatsappNumber", '') <> '' OR COALESCE("phone", '') <> ''))::int AS whatsapp_ready,
+                        COUNT(*) FILTER (WHERE COALESCE("instagramInsights"->>'youtubeSource', '') = 'youtube_api_v3')::int AS yt_api_v3,
+                        COUNT(*) FILTER (WHERE "indiaSignal" = true AND COALESCE("city", '') <> '')::int AS with_city,
+                        COUNT(*) FILTER (WHERE "indiaSignal" = true AND COALESCE("contentDescription", '') <> '')::int AS with_ai_summary,
+                        COUNT(*) FILTER (WHERE "intakeStatus" = 'COMPLETED')::int AS enriched_100,
+                        COALESCE(SUM("outreachSentCount"), 0)::int AS outreach_sent,
+                        COALESCE(SUM("outreachOpenedCount"), 0)::int AS outreach_opened,
+                        COALESCE(SUM("outreachRepliedCount"), 0)::int AS outreach_replied
+                    FROM "Creator"
+                    WHERE ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
+                `, catParam),
+                pgQuery<any>(`
+                    SELECT
+                        CASE
+                            WHEN "followersCount" >= 1000000 THEN 'Mega (1M+)'
+                            WHEN "followersCount" >= 200000 THEN 'Macro (200K–1M)'
+                            WHEN "followersCount" >= 50000 THEN 'Mid (50K–200K)'
+                            WHEN "followersCount" >= 10000 THEN 'Micro (10K–50K)'
+                            ELSE 'Nano (<10K)'
+                        END AS tier,
+                        COUNT(*)::int AS count,
+                        COUNT(*) FILTER (WHERE COALESCE("primaryEmail", '') <> '')::int AS email_ready
+                    FROM "Creator"
+                    WHERE "indiaSignal" = true
+                      AND ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
+                    GROUP BY 1
+                    ORDER BY MIN("followersCount") ASC
+                `, catParam).catch(() => []),
+                pgQuery<any>(`
+                    SELECT
+                        TRIM("city") AS city,
+                        COUNT(*)::int AS count,
+                        COUNT(*) FILTER (WHERE COALESCE("primaryEmail", '') <> '')::int AS email_ready
+                    FROM "Creator"
+                    WHERE "indiaSignal" = true AND COALESCE(TRIM("city"), '') <> ''
+                      AND ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
+                    GROUP BY 1
+                    ORDER BY 2 DESC
+                    LIMIT 10
+                `, catParam).catch(() => []),
+                pgQuery<any>(`
+                    SELECT
+                        TRIM(lang) AS language,
+                        COUNT(*)::int AS count
+                    FROM "Creator", unnest(COALESCE("languages", ARRAY[]::text[])) AS lang
+                    WHERE "indiaSignal" = true AND COALESCE(TRIM(lang), '') <> ''
+                    GROUP BY 1
+                    ORDER BY 2 DESC
+                    LIMIT 10
+                `).catch(() => []),
+                pgQuery<any>(`
+                    SELECT
+                        TRIM("agencyName") AS agency,
+                        COUNT(*)::int AS count
+                    FROM "Creator"
+                    WHERE "indiaSignal" = true AND COALESCE(TRIM("agencyName"), '') <> ''
+                    GROUP BY 1
+                    ORDER BY 2 DESC
+                    LIMIT 8
+                `).catch(() => []),
+                pgQuery<any>(`
+                    SELECT
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE("direction", 'outbound')) IN ('outbound', 'sent') AND "createdAt" >= NOW() - INTERVAL '24 hours')::int AS sent_24h,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE("direction", 'outbound')) IN ('outbound', 'sent') AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS sent_range,
+                        COUNT(*) FILTER (WHERE "bounced" = true AND "createdAt" >= NOW() - INTERVAL '24 hours')::int AS bounced_24h,
+                        COUNT(*) FILTER (WHERE "bounced" = true AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS bounced_range,
+                        COUNT(*) FILTER (WHERE "replied" = true AND "createdAt" >= NOW() - INTERVAL '24 hours')::int AS replied_24h,
+                        COUNT(*) FILTER (WHERE "replied" = true AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS replied_range,
+                        COUNT(*) FILTER (WHERE LOWER(COALESCE("direction", 'outbound')) IN ('outbound', 'sent'))::int AS sent_lifetime
+                    FROM "EmailMessage"
+                    WHERE LOWER(COALESCE("senderEmail", '')) LIKE '%tbmtroop%'
+                       OR LOWER(COALESCE("senderEmail", '')) LIKE '%troop%'
+                `, [String(rangeDays)]).catch(() => []),
+                pgQuery<any>(`
+                    SELECT
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) = 'sent' AND ("createdAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS ev_sent_24h,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) = 'sent' AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS ev_sent_range,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) = 'sent')::int AS ev_sent_lifetime,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%open%' AND ("createdAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS opened_24h,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%open%' AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS opened_range,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%bounce%' AND ("createdAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS ev_bounced_24h,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%bounce%' AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS ev_bounced_range,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%repl%' AND ("createdAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS ev_replied_24h,
+                        COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%repl%' AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS ev_replied_range
+                    FROM "EmailEvent"
+                    WHERE LOWER(COALESCE("fromEmail", '')) LIKE '%tbmtroop%'
+                       OR LOWER(COALESCE("fromEmail", '')) LIKE '%troop%'
+                `, [String(rangeDays)]).catch(() => []),
+                pgQuery<any>(`
+                    SELECT
+                        COUNT(*) FILTER (WHERE "status" = 'INVITATION_SENT')::int AS invites_sent,
+                        COUNT(*) FILTER (WHERE "status" IN ('FORM_OPENED', 'PARTIALLY_FILLED', 'COMPLETED') OR "openedAt" IS NOT NULL)::int AS form_opened,
+                        COUNT(*) FILTER (WHERE "status" = 'PARTIALLY_FILLED')::int AS form_partial,
+                        COUNT(*) FILTER (WHERE "status" = 'COMPLETED' OR "completedAt" IS NOT NULL)::int AS form_filled,
+                        COUNT(*) FILTER (WHERE ("openedAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS form_opened_24h,
+                        COUNT(*) FILTER (WHERE "openedAt" >= NOW() - ($1 || ' days')::interval)::int AS form_opened_range,
+                        COUNT(*) FILTER (WHERE ("firstFilledAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS form_partial_24h,
+                        COUNT(*) FILTER (WHERE "firstFilledAt" >= NOW() - ($1 || ' days')::interval)::int AS form_partial_range,
+                        COUNT(*) FILTER (WHERE ("completedAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS form_filled_24h,
+                        COUNT(*) FILTER (WHERE "completedAt" >= NOW() - ($1 || ' days')::interval)::int AS form_filled_range
+                    FROM "CreatorCampaignEnrollment"
+                    WHERE COALESCE("workspaceId", 'org_troops_outreach') = $2
+                `, [String(rangeDays), workspaceId]).catch(() => []),
+            ]);
+
+            const t = (Array.isArray(todayStatsRes) ? todayStatsRes[0] : (todayStatsRes as any)?.rows?.[0]) || {};
+            const dbt = (Array.isArray(dbTotalsRes) ? dbTotalsRes[0] : (dbTotalsRes as any)?.rows?.[0]) || {};
+            const em = (Array.isArray(emailMsgRes) ? emailMsgRes[0] : (emailMsgRes as any)?.rows?.[0]) || {};
+            const ee = (Array.isArray(emailEventRes) ? emailEventRes[0] : (emailEventRes as any)?.rows?.[0]) || {};
+            const ff = (Array.isArray(formFunnelRes) ? formFunnelRes[0] : (formFunnelRes as any)?.rows?.[0]) || {};
+            const asArr = (v: any) => (Array.isArray(v) ? v : Array.isArray(v?.rows) ? v.rows : []);
+
+            const sent24h = Math.max(Number(em.sent_24h || 0), Number(ee.ev_sent_24h || 0));
+            const sentRange = Math.max(Number(em.sent_range || 0), Number(ee.ev_sent_range || 0));
+            const opened24h = Number(ee.opened_24h || 0);
+            const openedRange = Number(ee.opened_range || 0);
+            const bounced24h = Math.max(Number(em.bounced_24h || 0), Number(ee.ev_bounced_24h || 0));
+            const bouncedRange = Math.max(Number(em.bounced_range || 0), Number(ee.ev_bounced_range || 0));
+            const replied24h = Math.max(Number(em.replied_24h || 0), Number(ee.ev_replied_24h || 0));
+            const repliedRange = Math.max(Number(em.replied_range || 0), Number(ee.ev_replied_range || 0));
+            const formOpenedTotal = Number(ff.form_opened || 0);
+            const formPartialTotal = Number(ff.form_partial || 0);
+            const formFilledTotal = Number(ff.form_filled || 0);
+            const formDenom = Math.max(formOpenedTotal, formFilledTotal);
+
+            return sendJson(res, 200, {
+                workspace: "Troops Outreach (tbmtroop.com)",
+                rangeDays,
+                dailyQuota: status.dailyFreeCapacity || 8640,
+                hydrated24h: Number(t.hydrated_24h || 0),
+                new24h: Number(t.new_24h || 0),
+                newRange: Number(t.new_range || 0),
+                indiaNewToday: Number(t.india_new_today || 0),
+                indiaNewRange: Number(t.india_new_range || 0),
+                hydrated1h: Number(t.hydrated_1h || 0),
+                emails24h: Number(t.emails_24h || 0),
+                yt24h: Number(t.yt_24h || 0),
+                india24h: Number(t.india_24h || 0),
+                outreachAndForm: {
+                    sentToday: sent24h,
+                    sentRange,
+                    sentLifetime: Math.max(Number(em.sent_lifetime || 0), Number(ee.ev_sent_lifetime || 0)),
+                    openedToday: opened24h,
+                    openedRange,
+                    openRatePct: sentRange > 0 ? Math.min(100, Number(((openedRange / sentRange) * 100).toFixed(1))) : 0,
+                    bouncedToday: bounced24h,
+                    bouncedRange,
+                    bounceRatePct: sentRange > 0 ? Math.min(100, Number(((bouncedRange / sentRange) * 100).toFixed(1))) : 0,
+                    repliedToday: replied24h,
+                    repliedRange,
+                    replyRatePct: sentRange > 0 ? Math.min(100, Number(((repliedRange / sentRange) * 100).toFixed(1))) : 0,
+                    invitesSent: Number(ff.invites_sent || 0),
+                    formOpenedTotal,
+                    formPartialTotal,
+                    formFilledTotal,
+                    formOpenedToday: Number(ff.form_opened_24h || 0),
+                    formOpenedRange: Number(ff.form_opened_range || 0),
+                    formPartialToday: Number(ff.form_partial_24h || 0),
+                    formPartialRange: Number(ff.form_partial_range || 0),
+                    formFilledToday: Number(ff.form_filled_24h || 0),
+                    formFilledRange: Number(ff.form_filled_range || 0),
+                    formConversionPct: formDenom > 0 ? Number(((formFilledTotal / formDenom) * 100).toFixed(1)) : 0,
+                },
+                queue: {
+                    pending: status.pending,
+                    processing: status.processing,
+                    completed: status.completed,
+                    skipped: status.skipped,
+                    failed: status.failed,
+                    lookalikeProvider: status.lookalikeProvider,
+                },
+                metaTokens: status.metaTokens || [],
+                hourlySeries: asArr(hourlyRes),
+                categories: asArr(categoriesRes),
+                recentCreators: asArr(recentRes),
+                activeSeeds: asArr(seedsRes),
+                tiers: asArr(tiersRes),
+                cities: asArr(citiesRes),
+                languages: asArr(langsRes),
+                agencies: asArr(agenciesRes),
+                dbTotals: {
+                    totalAll: Number(dbt.total_all || 0),
+                    verifiedIndian: Number(dbt.verified_indian || 0),
+                    emailReady: Number(dbt.email_ready || 0),
+                    whatsappReady: Number(dbt.whatsapp_ready || 0),
+                    ytApiV3: Number(dbt.yt_api_v3 || 0),
+                    withCity: Number(dbt.with_city || 0),
+                    withAiSummary: Number(dbt.with_ai_summary || 0),
+                    enriched100: Number(dbt.enriched_100 || 0),
+                    outreachSent: Number(dbt.outreach_sent || 0),
+                    outreachOpened: Number(dbt.outreach_opened || 0),
+                    outreachReplied: Number(dbt.outreach_replied || 0),
+                },
+                generatedAt: new Date().toISOString(),
+            });
         }
 
         if (pathname === "/api/creators/harvest/tree" || pathname === "/api/v1/creators/harvest/tree") {
@@ -423,7 +713,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                 try {
                     const u = new URL(dbUrl.replace("postgresql://", "http://").replace("postgres://", "http://"));
                     host = u.host;
-                } catch {}
+                } catch { }
                 return sendJson(res, 200, { host, hasToken: !!process.env.DATABASE_URL });
             }
             let token = isSubmit || isAvatar || isIgLookup || isIgOAuthUrl ? parts[parts.length - 2] : lastPart;
@@ -533,7 +823,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
 
                     // Persist to PostgreSQL so cloud/Vercel deployments serve it without calling Instagram
                     const dataUri = `data:${contentType};base64,${buf.toString("base64")}`;
-                    pgQuery(`UPDATE "Creator" SET "avatarUrl" = $1 WHERE "id" = $2`, [dataUri, creator.id]).catch(() => {});
+                    pgQuery(`UPDATE "Creator" SET "avatarUrl" = $1 WHERE "id" = $2`, [dataUri, creator.id]).catch(() => { });
 
                     res.writeHead(200, {
                         "Content-Type": contentType,
@@ -682,12 +972,12 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                 }),
                 handleToSync
                     ? scoutAndAutoStoreCreator(handleToSync, {
-                          workspaceId: existing?.workspaceId || "org_troops_outreach",
-                          category: existing?.category,
-                          brand: existing?.brandAffinity,
-                          forceRefresh: true,
-                          appOrigin,
-                      }).catch(() => null)
+                        workspaceId: existing?.workspaceId || "org_troops_outreach",
+                        category: existing?.category,
+                        brand: existing?.brandAffinity,
+                        forceRefresh: true,
+                        appOrigin,
+                    }).catch(() => null)
                     : Promise.resolve(null),
             ]);
             const updatedCreator = await getCreatorById(undefined, id);

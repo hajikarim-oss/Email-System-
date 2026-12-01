@@ -1,0 +1,287 @@
+{
+  "indexed_creators": 2940,
+  "briefs": [
+    {
+      "id": "sleep_company_aeroplus_desk",
+      "elapsed_ms": 29001,
+      "cost_usd": 0.000466,
+      "portfolios_generated": 3,
+      "degraded_reasons": [
+        "reranker_llm_failed_fallback_rrf"
+      ]
+    }
+  ],
+  "buckets": {
+    "sleep_company_aeroplus_desk::tech_and_gaming": {
+      "name": "Tech and Gaming",
+      "count": 15,
+      "precision_at_15": 1.0,
+      "quote_grounding_rate": 0.0,
+      "top_15": [
+        {
+          "handle": "@techh_groww",
+          "category": "Tech",
+          "followers": "451.5K",
+          "display_rate_inr": 119000,
+          "fit_score": 0.85,
+          "rrf_score": 0.015459,
+          "quote_verified": false
+        },
+        {
+          "handle": "@digibott",
+          "category": "Tech",
+          "followers": "122K",
+          "display_rate_inr": 46000,
+          "fit_score": 0.8331,
+          "rrf_score": 0.015151,
+          "quote_verified": false
+        },
+        {
+          "handle": "@vermaxtv",
+          "category": "Gaming",
+          "followers": "185K",
+          "display_rate_inr": 54000,
+          "fit_score": 0.8265,
+          "rrf_score": 0.015031,
+          "quote_verified": false
+        },
+        {
+          "handle": "@varunduggi",
+          "category": "Tech",
+          "followers": "434K",
+          "display_rate_inr": 116000,
+          "fit_score": 0.8068,
+          "rrf_score": 0.014673,
+          "quote_verified": false
+        },
+        {
+          "handle": "@review__sheview",
+          "category": "Tech",
+          "followers": "19K",
+          "display_rate_inr": 18000,
+          "fit_score": 0.7991,
+          "rrf_score": 0.014534,
+          "quote_verified": false
+        },
+        {
+          "handle": "@techlomedia",
+          "category": "Tech",
+          "followers": "10K",
+          "display_rate_inr": 13000,
+          "fit_score": 0.7816,
+          "rrf_score": 0.014215,
+          "quote_verified": false
+        },
+        {
+          "handle": "@indoriexplorertech",
+          "category": "Tech",
+          "followers": "354K",
+          "display_rate_inr": 102000,
+          "fit_score": 0.7726,
+          "rrf_score": 0.014051,
+          "quote_verified": false
+        },
+        {
+          "handle": "@venomstech",
+          "category": "Tech",
+          "followers": "180K",
+          "display_rate_inr": 60000,
+          "fit_score": 0.7484,
+          "rrf_score": 0.013612,
+          "quote_verified": false
+        },
+        {
+          "handle": "@techy.pathshala",
+          "category": "Tech",
+          "followers": "118.4K",
+          "display_rate_inr": 45000,
+          "fit_score": 0.7454,
+          "rrf_score": 0.013557,
+          "quote_verified": false
+        },
+        {
+          "handle": "@techflame_",
+          "category": "Tech",
+          "followers": "231K",
+          "display_rate_inr": 69000,
+          "fit_score": 0.7366,
+          "rrf_score": 0.013396,
+          "quote_verified": false
+        },
+        {
+          "handle": "@techferrari",
+          "category": "Tech",
+          "followers": "433K",
+          "display_rate_inr": 116000,
+          "fit_score": 0.7361,
+          "rrf_score": 0.013387,
+          "quote_verified": false
+        },
+        {
+          "handle": "@trickyansh888",
+          "category": "Tech",
+          "followers": "199.9K",
+          "display_rate_inr": 63000,
+          "fit_score": 0.7141,
+          "rrf_score": 0.012987,
+          "quote_verified": false
+        },
+        {
+          "handle": "@aryansurendranath",
+          "category": "Tech",
+          "followers": "64K",
+          "display_rate_inr": 30000,
+          "fit_score": 0.7051,
+          "rrf_score": 0.012823,
+          "quote_verified": false
+        },
+        {
+          "handle": "@moh__balani",
+          "category": "Tech",
+          "followers": "122.1K",
+          "display_rate_inr": 47000,
+          "fit_score": 0.6976,
+          "rrf_score": 0.012688,
+          "quote_verified": false
+        },
+        {
+          "handle": "@techinsiderashish",
+          "category": "Tech",
+          "followers": "454K",
+          "display_rate_inr": 119000,
+          "fit_score": 0.6897,
+          "rrf_score": 0.012544,
+          "quote_verified": false
+        }
+      ]
+    },
+    "sleep_company_aeroplus_desk::wfh_lifestyle": {
+      "name": "WFH Lifestyle Creators",
+      "count": 12,
+      "precision_at_15": 1.0,
+      "quote_grounding_rate": 0.0,
+      "top_15": [
+        {
+          "handle": "@design_with_alacritys",
+          "category": "Home Decor",
+          "followers": "16K",
+          "display_rate_inr": 13000,
+          "fit_score": 0.85,
+          "rrf_score": 0.015556,
+          "quote_verified": false
+        },
+        {
+          "handle": "@anitayokota",
+          "category": "Home Decor",
+          "followers": "174K",
+          "display_rate_inr": 45000,
+          "fit_score": 0.7879,
+          "rrf_score": 0.01442,
+          "quote_verified": false
+        },
+        {
+          "handle": "@ayusheedashh",
+          "category": "Beauty & Lifestyle",
+          "followers": "163.5K",
+          "display_rate_inr": 48000,
+          "fit_score": 0.7451,
+          "rrf_score": 0.013636,
+          "quote_verified": false
+        },
+        {
+          "handle": "@_home.decor.ideas_",
+          "category": "Home Decor",
+          "followers": "127.8K",
+          "display_rate_inr": 37000,
+          "fit_score": 0.7393,
+          "rrf_score": 0.01353,
+          "quote_verified": false
+        },
+        {
+          "handle": "@explorewith_riddhi",
+          "category": "Home Decor",
+          "followers": "475.4K",
+          "display_rate_inr": 94000,
+          "fit_score": 0.693,
+          "rrf_score": 0.012682,
+          "quote_verified": false
+        },
+        {
+          "handle": "@theminimalstudies",
+          "category": "Education",
+          "followers": "43K",
+          "display_rate_inr": 22000,
+          "fit_score": 0.6583,
+          "rrf_score": 0.012048,
+          "quote_verified": false
+        },
+        {
+          "handle": "@techxrajat",
+          "category": "Tech",
+          "followers": "128K",
+          "display_rate_inr": 48000,
+          "fit_score": 0.6371,
+          "rrf_score": 0.011659,
+          "quote_verified": false
+        },
+        {
+          "handle": "@stylewithanku",
+          "category": "Home Decor",
+          "followers": "375K",
+          "display_rate_inr": 82000,
+          "fit_score": 0.608,
+          "rrf_score": 0.011128,
+          "quote_verified": false
+        },
+        {
+          "handle": "@sakshimehrotraa",
+          "category": "Lifestyle",
+          "followers": "271K",
+          "display_rate_inr": 63000,
+          "fit_score": 0.6048,
+          "rrf_score": 0.011068,
+          "quote_verified": false
+        },
+        {
+          "handle": "@tnstyled",
+          "category": "Lifestyle",
+          "followers": "343K",
+          "display_rate_inr": 77000,
+          "fit_score": 0.5978,
+          "rrf_score": 0.01094,
+          "quote_verified": false
+        },
+        {
+          "handle": "@priyayadav.in",
+          "category": "Finance",
+          "followers": "192.1K",
+          "display_rate_inr": 69000,
+          "fit_score": 0.592,
+          "rrf_score": 0.010834,
+          "quote_verified": false
+        },
+        {
+          "handle": "@ray175__",
+          "category": "Lifestyle",
+          "followers": "116.8K",
+          "display_rate_inr": 35000,
+          "fit_score": 0.5881,
+          "rrf_score": 0.010763,
+          "quote_verified": false
+        }
+      ]
+    }
+  },
+  "summary": {
+    "precision_at_15": 1.0,
+    "quote_grounding_rate": 0.0,
+    "p95_latency_ms": 29001,
+    "cost_usd_per_brief": 0.000466,
+    "thresholds": {
+      "precision_at_15": 0.6,
+      "quote_grounding_rate": 0.9,
+      "p95_latency_ms": 25000,
+      "cost_usd_per_brief": 0.06
+    }
+  }
+}

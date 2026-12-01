@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { UsersIcon, FileTextIcon, LayoutGridIcon, SendIcon, InboxIcon, SearchIcon, GitForkIcon } from "lucide-react";
+import { UsersIcon, FileTextIcon, LayoutGridIcon, SendIcon, InboxIcon, SearchIcon, GitForkIcon, SparklesIcon } from "lucide-react";
 import useFeatureAccess from "@/hooks/useFeatureAccess";
 
 const TABS = [
@@ -11,6 +11,7 @@ const TABS = [
     { label: "Creator Replies", path: "/inbox", Icon: InboxIcon },
     { label: "Creator Templates", path: "/templates", Icon: FileTextIcon },
     { label: "Tree Harvester", path: "/harvest", Icon: GitForkIcon },
+    { label: "Monkey AI", path: "/monkey-ai", Icon: SparklesIcon },
 ] as const;
 
 export default function CreatorsLayout() {

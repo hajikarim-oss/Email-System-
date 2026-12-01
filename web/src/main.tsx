@@ -110,6 +110,7 @@ import CreatorDashboardPage from './app/app/creators/dashboard/page';
 import CreatorCampaignsPage from './app/app/creators/campaigns/page';
 import CreatorUniboxPage from './app/app/creators/inbox/page';
 import CreatorTreeHarvestPage from './app/app/creators/harvest/page';
+import MonkeyAIPage from './app/app/creators/monkey-ai/page';
 
 import { Toaster } from '@/components/ui/toaster';
 
@@ -380,6 +381,7 @@ const router = createBrowserRouter([
               { path: "inbox/:scope/:threadId", element: <CreatorUniboxPage /> },
               { path: "templates", element: <CreatorTemplatesPage /> },
               { path: "harvest", element: <CreatorTreeHarvestPage /> },
+              { path: "monkey-ai", element: <MonkeyAIPage /> },
             ],
           },
           {

@@ -1,0 +1,56 @@
+# Living TBM Agency Playbook (synced into MongoDB monkey_ai.agency_playbook)
+version: 1
+tier_bands:
+  nano:
+    min_followers: 1000
+    max_followers: 10000
+    base_rate_range_inr: [3000, 8000]
+  micro:
+    min_followers: 10000
+    max_followers: 100000
+    base_rate_range_inr: [10000, 28000]
+  mid:
+    min_followers: 100000
+    max_followers: 250000
+    base_rate_range_inr: [28000, 55000]
+  macro:
+    min_followers: 250000
+    max_followers: 1000000
+    base_rate_range_inr: [55000, 140000]
+  mega:
+    min_followers: 1000000
+    max_followers: 100000000
+    base_rate_range_inr: [150000, 450000]
+
+niche_multipliers:
+  tech: 1.30
+  gaming: 1.15
+  finance: 1.45
+  automotive: 1.35
+  wfh: 1.05
+  lifestyle: 1.00
+  fashion: 1.05
+  beauty: 1.10
+  skincare: 1.15
+  food: 0.95
+  comedy: 1.10
+  education: 1.15
+
+red_flags:
+  - sub_0_5pct_er_macro
+  - meme_aggregator_or_repost_page
+  - fake_giveaway_engagement_pod
+  - brand_or_store_account
+
+regional_guidelines:
+  pan_india_metro:
+    cities: ["Mumbai", "Bengaluru", "Delhi", "Gurugram", "Noida", "Hyderabad", "Pune", "Chennai", "Kolkata"]
+    language_pref: ["English", "Hinglish", "Hindi"]
+  tamil_nadu:
+    language_pref: ["Tamil", "English"]
+  karnataka:
+    language_pref: ["Kannada", "English", "Hindi"]
+  telangana_ap:
+    language_pref: ["Telugu", "English", "Hindi"]
+  maharashtra:
+    language_pref: ["Marathi", "Hindi", "Hinglish", "English"]

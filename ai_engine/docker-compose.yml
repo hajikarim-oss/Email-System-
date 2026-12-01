@@ -1,0 +1,30 @@
+services:
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - monkey_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ..
+      dockerfile: ai_engine/Dockerfile
+    ports:
+      - "8001:8001"
+    env_file:
+      - ../.env
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017
+      MONGODB_DB_NAME: monkey_ai
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+volumes:
+  monkey_mongo_data:
