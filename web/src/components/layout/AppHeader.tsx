@@ -133,27 +133,42 @@ export function AppHeader({ onMenu }: { onMenu?: () => void }) {
             </div>
 
             <div className="flex items-center gap-2 px-2 sm:px-4 shrink-0">
-                <div className="hidden sm:flex items-center gap-2">
+                {/* Tactile Command Palette Search Pill */}
+                <button
+                    type="button"
+                    onClick={() => setCommandPaletteOpen(true)}
+                    className="hidden sm:flex items-center justify-between gap-2.5 w-44 lg:w-56 h-8 px-2.5 rounded-lg border border-stone-200/90 bg-[#FAF9F5] hover:bg-white hover:border-stone-300 text-slate-500 hover:text-slate-800 transition-all text-[12px] shadow-2xs cursor-pointer"
+                >
+                    <span className="flex items-center gap-2 truncate">
+                        <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">Search workspace…</span>
+                    </span>
+                    <kbd className="inline-flex h-4.5 items-center px-1.5 rounded border border-stone-200 bg-white font-mono text-[10px] font-medium text-slate-500 shrink-0">
+                        ⌘K
+                    </kbd>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setCommandPaletteOpen(true)}
+                    aria-label="Search"
+                    className="sm:hidden flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-stone-200/50 transition-colors cursor-pointer"
+                >
+                    <Search className="w-4 h-4" />
+                </button>
+
+                <div className="hidden lg:flex items-center gap-1.5">
                     <PlanPill />
                     <VersionPill />
                     <CreditsMeter />
-                    <div className="h-4 w-px bg-slate-200/80" />
                 </div>
+
+                <div className="hidden sm:block h-4 w-px bg-stone-200/90 mx-0.5" />
+
                 <OutboxIndicator />
                 <PresenceAvatars />
                 <ConnectionIndicator />
                 <NotificationBell />
                 <AssistantButton />
-                <button
-                    onClick={() => setCommandPaletteOpen(true)}
-                    className="flex items-center gap-2 px-2 h-7 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 transition-colors text-[12.5px]"
-                >
-                    <Search className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Search</span>
-                    <kbd className="hidden md:inline-flex h-4 items-center px-1 rounded border border-slate-300/70 bg-white/60 font-mono text-[10px] text-slate-500 ml-0.5">
-                        ⌘K
-                    </kbd>
-                </button>
             </div>
         </div>
     );

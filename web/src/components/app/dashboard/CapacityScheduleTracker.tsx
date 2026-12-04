@@ -403,102 +403,280 @@ export function CapacityScheduleTracker({
                 </div>
             )}
 
-            {/* 4. TACTILE VERTICAL 7-DAY CAPACITY RUNWAY */}
-            <div className="space-y-3 mb-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                    <span className="font-semibold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5">
-                        <TrendingUpIcon className="w-3.5 h-3.5 text-slate-500" />
-                        7-Day Dispatch Capacity Runway
-                    </span>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-500 tabular-nums">
-                        {timeline[selectedDayIdx] && (
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FAF9F5] border border-stone-200/80 text-slate-700 font-medium">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#FFE600] ring-1 ring-black/20" />
-                                {timeline[selectedDayIdx].day_name} ({timeline[selectedDayIdx].date.slice(5)}):{" "}
-                                {!timeline[selectedDayIdx].is_sending_day
-                                    ? "Rest Day · Warmup only"
-                                    : `${timeline[selectedDayIdx].projected_leads.toLocaleString()} queued · ${Math.max(0, limit - timeline[selectedDayIdx].projected_leads).toLocaleString()} slots free`}
-                            </span>
-                        )}
-                        <span className="text-slate-400">Cap {limit.toLocaleString()}/day</span>
-                    </div>
-                </div>
+            {/* 4. CRYSTAL-CLEAR 7-DAY DISPATCH CAPACITY RUNWAY */}
+            {(() => {
+                // Find the sending day with the most free slots so team members immediately see the best launch day
+                let bestLaunchIdx = -1;
+                let maxFreeSlots = -1;
+                timeline.forEach((d, i) => {
+                    if (!d.is_sending_day) return;
+                    const free = Math.max(0, limit - d.projected_leads);
+                    if (free > maxFreeSlots) {
+                        maxFreeSlots = free;
+                        bestLaunchIdx = i;
+                    }
+                });
 
-                {/* Vertical Column Chart Container */}
-                <div className="relative rounded-xl border border-stone-200/80 dark:border-zinc-800 bg-[#FAF9F5]/50 dark:bg-zinc-900/50 p-3.5 pt-4">
-                    {/* Dashed Cap Reference Line */}
-                    <div className="pointer-events-none absolute inset-x-4 top-5 border-t border-dashed border-stone-300/80 dark:border-zinc-700" />
+                const selectedDay = timeline[selectedDayIdx] || timeline[0];
+                const selectedFree = selectedDay && selectedDay.is_sending_day
+                    ? Math.max(0, limit - selectedDay.projected_leads)
+                    : 0;
 
-                    <div className="grid grid-cols-7 gap-2 sm:gap-3 items-end">
-                        {timeline.map((day, idx) => {
-                            const isToday = idx === 0;
-                            const isTomorrow = idx === 1;
-                            const isWeekend = !day.is_sending_day;
-                            const isSelected = selectedDayIdx === idx;
-                            const heightPct = isWeekend
-                                ? 0
-                                : Math.min(100, Math.max(day.projected_leads > 0 ? 10 : 3, day.utilization_pct));
+                const formatShortDate = (iso: string) => {
+                    try {
+                        const d = new Date(`${iso}T00:00:00`);
+                        return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+                    } catch {
+                        return iso.slice(5);
+                    }
+                };
 
-                            let colFill = "bg-slate-900 dark:bg-zinc-200";
-                            if (isToday) colFill = "bg-[#FFE600] border border-black/15";
-                            else if (day.utilization_pct >= 95) colFill = "bg-rose-500";
-                            else if (day.utilization_pct >= 70) colFill = "bg-amber-500";
+                const getVerdict = (day: typeof selectedDay, free: number) => {
+                    if (!day) return "";
+                    if (!day.is_sending_day) {
+                        return "Weekend warmup only — cold sequences automatically pause to protect sender reputation.";
+                    }
+                    if (day.utilization_pct >= 95) {
+                        return `At capacity (${free.toLocaleString()} slots left) — stagger new campaigns to another weekday.`;
+                    }
+                    if (day.utilization_pct >= 75) {
+                        return `Heavy queue — safe for smaller batches up to ${free.toLocaleString()} leads.`;
+                    }
+                    return `Wide open — ${free.toLocaleString()} free slots available for new campaigns.`;
+                };
 
-                            return (
-                                <button
-                                    key={day.date}
-                                    type="button"
-                                    onClick={() => setSelectedDayIdx(idx)}
-                                    className={`group text-left rounded-lg p-2 transition-all cursor-pointer border ${
-                                        isSelected
-                                            ? "bg-white dark:bg-zinc-800 border-slate-900/25 shadow-2xs"
-                                            : "bg-transparent border-transparent hover:bg-white/70 dark:hover:bg-zinc-800/40"
-                                    }`}
-                                >
-                                    {/* Top Value Readout */}
-                                    <div className="text-center text-[11.5px] font-semibold text-slate-900 dark:text-white tabular-nums mb-1.5">
-                                        {isWeekend ? (
-                                            <span className="text-[10px] font-medium text-slate-400">Rest</span>
-                                        ) : (
-                                            day.projected_leads.toLocaleString()
-                                        )}
+                return (
+                    <div className="space-y-3 mb-2">
+                        {/* Header + Plain-English Color Legend */}
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 text-[11.5px]">
+                            <div className="flex items-center gap-2">
+                                <span className="font-semibold text-slate-900 dark:text-zinc-100 flex items-center gap-1.5">
+                                    <TrendingUpIcon className="w-3.5 h-3.5 text-slate-500" />
+                                    7-Day Dispatch Capacity Runway
+                                </span>
+                                <span className="text-[11px] text-slate-400 hidden sm:inline">
+                                    · Click any day to inspect available send slots
+                                </span>
+                            </div>
+
+                            {/* Compact Visual Legend */}
+                            <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-slate-500">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className="w-2.5 h-2.5 rounded-[3px] bg-[#FFE600] border border-black/15" />
+                                    Today
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className="w-2.5 h-2.5 rounded-[3px] bg-[#111113]" />
+                                    Queued
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className="w-2.5 h-2.5 rounded-[3px] bg-stone-200/80 border border-stone-300/60" />
+                                    Free Slots
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span className="w-2.5 h-2.5 rounded-[3px] bg-[repeating-linear-gradient(-45deg,rgba(148,163,184,0.3),rgba(148,163,184,0.3)_2px,transparent_2px,transparent_4px)] border border-stone-300" />
+                                    Warmup Rest
+                                </span>
+                                <span className="pl-2 border-l border-stone-200 font-medium text-slate-600 tabular-nums">
+                                    Daily Cap: {limit.toLocaleString()}
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* 7-Day Interactive Runway Grid */}
+                        <div className="rounded-xl border border-stone-200/90 dark:border-zinc-800 bg-[#FAF9F5]/70 dark:bg-zinc-900/50 p-3 sm:p-4 space-y-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 sm:gap-2.5">
+                                {timeline.map((day, idx) => {
+                                    const isToday = idx === 0;
+                                    const isTomorrow = idx === 1;
+                                    const isWeekend = !day.is_sending_day;
+                                    const isSelected = selectedDayIdx === idx;
+                                    const isBestLaunch = idx === bestLaunchIdx && !isWeekend;
+                                    const freeSlots = isWeekend ? 0 : Math.max(0, limit - day.projected_leads);
+                                    const heightPct = isWeekend
+                                        ? 0
+                                        : Math.min(100, Math.max(day.projected_leads > 0 ? 10 : 0, day.utilization_pct));
+
+                                    let barFill = "bg-[#111113] dark:bg-zinc-200";
+                                    if (isToday) barFill = "bg-[#FFE600] border border-black/15";
+                                    else if (day.utilization_pct >= 95) barFill = "bg-rose-500";
+                                    else if (day.utilization_pct >= 75) barFill = "bg-amber-500";
+
+                                    return (
+                                        <button
+                                            key={day.date}
+                                            type="button"
+                                            onClick={() => setSelectedDayIdx(idx)}
+                                            className={`group relative text-left rounded-xl p-2.5 transition-all cursor-pointer border flex flex-col justify-between ${
+                                                isSelected
+                                                    ? "bg-white dark:bg-zinc-800 border-[#111113] dark:border-white/50 shadow-sm ring-1 ring-[#111113]/10"
+                                                    : "bg-white/60 dark:bg-zinc-900/40 border-stone-200/80 dark:border-zinc-800 hover:bg-white hover:border-stone-300"
+                                            }`}
+                                        >
+                                            {/* Top Row: Day + Date + Status Pill */}
+                                            <div className="flex items-start justify-between gap-1 mb-2">
+                                                <div className="min-w-0">
+                                                    <div className="text-[12px] font-semibold text-slate-950 dark:text-white leading-tight flex items-center gap-1">
+                                                        <span>{day.day_name}</span>
+                                                        {isTomorrow && (
+                                                            <span className="text-[9.5px] font-normal text-slate-400">
+                                                                Tmrw
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-400 tabular-nums">
+                                                        {formatShortDate(day.date)}
+                                                    </div>
+                                                </div>
+
+                                                {isToday ? (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-[#111113] text-[#FFE600] text-[9px] font-bold uppercase tracking-wider shrink-0">
+                                                        Today
+                                                    </span>
+                                                ) : isWeekend ? (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-stone-100 text-slate-500 text-[9px] font-medium shrink-0">
+                                                        Rest
+                                                    </span>
+                                                ) : isBestLaunch ? (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[9px] font-semibold shrink-0">
+                                                        Most Open
+                                                    </span>
+                                                ) : day.utilization_pct >= 80 ? (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80 text-[9px] font-semibold shrink-0">
+                                                        Heavy
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[10px] font-semibold text-slate-500 tabular-nums shrink-0">
+                                                        {day.utilization_pct}%
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            {/* Vertical Capacity Gauge with 50% Guide & Clear Readout */}
+                                            <div
+                                                className={`relative w-full h-24 rounded-lg overflow-hidden flex items-end p-1 ${
+                                                    isWeekend
+                                                        ? "bg-[repeating-linear-gradient(-45deg,rgba(148,163,184,0.14),rgba(148,163,184,0.14)_4px,transparent_4px,transparent_8px)] border border-dashed border-stone-200/90 items-center justify-center"
+                                                        : "bg-stone-100 dark:bg-zinc-800/90 border border-stone-200/60"
+                                                }`}
+                                            >
+                                                {isWeekend ? (
+                                                    <span className="text-[10px] font-medium text-slate-400 bg-white/85 px-2 py-0.5 rounded-full border border-stone-200/80">
+                                                        Warmup Only
+                                                    </span>
+                                                ) : (
+                                                    <>
+                                                        {/* Subtle 50% midpoint guide */}
+                                                        <div className="pointer-events-none absolute inset-x-1.5 top-1/2 border-t border-dashed border-stone-300/70" />
+
+                                                        {/* Utilization % pill at top of empty space */}
+                                                        <span className="pointer-events-none absolute top-1.5 right-1.5 text-[9.5px] font-mono font-semibold text-slate-500 tabular-nums">
+                                                            {day.utilization_pct}%
+                                                        </span>
+
+                                                        {/* Animated Fill Bar */}
+                                                        <motion.div
+                                                            initial={{ height: 0 }}
+                                                            animate={{ height: `${heightPct}%` }}
+                                                            transition={{
+                                                                duration: 0.5,
+                                                                delay: idx * 0.04,
+                                                                ease: [0.16, 1, 0.3, 1],
+                                                            }}
+                                                            className={`relative z-10 w-full rounded-[5px] ${barFill}`}
+                                                        />
+                                                    </>
+                                                )}
+                                            </div>
+
+                                            {/* Bottom Plain-English Metrics: Queued / Free / Campaigns */}
+                                            <div className="mt-2.5 pt-2 border-t border-stone-100 dark:border-zinc-700/60 space-y-1">
+                                                {isWeekend ? (
+                                                    <div className="text-[10.5px] text-slate-400 leading-snug">
+                                                        No cold sends
+                                                        <div className="text-[10px] text-slate-400/80">
+                                                            Reputation rest
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <div className="flex items-baseline justify-between gap-1 text-[11px] tabular-nums">
+                                                            <span className="text-slate-500 text-[10px]">Queued</span>
+                                                            <span className="font-semibold text-slate-900 dark:text-white">
+                                                                {day.projected_leads.toLocaleString()}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex items-baseline justify-between gap-1 text-[11px] tabular-nums">
+                                                            <span className="text-slate-500 text-[10px]">Free</span>
+                                                            <span
+                                                                className={`font-semibold ${
+                                                                    freeSlots >= 1500
+                                                                        ? "text-emerald-700 dark:text-emerald-400"
+                                                                        : freeSlots >= 400
+                                                                        ? "text-amber-700 dark:text-amber-400"
+                                                                        : "text-rose-600"
+                                                                }`}
+                                                            >
+                                                                +{freeSlots.toLocaleString()}
+                                                            </span>
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-400 tabular-nums pt-0.5">
+                                                            {day.campaigns_count}{" "}
+                                                            {day.campaigns_count === 1 ? "campaign" : "campaigns"}
+                                                        </div>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Selected Day Plain-English Breakdown Strip */}
+                            {selectedDay && (
+                                <div className="rounded-lg bg-white dark:bg-zinc-900 border border-stone-200/80 dark:border-zinc-800 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11.5px]">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span
+                                            className={`w-2 h-2 rounded-full shrink-0 ${
+                                                !selectedDay.is_sending_day
+                                                    ? "bg-slate-400"
+                                                    : selectedDayIdx === 0
+                                                    ? "bg-[#FFE600] ring-1 ring-black/20"
+                                                    : selectedDay.utilization_pct >= 80
+                                                    ? "bg-amber-500"
+                                                    : "bg-emerald-500"
+                                            }`}
+                                        />
+                                        <span className="font-semibold text-slate-900 dark:text-white shrink-0">
+                                            {selectedDay.day_name}, {formatShortDate(selectedDay.date)}:
+                                        </span>
+                                        <span className="text-slate-600 dark:text-zinc-300 truncate">
+                                            {getVerdict(selectedDay, selectedFree)}
+                                        </span>
                                     </div>
-
-                                    {/* Vertical Track */}
-                                    <div
-                                        className={`relative w-full h-24 rounded-md overflow-hidden flex items-end justify-center p-1 ${
-                                            isWeekend
-                                                ? "bg-[repeating-linear-gradient(-45deg,rgba(148,163,184,0.12),rgba(148,163,184,0.12)_4px,transparent_4px,transparent_8px)] border border-dashed border-stone-200"
-                                                : "bg-stone-200/55 dark:bg-zinc-800"
-                                        }`}
-                                    >
-                                        {!isWeekend && (
-                                            <motion.div
-                                                initial={{ height: 0 }}
-                                                animate={{ height: `${heightPct}%` }}
-                                                transition={{ duration: 0.55, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
-                                                className={`w-full rounded-[4px] ${colFill}`}
-                                            />
-                                        )}
-                                    </div>
-
-                                    {/* Bottom Day Label & Meta */}
-                                    <div className="mt-2 text-center">
-                                        <div className={`text-[11px] font-semibold leading-tight ${isToday ? "text-slate-950" : "text-slate-700 dark:text-zinc-300"}`}>
-                                            {day.day_name}
-                                            {isToday && <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-[#FFE600] ring-1 ring-black/20 align-middle" />}
-                                            {isTomorrow && <span className="ml-1 text-[9.5px] font-normal text-slate-400">Tmrw</span>}
+                                    {selectedDay.is_sending_day && (
+                                        <div className="flex items-center gap-3 text-[11px] tabular-nums shrink-0 text-slate-500">
+                                            <span>
+                                                <strong className="text-slate-900 dark:text-white">
+                                                    {selectedDay.projected_leads.toLocaleString()}
+                                                </strong>{" "}
+                                                / {limit.toLocaleString()} used
+                                            </span>
+                                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                                {selectedFree.toLocaleString()} slots free
+                                            </span>
+                                            <span>
+                                                {selectedDay.campaigns_count}{" "}
+                                                {selectedDay.campaigns_count === 1 ? "campaign" : "campaigns"}
+                                            </span>
                                         </div>
-                                        <div className="text-[10px] text-slate-400 tabular-nums mt-0.5">
-                                            {isWeekend ? "Warmup" : `${day.utilization_pct}% · ${day.campaigns_count}c`}
-                                        </div>
-                                    </div>
-                                </button>
-                            );
-                        })}
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     </div>
-                </div>
-            </div>
+                );
+            })()}
 
             {/* 5. ALIGNED CAMPAIGNS ROSTER (COLLAPSIBLE) */}
             {isRosterExpanded && (

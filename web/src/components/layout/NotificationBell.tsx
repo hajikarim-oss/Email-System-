@@ -214,22 +214,18 @@ export function NotificationBell() {
                 aria-label="Notifications"
                 className={
                     unread > 0
-                        ? hasReplies
-                            ? "relative w-8 h-8 rounded-lg flex items-center justify-center bg-emerald-50 text-emerald-700 border border-emerald-300 shadow-sm hover:bg-emerald-100 transition-all ring-2 ring-emerald-200/50"
-                            : hasWarnings
-                                ? "relative w-8 h-8 rounded-lg flex items-center justify-center bg-rose-50 text-rose-600 border border-rose-200 shadow-sm hover:bg-rose-100 transition-all"
-                                : "relative w-8 h-8 rounded-lg flex items-center justify-center bg-amber-50 text-amber-700 border border-amber-200 shadow-sm hover:bg-amber-100 transition-all"
-                        : "relative w-7 h-7 rounded-md flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 transition-colors"
+                        ? "relative w-8 h-8 rounded-lg flex items-center justify-center bg-white text-slate-900 border border-stone-200/90 hover:border-stone-300 hover:bg-[#FAF9F5] transition-all cursor-pointer shadow-2xs"
+                        : "relative w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-stone-200/50 transition-colors cursor-pointer"
                 }
             >
-                <BellIcon className={unread > 0 ? "w-4 h-4 animate-[wiggle_0.5s_ease-in-out]" : "w-4 h-4"} />
+                <BellIcon className={unread > 0 ? "w-4 h-4 text-slate-800" : "w-4 h-4"} />
                 {unread > 0 && (
                     <span className={
-                        hasReplies
-                            ? "absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-600 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white animate-pulse"
-                            : hasWarnings
-                                ? "absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white animate-pulse"
-                                : "absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white"
+                        hasWarnings
+                            ? "absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white tabular-nums"
+                            : hasReplies
+                                ? "absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#111113] text-[#FFE600] text-[9px] font-bold flex items-center justify-center ring-2 ring-white tabular-nums"
+                                : "absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-slate-800 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white tabular-nums"
                     }>
                         {unread > 9 ? "9+" : unread}
                     </span>

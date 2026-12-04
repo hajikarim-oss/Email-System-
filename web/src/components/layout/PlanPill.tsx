@@ -23,8 +23,8 @@ export function PlanPill() {
         return (
             <Badge
                 to={access.isOwner ? "/app/settings/workspace" : "/app/settings/profile"}
-                className="bg-emerald-50 text-emerald-700 border-emerald-200/60"
-                dot="bg-emerald-500"
+                className="bg-[#FAF9F5] text-slate-700 border-stone-200/90 hover:border-stone-300"
+                dot="bg-[#111113]"
                 label="Enterprise"
                 title="TheBoredMonkey Outreach: all features unlocked"
                 icon

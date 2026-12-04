@@ -59,7 +59,7 @@ export function PageTopbar({
     badges,
     actions,
 }: {
-    eyebrow?: string;
+    eyebrow?: React.ReactNode;
     subtitle?: string;
     children?: React.ReactNode;
     className?: string;
@@ -402,7 +402,7 @@ export function PageHeader({
 }: {
     title: string;
     subtitle?: string;
-    eyebrow?: string;
+    eyebrow?: React.ReactNode;
     children?: React.ReactNode;
     className?: string;
 }) {

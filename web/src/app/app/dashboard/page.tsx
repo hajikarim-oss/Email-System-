@@ -802,129 +802,159 @@ export default function DashboardPage() {
 
     return (
         <Page>
-            {/* Topbar: Hairline Chrome Aligned with Rest of App */}
+            {/* Sculpted Command Topbar: Unified Filter Dock + 3-Tier Action Hierarchy */}
             <PageTopbar
-                eyebrow="Dashboard"
-            >
-
-                {/* Workspace Team Member Filter: Master & Admin can switch across all members; Team Members see their own dedicated scope */}
-                {isMaster ? (
-                    <PopoverMenu>
-                        <PopoverMenuTrigger asChild>
-                            <SelectButton
-                                icon={<UsersIcon className="w-3.5 h-3.5 text-slate-900" />}
-                                label={TEAM_MEMBERS.find((m) => m.id === selectedMemberId)?.name || "All Team Members"}
-                                title="Filter analytics & replies by campaign owner"
-                                className={cn(
-                                    "w-[165px] justify-between shrink-0",
-                                    selectedMemberId !== "all" && "border-amber-200 bg-[#FFF9DB]/70 text-slate-900"
-                                )}
-                            />
-                        </PopoverMenuTrigger>
-                        <PopoverMenuContent align="start" className="w-64">
-                            <PopoverMenuLabel>Filter by Campaign Owner</PopoverMenuLabel>
-                            {TEAM_MEMBERS.map((m) => (
-                                <PopoverMenuItem
-                                    key={m.id}
-                                    selected={selectedMemberId === m.id}
-                                    onSelect={() => setSelectedMemberId(m.id)}
-                                    icon={<UserCheckIcon className={cn("w-3.5 h-3.5", selectedMemberId === m.id ? "text-slate-900" : "text-slate-400")} />}
-                                >
-                                    <div className="flex items-center justify-between w-full gap-2">
-                                        <div className="flex flex-col text-left truncate">
-                                            <span className={cn("text-[12px]", selectedMemberId === m.id ? "font-semibold text-slate-900" : "font-medium text-slate-800")}>{m.name}</span>
-                                            <span className="text-[10.5px] text-slate-400">{m.role}</span>
-                                        </div>
-                                        {(m as any).unread > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#FFF9DB] text-slate-900 border border-amber-200 shrink-0">
-                                                {(m as any).unread}
-                                            </span>
-                                        )}
-                                    </div>
-                                </PopoverMenuItem>
-                            ))}
-                        </PopoverMenuContent>
-                    </PopoverMenu>
-                ) : (
-                    <div
-                        className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-amber-200 bg-[#FFF9DB]/70 text-[12px] font-semibold text-slate-900 shrink-0"
-                        title="Showing your dedicated campaign telemetry"
-                    >
-                        <UserCheckIcon className="w-3.5 h-3.5 text-slate-900 shrink-0" />
-                        <span className="truncate max-w-[140px]">
-                            {TEAM_MEMBERS.find((m) => m.id === effectiveMemberId)?.name ||
-                                [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
-                                "My Campaigns"}
+                eyebrow={
+                    <span className="inline-flex items-center gap-2 text-[12px] font-medium text-slate-500">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <span className="text-slate-800 font-semibold">Command Center</span>
+                        <span className="hidden xl:inline text-stone-300">·</span>
+                        <span className="hidden xl:inline tabular-nums">
+                            {teamProfiles.length} active mailboxes
                         </span>
-                    </div>
-                )}
-
-                {/* Period Selector: 7 Days / 30 Days / Custom */}
-                <div className="inline-flex items-center gap-1.5 shrink-0">
-                    <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200/80 bg-slate-100/90 p-0.5 shadow-2xs shrink-0">
-                        {(["7d", "30d", "custom"] as const).map((r) => (
-                            <button
-                                key={r}
-                                type="button"
-                                onClick={() => setChartRange(r)}
-                                className={cn(
-                                    "h-7 px-2.5 rounded-md text-[12px] font-medium transition-all cursor-pointer shrink-0",
-                                    chartRange === r
-                                        ? "bg-white text-slate-900 shadow-xs font-semibold"
-                                        : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
-                                )}
-                            >
-                                {r === "7d" ? "7 Days" : r === "30d" ? "30 Days" : "Custom"}
-                            </button>
-                        ))}
-                    </div>
-                    {chartRange === "custom" && (
-                        <div className="inline-flex items-center animate-in fade-in duration-200 shrink-0">
-                            <DateRangePicker
-                                from={chartFrom}
-                                to={chartTo}
-                                onApply={handleApplyCustomRange}
-                            />
+                    </span>
+                }
+            >
+                {/* 1. UNIFIED FILTER DOCK (Team Scope + Animated Period Switcher) */}
+                <div className="inline-flex items-center gap-1 rounded-xl border border-stone-200/90 bg-[#FAF9F5] p-1 shrink-0">
+                    {isMaster ? (
+                        <PopoverMenu>
+                            <PopoverMenuTrigger asChild>
+                                <SelectButton
+                                    icon={<UsersIcon className="w-3.5 h-3.5 text-slate-700" />}
+                                    label={TEAM_MEMBERS.find((m) => m.id === selectedMemberId)?.name || "All Team Members"}
+                                    title="Filter analytics & replies by campaign owner"
+                                    className={cn(
+                                        "h-7 border-transparent bg-transparent hover:bg-white shadow-none w-[158px] justify-between shrink-0 rounded-lg text-[12px]",
+                                        selectedMemberId !== "all" && "bg-white border-stone-200/90 text-slate-950 font-semibold shadow-2xs"
+                                    )}
+                                />
+                            </PopoverMenuTrigger>
+                            <PopoverMenuContent align="start" className="w-64">
+                                <PopoverMenuLabel>Filter by Campaign Owner</PopoverMenuLabel>
+                                {TEAM_MEMBERS.map((m) => (
+                                    <PopoverMenuItem
+                                        key={m.id}
+                                        selected={selectedMemberId === m.id}
+                                        onSelect={() => setSelectedMemberId(m.id)}
+                                        icon={<UserCheckIcon className={cn("w-3.5 h-3.5", selectedMemberId === m.id ? "text-slate-900" : "text-slate-400")} />}
+                                    >
+                                        <div className="flex items-center justify-between w-full gap-2">
+                                            <div className="flex flex-col text-left truncate">
+                                                <span className={cn("text-[12px]", selectedMemberId === m.id ? "font-semibold text-slate-900" : "font-medium text-slate-800")}>{m.name}</span>
+                                                <span className="text-[10.5px] text-slate-400">{m.role}</span>
+                                            </div>
+                                            {(m as any).unread > 0 && (
+                                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#FFF9DB] text-slate-900 border border-amber-200 shrink-0">
+                                                    {(m as any).unread}
+                                                </span>
+                                            )}
+                                        </div>
+                                    </PopoverMenuItem>
+                                ))}
+                            </PopoverMenuContent>
+                        </PopoverMenu>
+                    ) : (
+                        <div
+                            className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg bg-white border border-stone-200/80 text-[12px] font-semibold text-slate-900 shrink-0 shadow-2xs"
+                            title="Showing your dedicated campaign telemetry"
+                        >
+                            <UserCheckIcon className="w-3.5 h-3.5 text-slate-700 shrink-0" />
+                            <span className="truncate max-w-[130px]">
+                                {TEAM_MEMBERS.find((m) => m.id === effectiveMemberId)?.name ||
+                                    [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
+                                    "My Campaigns"}
+                            </span>
                         </div>
                     )}
-                    {isRangeLoading && (
-                        <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-amber-200 bg-[#FFF9DB] text-[11.5px] font-medium text-slate-800 shrink-0 animate-in fade-in duration-150">
-                            <RefreshCwIcon className="w-3 h-3 animate-spin" />
-                            Loading {chartRange === "custom" ? `${chartFrom} → ${chartTo}` : RANGE_LABEL[chartRange].toLowerCase()}…
-                        </span>
-                    )}
+
+                    <div className="h-4 w-px bg-stone-200/90 mx-0.5 shrink-0" />
+
+                    {/* Animated Period Pills */}
+                    <div className="inline-flex items-center gap-0.5 shrink-0">
+                        {(["7d", "30d", "custom"] as const).map((r) => {
+                            const active = chartRange === r;
+                            return (
+                                <button
+                                    key={r}
+                                    type="button"
+                                    onClick={() => setChartRange(r)}
+                                    className={cn(
+                                        "relative h-7 px-2.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer shrink-0",
+                                        active ? "text-slate-950 font-semibold" : "text-slate-500 hover:text-slate-800"
+                                    )}
+                                >
+                                    {active && (
+                                        <motion.span
+                                            layoutId="dashboardPeriodPill"
+                                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                                            className="absolute inset-0 rounded-lg bg-white border border-stone-200/80 shadow-2xs"
+                                        />
+                                    )}
+                                    <span className="relative z-10">
+                                        {r === "7d" ? "7 Days" : r === "30d" ? "30 Days" : "Custom"}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={handleRefreshTelemetry}
-                    disabled={isRefreshing}
-                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                    title="Sync Webhooks & Telemetry"
-                >
-                    <RefreshCwIcon className={cn("w-3.5 h-3.5 text-slate-500 shrink-0", isRefreshing && "animate-spin text-slate-900")} />
-                    <span className="whitespace-nowrap">Sync</span>
-                </button>
+                {chartRange === "custom" && (
+                    <div className="inline-flex items-center animate-in fade-in duration-200 shrink-0">
+                        <DateRangePicker
+                            from={chartFrom}
+                            to={chartTo}
+                            onApply={handleApplyCustomRange}
+                        />
+                    </div>
+                )}
+                {isRangeLoading && (
+                    <span className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-amber-200 bg-[#FFF9DB] text-[11.5px] font-medium text-slate-800 shrink-0">
+                        <RefreshCwIcon className="w-3 h-3 animate-spin" />
+                        Updating…
+                    </span>
+                )}
+
+                {/* 2. QUIET UTILITY ICON GROUP (Sync + Export CSV) */}
+                <div className="inline-flex items-center rounded-lg border border-stone-200/90 bg-white p-0.5 shadow-2xs shrink-0">
+                    <button
+                        type="button"
+                        onClick={handleRefreshTelemetry}
+                        disabled={isRefreshing}
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-950 hover:bg-[#FAF9F5] transition-colors cursor-pointer disabled:opacity-50"
+                        title="Sync Webhooks & Telemetry"
+                        aria-label="Sync Telemetry"
+                    >
+                        <RefreshCwIcon className={cn("w-3.5 h-3.5", isRefreshing && "animate-spin text-slate-950")} />
+                    </button>
+                    <div className="h-3.5 w-px bg-stone-200/80" />
+                    <button
+                        type="button"
+                        onClick={() => setIsExportModalOpen(true)}
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-md text-slate-500 hover:text-slate-950 hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                        title="Export Telemetry Report (CSV)"
+                        aria-label="Export CSV"
+                    >
+                        <DownloadIcon className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+
+                {/* 3. DISTINCTIVE SECONDARY: OBSIDIAN AI ASSISTANT */}
                 <button
                     type="button"
                     onClick={() => setAiOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#111113] hover:bg-zinc-800 text-white text-[12px] font-semibold transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 shadow-2xs"
                 >
-                    <SparklesIcon className="w-3.5 h-3.5 text-slate-700 shrink-0" />
-                    <span className="whitespace-nowrap">AI Assistant</span>
+                    <SparklesIcon className="w-3.5 h-3.5 text-[#FFE600] shrink-0" />
+                    <span>Ask AI</span>
                 </button>
-                <button
-                    type="button"
-                    onClick={() => setIsExportModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                    <DownloadIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span className="whitespace-nowrap">Export CSV</span>
-                </button>
+
+                {/* 4. HERO CTA: ELECTRIC YELLOW NEW CAMPAIGN */}
                 <TopbarAction
                     href="/app/campaigns"
                     icon={<PlusIcon className="w-3.5 h-3.5 shrink-0" />}
-                    className="whitespace-nowrap shrink-0"
+                    className="h-8 px-3.5 rounded-lg font-semibold shadow-xs hover:brightness-95 active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
                 >
                     New Campaign
                 </TopbarAction>

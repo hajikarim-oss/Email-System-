@@ -107,6 +107,14 @@ export default function AuthLayout({
                     <span>© {new Date().getFullYear()} {brand.name}</span>
                 </div>
             </div>
+            {/* Small TBM Studios logo pinned at bottom-left */}
+            <div className="pointer-events-none fixed bottom-5 left-6 z-20 hidden items-center opacity-85 lg:flex">
+                <img
+                    src="/tbm-studios-logo.png"
+                    alt="TheBoredMonkey Studios"
+                    className="h-5 w-auto object-contain"
+                />
+            </div>
         </div>
     );
 }
