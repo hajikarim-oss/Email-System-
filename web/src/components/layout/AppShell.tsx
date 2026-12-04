@@ -17,6 +17,8 @@
 
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { MotionConfig } from "framer-motion";
+import { PageTransition } from "@/components/ui/motion";
 import SubscriptionGate from "./SubscriptionGate";
 import { SkyChrome } from "./SkyChrome";
 import { AppHeader } from "./AppHeader";
@@ -57,6 +59,7 @@ export function AppShell() {
     }, [routeKey]);
 
     return (
+        <MotionConfig reducedMotion="user">
         <div className="fixed inset-0 flex flex-col">
             <SkyChrome />
 
@@ -88,7 +91,9 @@ export function AppShell() {
                                         it). This is that boundary. */}
                                     <Suspense key={routeKey} fallback={<RouteFallback />}>
                                         <SubscriptionGate>
-                                            <Outlet />
+                                            <PageTransition routeKey={routeKey}>
+                                                <Outlet />
+                                            </PageTransition>
                                         </SubscriptionGate>
                                     </Suspense>
                                 </RouteBoundary>
@@ -105,6 +110,7 @@ export function AppShell() {
             {/* Right-side Tally Prime & Finance sync inspector */}
             <FinanceSidePanel />
         </div>
+        </MotionConfig>
     );
 }
 

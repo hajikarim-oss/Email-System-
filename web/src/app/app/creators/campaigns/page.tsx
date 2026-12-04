@@ -25,6 +25,7 @@ import type Folder from "@/lib/api/models/app/Folder";
 import { cn, hexToRgba } from "@/lib/utils";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
     AlertTriangleIcon,
     CalendarIcon,
@@ -50,9 +51,6 @@ import {
     Page,
     PageBody,
     PageTopbar,
-    SectionBar,
-    Stat,
-    StatStrip,
     TopbarAction,
 } from "@/components/layout/Page";
 import { SearchInput } from "@/components/ui/field";
@@ -472,7 +470,7 @@ export default function CreatorCampaignsPage() {
                         ? "Loading…"
                         : campaignsData.isError
                             ? "Failed to load"
-                            : `${scopedCampaigns.length} ${scopedCampaigns.length === 1 ? "campaign" : "campaigns"}`
+                            : `${counts.total} ${counts.total === 1 ? "campaign" : "campaigns"}`
                 }
             >
                 <TopbarAction
@@ -490,434 +488,528 @@ export default function CreatorCampaignsPage() {
                 </TopbarAction>
             </PageTopbar>
 
-            <StatStrip cols={5}>
-                <Stat
-                    label="All"
-                    value={counts.total}
-                    sub="campaigns"
-                    onClick={() => setStatus("all")}
-                />
-                <Stat
-                    label="Active"
-                    value={counts.active}
-                    sub="sending now"
-                    accent={counts.active > 0}
-                    onClick={() => setStatus("active")}
-                />
-                <Stat
-                    label="Paused"
-                    value={counts.paused}
-                    sub="resumable"
-                    onClick={() => setStatus("paused")}
-                />
-                <Stat
-                    label="Draft"
-                    value={counts.draft}
-                    sub="not started"
-                    onClick={() => setStatus("draft")}
-                />
-                <Stat
-                    label="Done"
-                    value={counts.completed}
-                    sub="finished"
-                    last
-                    onClick={() => setStatus("completed")}
-                />
-            </StatStrip>
-
-            {/* Master-only team strip: each member chip shows how many
-                campaigns are theirs; selecting one narrows the list (and the
-                status counts above) to that member's work. */}
-            {access.canManage && teamMembers.length > 0 && (
-                <div className="px-5 pt-3 flex items-center gap-1.5 overflow-x-auto">
-                    <button
-                        type="button"
-                        onClick={() => setMemberFilter("")}
-                        className={cn(
-                            "inline-flex items-center gap-1.5 h-7 pl-2.5 pr-2.5 rounded-full border text-[11.5px] font-medium transition-colors shrink-0",
-                            memberFilter === ""
-                                ? "bg-slate-900 text-white border-slate-900"
-                                : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900",
-                        )}
-                    >
-                        Everyone
-                        <span className={cn("font-mono text-[10.5px] tabular-nums", memberFilter === "" ? "text-white/70" : "text-slate-400")}>
-                            {campaigns.length}
-                        </span>
-                    </button>
-                    {teamMembers.map((m) => {
-                        const count = campaigns.filter((c) => {
-                            const ownerId = String(c.userId || (c as any).user_id || "");
-                            const memberId = String(m.user_id || "");
-                            return ownerId === memberId;
-                        }).length;
-                        const active = memberFilter === m.user_id;
+            <PageBody className="px-6 py-5 space-y-4 bg-[#FAF9F5]">
+                {/* Unified Hairline 5-KPI Status Strip */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/70"
+                >
+                    {(
+                        [
+                            { id: "all", label: "All Campaigns", value: counts.total, sub: "total sequences" },
+                            { id: "active", label: "Active", value: counts.active, sub: "sending now", accent: counts.active > 0 },
+                            { id: "paused", label: "Paused", value: counts.paused, sub: "resumable" },
+                            { id: "draft", label: "Draft", value: counts.draft, sub: "not started" },
+                            { id: "completed", label: "Completed", value: counts.completed, sub: "finished" },
+                        ] as const
+                    ).map((kpi) => {
+                        const active = status === kpi.id;
                         return (
                             <button
-                                key={m.user_id}
+                                key={kpi.id}
                                 type="button"
-                                title={`Campaigns owned by ${m.name || m.email || "member"}`}
-                                onClick={() => setMemberFilter(active ? "" : m.user_id)}
+                                onClick={() => setStatus(kpi.id)}
                                 className={cn(
-                                    "inline-flex items-center gap-1.5 h-7 pl-1 pr-2.5 rounded-full border text-[11.5px] font-medium transition-colors shrink-0",
-                                    active
-                                        ? "bg-slate-900 text-white border-slate-900"
-                                        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900",
+                                    "relative text-left px-4 py-3.5 transition-colors cursor-pointer",
+                                    active ? "bg-[#FAF9F5]" : "hover:bg-[#FAF9F5]/60",
                                 )}
                             >
-                                <span
-                                    className={cn(
-                                        "grid place-items-center size-4 rounded-full text-[8.5px] font-semibold shrink-0",
-                                        active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500",
+                                {active && (
+                                    <motion.span
+                                        layoutId="creatorCampaignStatusBar"
+                                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                        className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#18181B]"
+                                    />
+                                )}
+                                <span className="text-[11.5px] font-medium text-slate-500 flex items-center gap-1.5">
+                                    {"accent" in kpi && kpi.accent && (
+                                        <span className="size-1.5 rounded-full bg-emerald-500" />
                                     )}
-                                >
-                                    {memberInitials(m.name || m.email || "?")}
+                                    {kpi.label}
                                 </span>
-                                {m.name || m.email || "Member"}
-                                <span className={cn("font-mono text-[10.5px] tabular-nums", active ? "text-white/70" : "text-slate-400")}>
-                                    {count}
+                                <span className="text-[22px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none block mt-1.5">
+                                    {kpi.value.toLocaleString("en-IN")}
                                 </span>
+                                <span className="text-[11px] text-slate-400 block mt-1">{kpi.sub}</span>
                             </button>
                         );
                     })}
-                </div>
-            )}
+                </motion.section>
 
-            <SectionBar
-                label={status === "all" ? "All campaigns" : `${status[0].toUpperCase()}${status.slice(1)}`}
-                count={filtered.length + nativeCampaigns.length}
-            >
-                <SearchInput
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Search campaigns…"
-                    className="w-full sm:w-56"
-                />
+                {/* Master-only team strip */}
+                {access.canManage && teamMembers.length > 0 && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.22, delay: 0.04 }}
+                        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setMemberFilter("")}
+                            className={cn(
+                                "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border text-[11.5px] font-medium transition-colors shrink-0 cursor-pointer",
+                                memberFilter === ""
+                                    ? "bg-[#18181B] text-white border-[#18181B]"
+                                    : "bg-white text-slate-600 border-stone-200/90 hover:border-stone-300 hover:text-slate-950",
+                            )}
+                        >
+                            Everyone
+                            <span className={cn("font-mono text-[10.5px] tabular-nums", memberFilter === "" ? "text-zinc-300" : "text-slate-400")}>
+                                {campaigns.length}
+                            </span>
+                        </button>
+                        {teamMembers.map((m) => {
+                            const count = campaigns.filter((c) => {
+                                const ownerId = String(c.userId || (c as any).user_id || "");
+                                const memberId = String(m.user_id || "");
+                                return ownerId === memberId;
+                            }).length;
+                            const active = memberFilter === m.user_id;
+                            return (
+                                <button
+                                    key={m.user_id}
+                                    type="button"
+                                    title={`Campaigns owned by ${m.name || m.email || "member"}`}
+                                    onClick={() => setMemberFilter(active ? "" : m.user_id)}
+                                    className={cn(
+                                        "inline-flex items-center gap-1.5 h-7 pl-1 pr-2.5 rounded-full border text-[11.5px] font-medium transition-colors shrink-0 cursor-pointer",
+                                        active
+                                            ? "bg-[#18181B] text-white border-[#18181B]"
+                                            : "bg-white text-slate-600 border-stone-200/90 hover:border-stone-300 hover:text-slate-950",
+                                    )}
+                                >
+                                    <span
+                                        className={cn(
+                                            "grid place-items-center size-4 rounded-full text-[8.5px] font-semibold shrink-0",
+                                            active ? "bg-white/20 text-white" : "bg-stone-100 text-slate-500",
+                                        )}
+                                    >
+                                        {memberInitials(m.name || m.email || "?")}
+                                    </span>
+                                    {m.name || m.email || "Member"}
+                                    <span className={cn("font-mono text-[10.5px] tabular-nums", active ? "text-zinc-300" : "text-slate-400")}>
+                                        {count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </motion.div>
+                )}
 
-                <PopoverMenu align="end">
-                    <PopoverMenuTrigger asChild>
-                        <SelectButton
-                            icon={<FolderIcon className="w-3.5 h-3.5" />}
-                            label={activeFolder?.title ?? "All folders"}
-                        />
-                    </PopoverMenuTrigger>
-                    <PopoverMenuContent minWidth={200}>
-                        <PopoverMenuLabel>Folders</PopoverMenuLabel>
-                        <PopoverMenuItem
-                            onSelect={() => setFolder("")}
-                            selected={!folder}
-                        >
-                            All folders
-                        </PopoverMenuItem>
-                        {folders.map((f) => (
-                            <PopoverMenuItem
-                                key={f.id}
-                                onSelect={() => setFolder(folder === f.id ? "" : f.id)}
-                                icon={<span className="inline-block size-2 rounded-full" style={{ backgroundColor: f.color }} />}
-                                selected={folder === f.id}
-                            >
-                                {f.title}
-                            </PopoverMenuItem>
-                        ))}
-                        <PopoverMenuSeparator />
-                        <PopoverMenuItem
-                            onSelect={() => p.setFoldersEdit(true)}
-                            icon={<Settings2Icon className="w-3 h-3" />}
-                        >
-                            Manage folders
-                        </PopoverMenuItem>
-                    </PopoverMenuContent>
-                </PopoverMenu>
+                {/* Monkey AI Shortlist Banner (quiet hairline card, obsidian CTA so #FFE600 stays single per viewport) */}
+                {(() => {
+                    const raw = typeof window !== "undefined" ? sessionStorage.getItem("monkey_ai_launch_handles") : null;
+                    if (!raw) return null;
+                    let handles: string[] = [];
+                    try {
+                        handles = JSON.parse(raw);
+                    } catch {
+                        return null;
+                    }
+                    if (!Array.isArray(handles) || handles.length === 0) return null;
+                    return (
+                        <div className="p-3.5 rounded-xl bg-white border border-stone-200/90 flex items-center justify-between flex-wrap gap-3">
+                            <div className="min-w-0 space-y-0.5">
+                                <div className="text-xs font-semibold text-slate-950 flex items-center gap-2">
+                                    <span className="size-1.5 rounded-full bg-[#FFE600] ring-1 ring-black/15" />
+                                    <span>Monkey AI Shortlist Ready ({handles.length} creator{handles.length === 1 ? "" : "s"})</span>
+                                </div>
+                                <div className="text-[11.5px] text-slate-500 truncate max-w-2xl">
+                                    {handles.join(", ")}
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        navigator.clipboard?.writeText(handles.join(", "));
+                                        toast.success(`Copied ${handles.length} handles`);
+                                    }}
+                                    className="h-7 px-2.5 rounded-md border border-stone-200/90 bg-white hover:border-stone-400 text-xs font-medium text-slate-700 cursor-pointer transition-colors"
+                                >
+                                    Copy Handles
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setNewOpen(true)}
+                                    className="h-7 px-3 rounded-md bg-[#18181B] hover:bg-black text-white text-xs font-medium cursor-pointer transition-colors"
+                                >
+                                    Create Campaign
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        sessionStorage.removeItem("monkey_ai_launch_handles");
+                                        queryClient.invalidateQueries({ queryKey: ["creator_campaigns"] });
+                                    }}
+                                    className="text-xs text-slate-400 hover:text-slate-700 px-1 cursor-pointer"
+                                >
+                                    Dismiss
+                                </button>
+                            </div>
+                        </div>
+                    );
+                })()}
 
-                <PopoverMenu align="end">
-                    <PopoverMenuTrigger asChild>
-                        <SelectButton
-                            icon={<SendIcon className="w-3.5 h-3.5" />}
-                            label={KIND_LABEL[kind]}
-                        />
-                    </PopoverMenuTrigger>
-                    <PopoverMenuContent minWidth={180}>
-                        <PopoverMenuLabel>Type</PopoverMenuLabel>
-                        {(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => (
-                            <PopoverMenuItem key={k} selected={kind === k} onSelect={() => setKind(k)}>
-                                {KIND_LABEL[k]}
-                            </PopoverMenuItem>
-                        ))}
-                    </PopoverMenuContent>
-                </PopoverMenu>
-
-                <PopoverMenu align="end">
-                    <PopoverMenuTrigger asChild>
-                        <SelectButton
-                            icon={<FilterIcon className="w-3.5 h-3.5" />}
-                            label={
-                                sort === "newest"
-                                    ? "Newest"
-                                    : sort === "oldest"
-                                        ? "Oldest"
-                                        : "Name"
-                            }
-                        />
-                    </PopoverMenuTrigger>
-                    <PopoverMenuContent>
-                        <PopoverMenuLabel>Sort</PopoverMenuLabel>
-                        <PopoverMenuItem
-                            selected={sort === "newest"}
-                            onSelect={() => setSort("newest")}
-                        >
-                            Newest first
-                        </PopoverMenuItem>
-                        <PopoverMenuItem
-                            selected={sort === "oldest"}
-                            onSelect={() => setSort("oldest")}
-                        >
-                            Oldest first
-                        </PopoverMenuItem>
-                        <PopoverMenuItem
-                            selected={sort === "name"}
-                            onSelect={() => setSort("name")}
-                        >
-                            Name (A–Z)
-                        </PopoverMenuItem>
-                    </PopoverMenuContent>
-                </PopoverMenu>
-            </SectionBar>
-
-            <PageBody>
                 <AdvisorSummaryBar
                     surface="campaigns"
                     noun="campaign"
                     nounPlural="campaigns"
-                    className="mx-5 mt-3"
                 />
-                {campaignsData.isPending ? (
-                    <SkeletonRows />
-                ) : campaignsData.isError ? (
-                    <ErrorState
-                        message={
-                            campaignsData.error?.message ||
-                            "The request failed. The backend may be down or returning an error."
-                        }
-                        onRetry={() => campaignsData.refetch()}
-                        isRefetching={campaignsData.isFetching}
-                    />
-                ) : filtered.length === 0 && nativeCampaigns.length === 0 ? (
-                    campaigns.length === 0 ? (
-                        <EmptyBlock
-                            title="No campaigns yet"
-                            body="Create your first creator campaign to start collecting creator details."
-                            cta={
-                                <TopbarAction
-                                    icon={<PlusIcon className="w-3 h-3" />}
-                                    onClick={() => setNewOpen(true)}
-                                >
-                                    New campaign
-                                </TopbarAction>
-                            }
-                        />
-                    ) : (
-                        <EmptyBlock
-                            title={`No ${status} campaigns`}
-                            body={`Switch to “All” to see every sequence.`}
-                            cta={
-                                <TopbarAction onClick={() => setStatus("all")} variant="ghost">
-                                    Show all
-                                </TopbarAction>
-                            }
-                        />
-                    )
-                ) : (
-                    <div className="divide-y divide-slate-200/60">
-                        {filtered.map((c) => {
-                            const cstatus = (c.status ?? "draft").toLowerCase();
-                            const stateLabel = campaignDisplayLabel(c);
-                            const StateIcon =
-                                cstatus === "active" ? PauseIcon : PlayIcon;
-                            const rowOwner = ownerOf(c);
-                            const rowMember =
-                                access.canManage && rowOwner && rowOwner !== ownerUserId
-                                    ? memberByUserId.get(rowOwner)
-                                    : null;
-                            return (
-                                <Link
-                                    key={c.id}
-                                    to={`/app/creators/campaigns/${c.id}`}
-                                    className="group h-11 px-5 flex items-center gap-3 hover:bg-slate-50 transition-colors"
-                                >
-                                    {/* Fixed-width leading slot so every row's name aligns,
-                                        whatever state mark (loader or icon) sits in it. */}
-                                    <span className="shrink-0 w-3.5 flex items-center justify-center">
-                                        <CampaignStatusMark status={cstatus} idle={isIdleCampaign(c)} />
-                                    </span>
-                                    <span className="text-[12.5px] text-slate-900 font-medium truncate max-w-[40%]">
-                                        {c.name}
-                                    </span>
-                                    {rowMember && (
-                                        <span
-                                            title={`Owned by ${rowMember.name || rowMember.email || "member"}`}
-                                            className="grid place-items-center size-4 rounded-full bg-slate-100 text-slate-500 text-[8.5px] font-semibold shrink-0 ring-1 ring-slate-200/80"
-                                        >
-                                            {memberInitials(rowMember.name || rowMember.email || "?")}
-                                        </span>
-                                    )}
-                                    <span
-                                        className="font-mono text-[10.5px] text-slate-500 tabular-nums shrink-0 hidden sm:inline bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80"
-                                        title={`Full ID: ${c.id}`}
+
+                {/* Unified Hairline Campaign Ledger Card */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: 0.08, ease: "easeOut" }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden"
+                >
+                    {/* Ledger Toolbar */}
+                    <div className="px-5 py-3 border-b border-stone-200/80 flex items-center justify-between flex-wrap gap-2.5 bg-[#FAF9F5]/60">
+                        <div className="flex items-center gap-2">
+                            <h2 className="text-[13px] font-semibold text-slate-950">
+                                {status === "all" ? "All campaigns" : `${status[0].toUpperCase()}${status.slice(1)}`}
+                            </h2>
+                            <span className="text-[11.5px] font-mono text-slate-500 tabular-nums">
+                                {filtered.length + nativeCampaigns.length}
+                            </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <SearchInput
+                                value={query}
+                                onChange={setQuery}
+                                placeholder="Search campaigns…"
+                                className="w-full sm:w-56"
+                            />
+
+                            <PopoverMenu align="end">
+                                <PopoverMenuTrigger asChild>
+                                    <SelectButton
+                                        icon={<FolderIcon className="w-3.5 h-3.5" />}
+                                        label={activeFolder?.title ?? "All folders"}
+                                    />
+                                </PopoverMenuTrigger>
+                                <PopoverMenuContent minWidth={200}>
+                                    <PopoverMenuLabel>Folders</PopoverMenuLabel>
+                                    <PopoverMenuItem
+                                        onSelect={() => setFolder("")}
+                                        selected={!folder}
                                     >
-                                        {c.providerCampaignId ? `#${c.providerCampaignId}` : `#${c.id.replace(/^cmp_/, "").slice(-6)}`}
-                                    </span>
-                                    {isOneTimeCampaign(c) && (
-                                        <span
-                                            title="One-time email: a single message, no follow-ups"
-                                            className="inline-flex items-center gap-1 h-[18px] px-1.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200/60 text-[10px] font-medium uppercase tracking-[0.1em] shrink-0"
+                                        All folders
+                                    </PopoverMenuItem>
+                                    {folders.map((f) => (
+                                        <PopoverMenuItem
+                                            key={f.id}
+                                            onSelect={() => setFolder(folder === f.id ? "" : f.id)}
+                                            icon={<span className="inline-block size-2 rounded-full" style={{ backgroundColor: f.color }} />}
+                                            selected={folder === f.id}
                                         >
-                                            <SendIcon className="w-2.5 h-2.5" />
-                                            One-time
-                                        </span>
-                                    )}
-                                    {(() => {
-                                        const cs = statsFor(c);
-                                        return cs ? (
-                                            <span
-                                                title="Creator intake telemetry"
-                                                className="hidden md:inline-flex items-center gap-1.5 font-mono text-[10.5px] tabular-nums shrink-0 text-slate-500"
-                                            >
-                                                <span className="text-orange-600">{cs.formsOpenedCount ?? 0} opened</span>
-                                                <span className="text-blue-600">{cs.partiallyFilledCount ?? 0} filling</span>
-                                                <span className="text-emerald-600">{cs.completedCount ?? 0} enriched</span>
-                                            </span>
-                                        ) : null;
-                                    })()}
-                                    <AdvisorRowFlag findings={advisor.get(c.id)} subject={c.name} />
-                                    <CampaignFolderChips campaign={c} folders={folders} />
-                                    {c.description && (
-                                        <span className="text-[11.5px] text-slate-400 truncate hidden md:inline">
-                                            {c.description}
-                                        </span>
-                                    )}
-                                    <span className={cn("ml-auto text-[10px] uppercase tracking-[0.1em] font-medium shrink-0", campaignDisplayTone(c))}>
-                                        {stateLabel}
-                                    </span>
-                                    <span className="font-mono text-[10.5px] text-slate-400 tabular-nums items-center gap-1 shrink-0 hidden sm:flex">
-                                        <CalendarIcon className="w-3 h-3" />
-                                        {c.created_at
-                                            ? new Date(c.created_at).toLocaleDateString("en-US", {
-                                                month: "short",
-                                                day: "numeric",
-                                            })
-                                            : "—"}
-                                    </span>
-                                    <CampaignFolderMenu campaign={c} folders={folders} />
+                                            {f.title}
+                                        </PopoverMenuItem>
+                                    ))}
+                                    <PopoverMenuSeparator />
+                                    <PopoverMenuItem
+                                        onSelect={() => p.setFoldersEdit(true)}
+                                        icon={<Settings2Icon className="w-3 h-3" />}
+                                    >
+                                        Manage folders
+                                    </PopoverMenuItem>
+                                </PopoverMenuContent>
+                            </PopoverMenu>
+
+                            <PopoverMenu align="end">
+                                <PopoverMenuTrigger asChild>
+                                    <SelectButton
+                                        icon={<SendIcon className="w-3.5 h-3.5" />}
+                                        label={KIND_LABEL[kind]}
+                                    />
+                                </PopoverMenuTrigger>
+                                <PopoverMenuContent minWidth={180}>
+                                    <PopoverMenuLabel>Type</PopoverMenuLabel>
+                                    {(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => (
+                                        <PopoverMenuItem key={k} selected={kind === k} onSelect={() => setKind(k)}>
+                                            {KIND_LABEL[k]}
+                                        </PopoverMenuItem>
+                                    ))}
+                                </PopoverMenuContent>
+                            </PopoverMenu>
+
+                            <PopoverMenu align="end">
+                                <PopoverMenuTrigger asChild>
+                                    <SelectButton
+                                        icon={<FilterIcon className="w-3.5 h-3.5" />}
+                                        label={
+                                            sort === "newest"
+                                                ? "Newest"
+                                                : sort === "oldest"
+                                                    ? "Oldest"
+                                                    : "Name"
+                                        }
+                                    />
+                                </PopoverMenuTrigger>
+                                <PopoverMenuContent>
+                                    <PopoverMenuLabel>Sort</PopoverMenuLabel>
+                                    <PopoverMenuItem
+                                        selected={sort === "newest"}
+                                        onSelect={() => setSort("newest")}
+                                    >
+                                        Newest first
+                                    </PopoverMenuItem>
+                                    <PopoverMenuItem
+                                        selected={sort === "oldest"}
+                                        onSelect={() => setSort("oldest")}
+                                    >
+                                        Oldest first
+                                    </PopoverMenuItem>
+                                    <PopoverMenuItem
+                                        selected={sort === "name"}
+                                        onSelect={() => setSort("name")}
+                                    >
+                                        Name (A–Z)
+                                    </PopoverMenuItem>
+                                </PopoverMenuContent>
+                            </PopoverMenu>
+                        </div>
+                    </div>
+
+                    {/* Ledger Rows */}
+                    {campaignsData.isPending ? (
+                        <SkeletonRows />
+                    ) : campaignsData.isError ? (
+                        <ErrorState
+                            message={
+                                campaignsData.error?.message ||
+                                "The request failed. The backend may be down or returning an error."
+                            }
+                            onRetry={() => campaignsData.refetch()}
+                            isRefetching={campaignsData.isFetching}
+                        />
+                    ) : filtered.length === 0 && nativeCampaigns.length === 0 ? (
+                        campaigns.length === 0 ? (
+                            <EmptyBlock
+                                title="No campaigns yet"
+                                body="Create your first creator campaign to start collecting creator details."
+                                cta={
                                     <button
                                         type="button"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            toggleRow(c);
-                                        }}
-                                        disabled={
-                                            (cstatus === "active" && stopCampaign.isPending) ||
-                                            (cstatus !== "active" && startCampaign.isPending)
-                                        }
-                                        className={cn(
-                                            "size-6 rounded flex items-center justify-center transition-all shrink-0 disabled:opacity-30 cursor-pointer",
-                                            cstatus === "active"
-                                                ? "text-slate-400 hover:text-slate-900 hover:bg-slate-100 opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                                                : "text-slate-700 bg-amber-50 hover:bg-[#FFE600] hover:text-slate-950 border border-amber-200/60 opacity-100 shadow-2xs"
-                                        )}
-                                        aria-label={
-                                            cstatus === "active" ? "Pause campaign" : "Start campaign"
-                                        }
+                                        onClick={() => setNewOpen(true)}
+                                        className="h-8 px-3 rounded-md bg-[#18181B] hover:bg-black text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                                     >
-                                        <StateIcon className="w-3.5 h-3.5" />
+                                        <PlusIcon className="w-3 h-3" />
+                                        New campaign
                                     </button>
-                                    {access.isOwner && (
+                                }
+                            />
+                        ) : (
+                            <EmptyBlock
+                                title={`No ${status} campaigns`}
+                                body={`Switch to “All” to see every sequence.`}
+                                cta={
+                                    <TopbarAction onClick={() => setStatus("all")} variant="ghost">
+                                        Show all
+                                    </TopbarAction>
+                                }
+                            />
+                        )
+                    ) : (
+                        <div className="divide-y divide-stone-100">
+                            {filtered.map((c) => {
+                                const cstatus = (c.status ?? "draft").toLowerCase();
+                                const stateLabel = campaignDisplayLabel(c);
+                                const StateIcon = cstatus === "active" ? PauseIcon : PlayIcon;
+                                const rowOwner = ownerOf(c);
+                                const rowMember =
+                                    access.canManage && rowOwner && rowOwner !== ownerUserId
+                                        ? memberByUserId.get(rowOwner)
+                                        : null;
+                                return (
+                                    <Link
+                                        key={c.id}
+                                        to={`/app/creators/campaigns/${c.id}`}
+                                        className="group h-12 px-5 flex items-center gap-3 hover:bg-[#FAF9F5] transition-colors"
+                                    >
+                                        <span className="shrink-0 w-3.5 flex items-center justify-center">
+                                            <CampaignStatusMark status={cstatus} idle={isIdleCampaign(c)} />
+                                        </span>
+                                        <span className="text-[13px] text-slate-950 font-medium truncate max-w-[38%]">
+                                            {c.name}
+                                        </span>
+                                        {rowMember && (
+                                            <span
+                                                title={`Owned by ${rowMember.name || rowMember.email || "member"}`}
+                                                className="grid place-items-center size-4 rounded-full bg-stone-100 text-slate-600 text-[8.5px] font-semibold shrink-0 ring-1 ring-stone-200/90"
+                                            >
+                                                {memberInitials(rowMember.name || rowMember.email || "?")}
+                                            </span>
+                                        )}
+                                        <span
+                                            className="font-mono text-[10.5px] text-slate-500 tabular-nums shrink-0 hidden sm:inline bg-[#FAF9F5] px-1.5 py-0.5 rounded border border-stone-200/80"
+                                            title={`Full ID: ${c.id}`}
+                                        >
+                                            {c.providerCampaignId ? `#${c.providerCampaignId}` : `#${c.id.replace(/^cmp_/, "").slice(-6)}`}
+                                        </span>
+                                        {isOneTimeCampaign(c) && (
+                                            <span
+                                                title="One-time email: a single message, no follow-ups"
+                                                className="inline-flex items-center gap-1 h-[18px] px-1.5 rounded-full bg-[#FAF9F5] text-slate-600 border border-stone-200/80 text-[10px] font-medium uppercase tracking-[0.08em] shrink-0"
+                                            >
+                                                <SendIcon className="w-2.5 h-2.5" />
+                                                One-time
+                                            </span>
+                                        )}
+                                        {(() => {
+                                            const cs = statsFor(c);
+                                            return cs ? (
+                                                <span
+                                                    title="Creator intake telemetry"
+                                                    className="hidden md:inline-flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0 text-slate-500"
+                                                >
+                                                    <span>{cs.formsOpenedCount ?? 0} opened</span>
+                                                    <span className="text-stone-300">·</span>
+                                                    <span>{cs.partiallyFilledCount ?? 0} filling</span>
+                                                    <span className="text-stone-300">·</span>
+                                                    <span className="text-emerald-700 font-medium">{cs.completedCount ?? 0} enriched</span>
+                                                </span>
+                                            ) : null;
+                                        })()}
+                                        <AdvisorRowFlag findings={advisor.get(c.id)} subject={c.name} />
+                                        <CampaignFolderChips campaign={c} folders={folders} />
+                                        {c.description && (
+                                            <span className="text-[11.5px] text-slate-400 truncate hidden lg:inline">
+                                                {c.description}
+                                            </span>
+                                        )}
+                                        <span className={cn("ml-auto text-[10.5px] uppercase tracking-[0.08em] font-medium shrink-0", campaignDisplayTone(c))}>
+                                            {stateLabel}
+                                        </span>
+                                        <span className="font-mono text-[11px] text-slate-400 tabular-nums items-center gap-1 shrink-0 hidden sm:flex">
+                                            <CalendarIcon className="w-3 h-3" />
+                                            {c.created_at
+                                                ? new Date(c.created_at).toLocaleDateString("en-US", {
+                                                    month: "short",
+                                                    day: "numeric",
+                                                })
+                                                : "—"}
+                                        </span>
+                                        <CampaignFolderMenu campaign={c} folders={folders} />
                                         <button
                                             type="button"
                                             onClick={(e) => {
                                                 e.preventDefault();
                                                 e.stopPropagation();
-                                                actions.requestDelete(c);
+                                                toggleRow(c);
                                             }}
-                                            disabled={actions.deleting}
-                                            className="size-6 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0 disabled:opacity-30 cursor-pointer"
-                                            title="Delete campaign"
+                                            disabled={
+                                                (cstatus === "active" && stopCampaign.isPending) ||
+                                                (cstatus !== "active" && startCampaign.isPending)
+                                            }
+                                            className={cn(
+                                                "size-6 rounded flex items-center justify-center transition-all shrink-0 disabled:opacity-30 cursor-pointer",
+                                                cstatus === "active"
+                                                    ? "text-slate-400 hover:text-slate-950 hover:bg-stone-100 opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                                                    : "text-slate-700 bg-white hover:bg-[#18181B] hover:text-white border border-stone-200/90 opacity-100"
+                                            )}
+                                            aria-label={
+                                                cstatus === "active" ? "Pause campaign" : "Start campaign"
+                                            }
+                                        >
+                                            <StateIcon className="w-3.5 h-3.5" />
+                                        </button>
+                                        {access.isOwner && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    actions.requestDelete(c);
+                                                }}
+                                                disabled={actions.deleting}
+                                                className="size-6 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0 disabled:opacity-30 cursor-pointer"
+                                                title="Delete campaign"
+                                                aria-label="Delete campaign"
+                                            >
+                                                <Trash2Icon className="w-3.5 h-3.5" />
+                                            </button>
+                                        )}
+                                        <CampaignActionsMenu
+                                            campaign={c}
+                                            variant="row"
+                                            onToggle={() => toggleRow(c)}
+                                        />
+                                    </Link>
+                                );
+                            })}
+                            {nativeCampaigns.map((s: any) => {
+                                const nstatus = String(s.status || "draft").toLowerCase();
+                                const NIcon = nstatus === "active" ? PauseIcon : PlayIcon;
+                                return (
+                                    <Link
+                                        key={s.id}
+                                        to={`/app/creators/campaigns/${s.id}`}
+                                        className="group h-12 px-5 flex items-center gap-3 hover:bg-[#FAF9F5] transition-colors cursor-pointer"
+                                    >
+                                        <span className="shrink-0 w-3.5 flex items-center justify-center">
+                                            <CampaignStatusMark status={nstatus} />
+                                        </span>
+                                        <span className="text-[13px] text-slate-950 font-medium truncate max-w-[38%]">{s.name}</span>
+                                        <span
+                                            className="font-mono text-[10.5px] text-slate-500 tabular-nums shrink-0 hidden sm:inline bg-[#FAF9F5] px-1.5 py-0.5 rounded border border-stone-200/80"
+                                            title={`Full ID: ${s.id}`}
+                                        >
+                                            {s.smartleadCampaignId ? `#${s.smartleadCampaignId}` : `#${String(s.id).slice(-6)}`}
+                                        </span>
+                                        <span className="hidden md:inline-flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0 text-slate-500">
+                                            <span>{s.sentCount ?? 0} sent</span>
+                                            <span className="text-stone-300">·</span>
+                                            <span>{s.formsOpenedCount ?? 0} opened</span>
+                                            <span className="text-stone-300">·</span>
+                                            <span>{s.partiallyFilledCount ?? 0} filling</span>
+                                            <span className="text-stone-300">·</span>
+                                            <span className="text-emerald-700 font-medium">{s.completedCount ?? 0} enriched</span>
+                                        </span>
+                                        <span className={cn("ml-auto text-[10.5px] uppercase tracking-[0.08em] font-medium shrink-0", statusTone(nstatus))}>
+                                            {nstatus === "completed" ? "Finished" : nstatus}
+                                        </span>
+                                        <span className="font-mono text-[11px] text-slate-400 tabular-nums items-center gap-1 shrink-0 hidden sm:flex">
+                                            <CalendarIcon className="w-3 h-3" />
+                                            {s.createdAt ? new Date(s.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                toggleNative(s);
+                                            }}
+                                            disabled={nativeBusyId === s.id}
+                                            className="size-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-950 hover:bg-stone-100 transition-all shrink-0 disabled:opacity-30 cursor-pointer"
+                                            aria-label={nstatus === "active" ? "Pause campaign" : "Start campaign"}
+                                        >
+                                            <NIcon className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                deleteNative(s);
+                                            }}
+                                            disabled={nativeBusyId === s.id}
+                                            className="size-6 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0 disabled:opacity-30 cursor-pointer"
                                             aria-label="Delete campaign"
                                         >
                                             <Trash2Icon className="w-3.5 h-3.5" />
                                         </button>
-                                    )}
-                                    <CampaignActionsMenu
-                                        campaign={c}
-                                        variant="row"
-                                        onToggle={() => toggleRow(c)}
-                                    />
-                                </Link>
-                            );
-                        })}
-                        {nativeCampaigns.map((s: any) => {
-                            const nstatus = String(s.status || "draft").toLowerCase();
-                            const NIcon = nstatus === "active" ? PauseIcon : PlayIcon;
-                            return (
-                                <Link
-                                    key={s.id}
-                                    to={`/app/creators/campaigns/${s.id}`}
-                                    className="group h-11 px-5 flex items-center gap-3 hover:bg-slate-50 transition-colors cursor-pointer"
-                                >
-                                    <span className="shrink-0 w-3.5 flex items-center justify-center">
-                                        <CampaignStatusMark status={nstatus} />
-                                    </span>
-                                    <span className="text-[12.5px] text-slate-900 font-medium truncate max-w-[40%]">{s.name}</span>
-                                    <span
-                                        className="font-mono text-[10.5px] text-slate-500 tabular-nums shrink-0 hidden sm:inline bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80"
-                                        title={`Full ID: ${s.id}`}
-                                    >
-                                        {s.smartleadCampaignId ? `#${s.smartleadCampaignId}` : `#${String(s.id).slice(-6)}`}
-                                    </span>
-                                    <span className="hidden md:inline-flex items-center gap-1.5 font-mono text-[10.5px] tabular-nums shrink-0 text-slate-500">
-                                        <span>{s.sentCount ?? 0} dispatched</span>
-                                        <span className="text-orange-600">{s.formsOpenedCount ?? 0} opened</span>
-                                        <span className="text-blue-600">{s.partiallyFilledCount ?? 0} filling</span>
-                                        <span className="text-emerald-600">{s.completedCount ?? 0} enriched</span>
-                                    </span>
-                                    <span className={cn("ml-auto text-[10px] uppercase tracking-[0.1em] font-medium shrink-0", statusTone(nstatus))}>
-                                        {nstatus === "completed" ? "Finished" : nstatus}
-                                    </span>
-                                    <span className="font-mono text-[10.5px] text-slate-400 tabular-nums items-center gap-1 shrink-0 hidden sm:flex">
-                                        <CalendarIcon className="w-3 h-3" />
-                                        {s.createdAt ? new Date(s.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            toggleNative(s);
-                                        }}
-                                        disabled={nativeBusyId === s.id}
-                                        className="size-6 rounded flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-all shrink-0 disabled:opacity-30 cursor-pointer"
-                                        aria-label={nstatus === "active" ? "Pause campaign" : "Start campaign"}
-                                    >
-                                        <NIcon className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            deleteNative(s);
-                                        }}
-                                        disabled={nativeBusyId === s.id}
-                                        className="size-6 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0 disabled:opacity-30 cursor-pointer"
-                                        aria-label="Delete campaign"
-                                    >
-                                        <Trash2Icon className="w-3.5 h-3.5" />
-                                    </button>
-                                </Link>
-                            );
-                        })}
-                    </div>
-                )}
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    )}
+                </motion.section>
             </PageBody>
 
             <NewCreatorCampaignDialog

@@ -14,6 +14,7 @@
 
 import React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { motion } from "framer-motion";
 import { ChevronLeftIcon, InboxIcon } from "lucide-react";
 
 import { ConversationList } from "@/components/app/unibox/ConversationList";
@@ -403,6 +404,32 @@ export default function UniboxPage() {
     }
   }, [scope, overviewData]);
 
+  const quickScopes = React.useMemo(
+    () => [
+      { id: "all", label: "All", scope: { kind: "all" } as UniboxScope, count: overviewData?.total, dot: null as string | null },
+      {
+        id: "unread",
+        label: "Unread",
+        scope: { kind: "unread" } as UniboxScope,
+        count: overviewData?.unread,
+        dot: (overviewData?.unread ?? 0) > 0 ? "bg-[#FFE600]" : "bg-stone-300",
+      },
+      {
+        id: "awaiting",
+        label: "Awaiting reply",
+        scope: { kind: "awaiting" } as UniboxScope,
+        count: overviewData?.awaiting_reply,
+        dot: (overviewData?.awaiting_reply ?? 0) > 0 ? "bg-amber-500" : null,
+      },
+      { id: "today", label: "Today", scope: { kind: "today" } as UniboxScope, count: overviewData?.today, dot: null as string | null },
+      { id: "snoozed", label: "Snoozed", scope: { kind: "snoozed" } as UniboxScope, count: overviewData?.snoozed, dot: null as string | null },
+      { id: "scheduled", label: "Scheduled", scope: { kind: "scheduled" } as UniboxScope, count: overviewData?.scheduled_pending, dot: null as string | null },
+    ],
+    [overviewData],
+  );
+
+  const activeQuickScopeId = scope.kind;
+
   if (!canAccess) {
     return <NoAccess feature="the unified inbox" permissionLabel="Use unified inbox" />;
   }
@@ -420,7 +447,7 @@ export default function UniboxPage() {
         "Snooze any thread to clear it from the inbox until later",
       ]}
     >
-      <div className="flex flex-col h-full bg-white">
+      <div className="flex flex-col h-full bg-[#FAF9F5]">
         <UniboxHeader
           scopeLabel={scopeLabel}
           onClearScope={() => setScope({ kind: "all" })}
@@ -436,6 +463,72 @@ export default function UniboxPage() {
           currentUser={user}
         />
 
+        {/* Quick Scope Command Strip with Framer Motion sliding Obsidian pill */}
+        <div className="h-10 px-4 border-b border-stone-200/90 bg-white/95 flex items-center justify-between gap-3 shrink-0 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1">
+            {quickScopes.map((item) => {
+              const isActive = activeQuickScopeId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setScope(item.scope)}
+                  className={cn(
+                    "relative h-7 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[12px] transition-colors whitespace-nowrap cursor-pointer",
+                    isActive
+                      ? "text-white font-medium"
+                      : "text-stone-600 hover:text-stone-950 hover:bg-[#FAF9F5]",
+                  )}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="unibox-quick-scope-pill"
+                      className="absolute inset-0 rounded-lg bg-[#111113]"
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    {item.dot && (
+                      <span
+                        className={cn(
+                          "w-1.5 h-1.5 rounded-full shrink-0",
+                          isActive && item.id === "unread" ? "bg-[#FFE600]" : item.dot,
+                        )}
+                      />
+                    )}
+                    <span>{item.label}</span>
+                    {typeof item.count === "number" && (
+                      <span
+                        className={cn(
+                          "text-[11px] tabular-nums font-semibold tracking-tight",
+                          isActive ? "text-[#FFE600]" : "text-stone-400",
+                        )}
+                      >
+                        {item.count.toLocaleString()}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden xl:flex items-center gap-3 text-[11px] text-stone-400 shrink-0">
+            <span className="inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded bg-[#FAF9F5] border border-stone-200/90 font-mono text-[10px] text-stone-600">
+                J/K
+              </kbd>
+              <span>Navigate</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 rounded bg-[#FAF9F5] border border-stone-200/90 font-mono text-[10px] text-stone-600">
+                R
+              </kbd>
+              <span>Reply</span>
+            </span>
+          </div>
+        </div>
+
         <ScopeSheet
           open={scopeSheetOpen}
           setOpen={setScopeSheetOpen}
@@ -444,21 +537,27 @@ export default function UniboxPage() {
         />
 
         <div className="flex-1 min-h-0 flex">
-          <aside className="hidden lg:flex w-[220px] shrink-0 h-full">
+          <aside className="hidden lg:flex w-[224px] shrink-0 h-full border-r border-stone-200/90 bg-[#FAF9F5]/80">
             <ScopeRail scope={scope} onChange={setScope} />
           </aside>
 
           {scope.kind === "scheduled" ? (
             // Scheduled scope takes the full right side — a
             // queued send has no thread context to load.
-            <div className="flex-1 min-w-0 flex flex-col overflow-hidden border-l border-slate-200">
+            <motion.div
+              key="scheduled-pane"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="flex-1 min-w-0 flex flex-col overflow-hidden bg-white"
+            >
               <ScheduledList />
-            </div>
+            </motion.div>
           ) : (
             <>
               <div
                 className={cn(
-                  "w-full md:w-[360px] shrink-0 border-r border-slate-200 overflow-hidden flex-col",
+                  "w-full md:w-[368px] shrink-0 border-r border-stone-200/90 bg-white overflow-hidden flex-col",
                   urlThread ? "hidden md:flex" : "flex",
                 )}
               >
@@ -474,7 +573,7 @@ export default function UniboxPage() {
 
               <div
                 className={cn(
-                  "flex-1 min-w-0 overflow-hidden flex-col",
+                  "flex-1 min-w-0 overflow-hidden flex-col bg-[#FAF9F5]/60",
                   urlThread ? "flex" : "hidden md:flex",
                 )}
               >
@@ -483,33 +582,90 @@ export default function UniboxPage() {
                     <button
                       type="button"
                       onClick={() => goTo({ threadId: null })}
-                      className="md:hidden flex items-center gap-1 px-3 h-10 shrink-0 border-b border-slate-200 text-[13px] font-medium text-slate-600 hover:text-slate-900 active:bg-slate-50"
+                      className="md:hidden flex items-center gap-1 px-3 h-10 shrink-0 border-b border-stone-200/90 bg-white text-[13px] font-medium text-stone-700 hover:text-stone-950 active:bg-[#FAF9F5]"
                     >
                       <ChevronLeftIcon className="w-4 h-4" />
                       Inbox
                     </button>
-                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <motion.div
+                      key={urlThread}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                      className="flex-1 min-h-0 flex flex-col overflow-hidden bg-white"
+                    >
                       {/* Keyed: the list is what has to survive a thread
                           change, the reader is what has to start clean, so a
                           half-typed reply never follows you to the next
                           conversation. */}
                       <ThreadView key={urlThread} threadId={urlThread} />
-                    </div>
+                    </motion.div>
                   </>
                 ) : (
-                  <div className="flex-1 flex items-center justify-center">
-                    <div className="text-center px-5">
-                      <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
-                        <InboxIcon className="w-4 h-4" />
+                  <div className="flex-1 flex items-center justify-center p-6">
+                    <motion.div
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                      className="relative overflow-hidden w-full max-w-md rounded-2xl bg-[#111113] border border-white/10 p-6 text-white shadow-sm"
+                    >
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#FFE600]/[0.12] blur-3xl"
+                      />
+                      <div className="relative z-10">
+                        <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-stone-400 font-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FFE600]" />
+                          <InboxIcon className="w-3.5 h-3.5 text-stone-400" />
+                          <span>Unified Inbox · {scopeLabel}</span>
+                        </div>
+                        <h2 className="mt-2.5 font-editorial text-[24px] font-normal tracking-tight text-white leading-tight">
+                          Select a conversation
+                        </h2>
+                        <p className="mt-1.5 text-[12.5px] text-stone-400 leading-relaxed">
+                          Pick a thread from the list to read history, reply, or snooze. Each thread opens at a clean shareable URL.
+                        </p>
+
+                        <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] grid grid-cols-3 divide-x divide-white/10 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => setScope({ kind: "unread" })}
+                            className="p-3 text-left hover:bg-white/[0.05] transition-colors cursor-pointer"
+                          >
+                            <div className="text-[10.5px] uppercase tracking-wider text-stone-400">Unread</div>
+                            <div className="mt-1 text-[18px] font-semibold tracking-tight tabular-nums text-[#FFE600]">
+                              {(overviewData?.unread ?? 0).toLocaleString()}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setScope({ kind: "awaiting" })}
+                            className="p-3 text-left hover:bg-white/[0.05] transition-colors cursor-pointer"
+                          >
+                            <div className="text-[10.5px] uppercase tracking-wider text-stone-400">Awaiting</div>
+                            <div className="mt-1 text-[18px] font-semibold tracking-tight tabular-nums text-white">
+                              {(overviewData?.awaiting_reply ?? 0).toLocaleString()}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setScope({ kind: "today" })}
+                            className="p-3 text-left hover:bg-white/[0.05] transition-colors cursor-pointer"
+                          >
+                            <div className="text-[10.5px] uppercase tracking-wider text-stone-400">Today</div>
+                            <div className="mt-1 text-[18px] font-semibold tracking-tight tabular-nums text-white">
+                              {(overviewData?.today ?? 0).toLocaleString()}
+                            </div>
+                          </button>
+                        </div>
+
+                        <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-stone-500 font-mono">
+                          <span>J / K navigate</span>
+                          <span>R reply</span>
+                          <span>E archive</span>
+                        </div>
                       </div>
-                      <p className="text-[12.5px] font-medium text-slate-700">
-                        Select a conversation
-                      </p>
-                      <p className="text-[11.5px] text-slate-400 mt-1 max-w-[34ch] leading-relaxed">
-                        Pick a thread from the list. It opens in the URL path so
-                        you can share or refresh.
-                      </p>
-                    </div>
+                    </motion.div>
                   </div>
                 )}
               </div>

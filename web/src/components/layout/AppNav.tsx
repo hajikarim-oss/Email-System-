@@ -67,6 +67,8 @@ import AdvisorNavBadge from "@/components/app/advisor/AdvisorNavBadge";
 import type { AdvisorSurface } from "@/lib/api/models/app/advisor/Advisor";
 import { UserNav } from "./UserNav";
 import { Logo } from "@/components/svg";
+import { motion } from "framer-motion";
+import { TBM_SPRING } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
 
 // Stable (module-level) empty contacts search so the sidebar's contact-count
@@ -232,17 +234,24 @@ function NavRow({ item }: { item: NavItem }) {
             to={item.url}
             title={planBadge ? `${item.title} · ${planBadge.label} plan` : undefined}
             className={cn(
-                "group mx-2 flex items-center gap-2.5 px-2.5 h-7 rounded-md text-[12.5px] transition-colors duration-100",
+                "group relative mx-2 flex items-center gap-2.5 px-2.5 h-7 rounded-md text-[12.5px] transition-colors duration-100",
                 active
-                    ? "bg-[#18181B] text-white font-medium shadow-xs"
+                    ? "text-white font-medium"
                     : locked
                         ? "text-slate-400 hover:text-slate-700 hover:bg-stone-200/50"
                         : "text-slate-600 hover:text-slate-900 hover:bg-stone-200/60",
             )}
         >
+            {active && (
+                <motion.span
+                    layoutId="tbmSidebarActivePill"
+                    transition={TBM_SPRING}
+                    className="absolute inset-0 rounded-md bg-[#111113] shadow-xs"
+                />
+            )}
             <item.icon
                 className={cn(
-                    "w-[14px] h-[14px] shrink-0 transition-colors",
+                    "relative z-10 w-[14px] h-[14px] shrink-0 transition-colors",
                     active
                         ? "text-[#FFE600]"
                         : locked
@@ -254,15 +263,17 @@ function NavRow({ item }: { item: NavItem }) {
             {/* min-w-0 lets the label shrink/truncate so the count cluster (and its
                 separator) is never pushed off the row — longer labels like
                 "Campaigns"/"Accounts" used to clip it at narrower widths. */}
-            <span className="truncate flex-1 min-w-0">{item.title}</span>
-            {item.advisorSurface && !locked && <AdvisorNavBadge surface={item.advisorSurface} />}
-            {item.indicator === "campaigns" && !locked && <CampaignActivity />}
-            {item.indicator === "accounts" && !locked && <MailboxActivity />}
-            {item.indicator === "tasks" && !locked && <TasksActivity />}
-            {item.indicator === "meetings" && !locked && <MeetingsActivity />}
-            {item.indicator === "contacts" && !locked && <ContactsActivity />}
-            {item.indicator === "deals" && !locked && <DealsActivity />}
-            {item.indicator === "pipelines" && !locked && <PipelinesActivity />}
+            <span className="relative z-10 truncate flex-1 min-w-0">{item.title}</span>
+            <span className="relative z-10 inline-flex items-center">
+                {item.advisorSurface && !locked && <AdvisorNavBadge surface={item.advisorSurface} />}
+                {item.indicator === "campaigns" && !locked && <CampaignActivity />}
+                {item.indicator === "accounts" && !locked && <MailboxActivity />}
+                {item.indicator === "tasks" && !locked && <TasksActivity />}
+                {item.indicator === "meetings" && !locked && <MeetingsActivity />}
+                {item.indicator === "contacts" && !locked && <ContactsActivity />}
+                {item.indicator === "deals" && !locked && <DealsActivity />}
+                {item.indicator === "pipelines" && !locked && <PipelinesActivity />}
+            </span>
             {item.indicator === "templates" && !locked && <TemplatesActivity />}
             {item.indicator === "analytics" && !locked && <AnalyticsActivity />}
             {item.indicator === "apikeys" && !locked && <ApiKeysActivity />}

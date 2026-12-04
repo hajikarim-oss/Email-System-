@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import {
     SearchIcon,
     FilterIcon,
@@ -27,22 +28,6 @@ import toast from "react-hot-toast";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { authHeaders } from "@/lib/api/standaloneMock";
 import CreatorDetailDrawer from "./CreatorDetailDrawer";
-
-// Category badge color schemes
-const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-    Skincare: { bg: "bg-pink-50 dark:bg-pink-950/40", text: "text-pink-700 dark:text-pink-300", border: "border-pink-200 dark:border-pink-800" },
-    Fashion: { bg: "bg-purple-50 dark:bg-purple-950/40", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800" },
-    "Food Blogger": { bg: "bg-amber-50 dark:bg-amber-950/40", text: "text-amber-800 dark:text-amber-300", border: "border-amber-200 dark:border-amber-800" },
-    "Chef / Home Chef": { bg: "bg-orange-50 dark:bg-orange-950/40", text: "text-orange-700 dark:text-orange-300", border: "border-orange-200 dark:border-orange-800" },
-    Tech: { bg: "bg-blue-50 dark:bg-blue-950/40", text: "text-blue-700 dark:text-blue-300", border: "border-blue-200 dark:border-blue-800" },
-    "Appliance Reviewer": { bg: "bg-teal-50 dark:bg-teal-950/40", text: "text-teal-700 dark:text-teal-300", border: "border-teal-200 dark:border-teal-800" },
-    Finance: { bg: "bg-emerald-50 dark:bg-emerald-950/40", text: "text-emerald-700 dark:text-emerald-300", border: "border-emerald-200 dark:border-emerald-800" },
-    "Trading & Stock Market": { bg: "bg-emerald-50 dark:bg-emerald-950/40", text: "text-emerald-800 dark:text-emerald-300", border: "border-emerald-200 dark:border-emerald-800" },
-    Fitness: { bg: "bg-red-50 dark:bg-red-950/40", text: "text-red-700 dark:text-red-300", border: "border-red-200 dark:border-red-800" },
-    Education: { bg: "bg-indigo-50 dark:bg-indigo-950/40", text: "text-indigo-700 dark:text-indigo-300", border: "border-indigo-200 dark:border-indigo-800" },
-    Lifestyle: { bg: "bg-violet-50 dark:bg-violet-950/40", text: "text-violet-700 dark:text-violet-300", border: "border-violet-200 dark:border-violet-800" },
-    Infotainment: { bg: "bg-cyan-50 dark:bg-cyan-950/40", text: "text-cyan-700 dark:text-cyan-300", border: "border-cyan-200 dark:border-cyan-800" },
-};
 
 export default function CreatorsTable() {
     const [creators, setCreators] = useState<any[]>([]);
@@ -401,376 +386,401 @@ export default function CreatorsTable() {
     const totalPages = Math.ceil(total / limit);
 
     return (
-        <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-[#121212]">
-            {/* Topbar: Header Title & Stats Strip */}
-            <div className="px-5 py-4 border-b border-slate-200/80 dark:border-zinc-800 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                            <span>Creator Scouting &amp; Intelligence Database</span>
-                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FFE600] text-slate-900">
-                                4-Tier Live Harvester
-                            </span>
+        <div className="flex-1 flex flex-col min-h-0 bg-[#FAF9F5]">
+            {/* Crisp Editorial Executive Header */}
+            <div className="px-5 py-3.5 border-b border-stone-200/90 bg-white flex items-center justify-between flex-wrap gap-3 shrink-0">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                        <h1 className="font-editorial text-[22px] md:text-[24px] font-normal tracking-tight text-slate-950 leading-none">
+                            Creators Database
                         </h1>
-                        <p className="text-xs text-slate-500 pt-0.5">
-                            Search 6,445+ scouted creators, live-scout any Instagram Reel/Profile URL or Brand, auto-store contacts &amp; fetch insights on demand.
-                        </p>
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border border-stone-200/90 bg-[#FAF9F5] text-slate-600 tabular-nums">
+                            <span className="size-1.5 rounded-full bg-emerald-500" />
+                            {facets.overview.total.toLocaleString()} indexed
+                        </span>
                     </div>
+                    <p className="text-[12px] text-slate-500 mt-1">
+                        Verified Indian creator roster · live-scout any Instagram handle, Reel URL, or brand on demand
+                    </p>
+                </div>
 
-                    <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        onClick={() => setScoutPanelOpen(!scoutPanelOpen)}
+                        className={`h-8 px-3 rounded-md border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                            scoutPanelOpen
+                                ? "bg-[#18181B] text-white border-[#18181B]"
+                                : "bg-white text-slate-700 border-stone-200/90 hover:border-stone-400"
+                        }`}
+                    >
+                        <SparklesIcon className="w-3.5 h-3.5" />
+                        <span>{scoutPanelOpen ? "Hide Live Scout" : "Live Scout"}</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setBatchModalOpen(true)}
+                        className="h-8 px-2.5 rounded-md border border-stone-200/90 bg-white text-slate-700 hover:border-stone-400 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <UploadIcon className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Batch Ingest</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            fetchCreators();
+                            fetchFacets();
+                        }}
+                        className="h-8 px-2.5 rounded-md border border-stone-200/90 bg-white text-slate-700 hover:border-stone-400 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <RefreshCcwIcon className={`w-3.5 h-3.5 text-slate-500 ${loading ? "animate-spin" : ""}`} />
+                        <span>Refresh</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={exportCsv}
+                        className="h-8 px-3 rounded-md border border-stone-200/90 bg-white text-slate-700 hover:border-stone-400 text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                        <DownloadIcon className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Export CSV</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => launchCampaignWithCreators()}
+                        className="h-8 px-3 rounded-md bg-[#FFE600] hover:bg-[#F2DC00] text-slate-950 border border-black/10 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums"
+                    >
+                        <SendIcon className="w-3.5 h-3.5" />
+                        <span>{selectedIds.size > 0 ? `Campaign (${selectedIds.size})` : "New Campaign"}</span>
+                    </button>
+                </div>
+            </div>
+
+            {/* Unified KPI Strip + Collapsible Live Scout + Streamlined Command & Filter Bar */}
+            <div className="px-5 py-3.5 border-b border-stone-200/90 bg-[#FAF9F5] space-y-3 shrink-0">
+                {/* Collapsible Live Creator Scout Panel */}
+                <AnimatePresence>
+                    {scoutPanelOpen && (
+                        <motion.div
+                            initial={{ opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            transition={{ duration: 0.2 }}
+                            className="p-4 rounded-2xl border border-stone-200/90 bg-white space-y-3"
+                        >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <div>
+                                    <h2 className="text-[13px] font-semibold text-slate-950 flex items-center gap-1.5">
+                                        <SparklesIcon className="w-3.5 h-3.5 text-slate-600" />
+                                        <span>Live Instagram + Google Reel Scout</span>
+                                    </h2>
+                                    <p className="text-[11.5px] text-slate-500 mt-0.5">
+                                        Paste any @handle, Reel URL, or search any brand across 15,117+ DB brands to discover and auto-store verified Indian creators.
+                                    </p>
+                                </div>
+                                <div className="inline-flex items-center gap-0.5 rounded-lg border border-stone-200/90 bg-[#FAF9F5] p-0.5 text-[11px]">
+                                    {[
+                                        { id: "both" as const, label: "Instagram + Google" },
+                                        { id: "instagram" as const, label: "Instagram" },
+                                        { id: "google" as const, label: "Google Reels" },
+                                    ].map((mode) => (
+                                        <button
+                                            key={mode.id}
+                                            type="button"
+                                            onClick={() => setScoutSearchEngine(mode.id)}
+                                            className={`px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer ${
+                                                scoutSearchEngine === mode.id
+                                                    ? "bg-[#18181B] text-white"
+                                                    : "text-slate-600 hover:text-slate-950"
+                                            }`}
+                                        >
+                                            {mode.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+                                <div className="md:col-span-4">
+                                    <label className="text-[11px] font-medium text-slate-600 block mb-1">
+                                        Instagram @Handle, Profile URL, or Reel URL
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={scoutInput}
+                                        onChange={(e) => setScoutInput(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") runLiveScout();
+                                        }}
+                                        placeholder="e.g. @itistanyasingh or instagram.com/reel/..."
+                                        className="w-full h-8 px-3 rounded-md border border-stone-200/90 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-stone-400"
+                                    />
+                                </div>
+                                <div className="md:col-span-4 relative">
+                                    <label className="text-[11px] font-medium text-slate-600 flex items-center justify-between mb-1">
+                                        <span>Brand / Keyword (15,117+ DB Brands)</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={scoutBrand}
+                                        onFocus={() => setBrandDropdownOpen(true)}
+                                        onBlur={() => setTimeout(() => setBrandDropdownOpen(false), 180)}
+                                        onChange={(e) => {
+                                            setScoutBrand(e.target.value);
+                                            setBrandDropdownOpen(true);
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                                setBrandDropdownOpen(false);
+                                                runLiveScout();
+                                            }
+                                        }}
+                                        placeholder="Search DB brands or type any new brand..."
+                                        className="w-full h-8 px-3 rounded-md border border-stone-200/90 bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-stone-400"
+                                    />
+                                    {brandDropdownOpen && (dbBrandSuggestions.length > 0 || scoutBrand.trim()) && (
+                                        <div className="absolute z-40 left-0 right-0 top-full mt-1 max-h-60 overflow-y-auto rounded-xl border border-stone-200/90 bg-white shadow-lg divide-y divide-stone-100 text-xs">
+                                            {scoutBrand.trim() && !dbBrandSuggestions.some((b) => b.name.toLowerCase() === scoutBrand.trim().toLowerCase()) && (
+                                                <button
+                                                    type="button"
+                                                    onMouseDown={(e) => {
+                                                        e.preventDefault();
+                                                        setBrandDropdownOpen(false);
+                                                        runLiveScout({ customBrand: scoutBrand.trim() });
+                                                    }}
+                                                    className="w-full px-3 py-2 text-left hover:bg-[#FAF9F5] flex items-center justify-between gap-2 cursor-pointer"
+                                                >
+                                                    <span className="font-semibold text-slate-950">
+                                                        Scout New Brand: &ldquo;{scoutBrand.trim()}&rdquo;
+                                                    </span>
+                                                    <span className="text-[10.5px] text-slate-500 font-medium">
+                                                        Live IG + Google
+                                                    </span>
+                                                </button>
+                                            )}
+                                            {dbBrandSuggestions.map((b) => (
+                                                <button
+                                                    key={b.name}
+                                                    type="button"
+                                                    onMouseDown={(e) => {
+                                                        e.preventDefault();
+                                                        setScoutBrand(b.name);
+                                                        setBrandDropdownOpen(false);
+                                                    }}
+                                                    className="w-full px-3 py-1.5 text-left hover:bg-[#FAF9F5] flex items-center justify-between gap-2 cursor-pointer"
+                                                >
+                                                    <div className="truncate">
+                                                        <span className="font-medium text-slate-900">{b.name}</span>
+                                                        {b.domain && (
+                                                            <span className="ml-1.5 text-[10.5px] text-slate-400">({b.domain})</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-2 shrink-0 text-[10.5px] tabular-nums">
+                                                        {b.creatorCount > 0 && (
+                                                            <span className="text-emerald-700 font-medium">
+                                                                {b.creatorCount} creators
+                                                            </span>
+                                                        )}
+                                                        {b.totalContacts > 0 && (
+                                                            <span className="text-slate-400">
+                                                                {b.totalContacts} contacts
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="md:col-span-2">
+                                    <label className="text-[11px] font-medium text-slate-600 block mb-1">
+                                        Vertical Category
+                                    </label>
+                                    <select
+                                        value={scoutCategory}
+                                        onChange={(e) => setScoutCategory(e.target.value)}
+                                        className="w-full h-8 px-2.5 rounded-md border border-stone-200/90 bg-white text-xs font-medium text-slate-800 cursor-pointer"
+                                    >
+                                        {[
+                                            "Skincare",
+                                            "Beauty",
+                                            "Fashion",
+                                            "Lifestyle",
+                                            "Tech",
+                                            "Food Blogger",
+                                            "Chef / Home Chef",
+                                            "Fitness",
+                                            "Finance",
+                                            "Trading & Stock Market",
+                                            "Health",
+                                            "Doctor",
+                                            "Traveller",
+                                            "Appliance Reviewer",
+                                            "Haircare",
+                                            "Men's Grooming",
+                                            "Fragrance",
+                                            "Jewellery & Accessories",
+                                            "Home Decor",
+                                            "Comedy",
+                                            "Gaming",
+                                            "Education",
+                                            "AI & Productivity",
+                                            "Business & Startup",
+                                            "Family & Parenting",
+                                            "Pet Parent",
+                                            "Sports",
+                                            "Automotive (Cars)",
+                                            "Automotive (Bikes)",
+                                            "Podcast",
+                                            "Infotainment",
+                                        ].map((catName) => (
+                                            <option key={catName} value={catName}>
+                                                {catName}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="md:col-span-2">
+                                    <button
+                                        type="button"
+                                        disabled={isScouting}
+                                        onClick={() => runLiveScout()}
+                                        className="w-full h-8 px-3 rounded-md bg-[#18181B] hover:bg-black text-white text-xs font-medium flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors"
+                                    >
+                                        <SparklesIcon className={`w-3.5 h-3.5 text-[#FFE600] ${isScouting ? "animate-spin" : ""}`} />
+                                        <span>{isScouting ? "Scouting..." : "Scout & Store"}</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {isScouting && scoutStepText && (
+                                <div className="flex items-center gap-2 text-xs text-slate-700 bg-[#FAF9F5] px-3 py-2 rounded-lg border border-stone-200/90">
+                                    <RefreshCcwIcon className="w-3.5 h-3.5 animate-spin text-slate-600 shrink-0" />
+                                    <span className="font-medium">{scoutStepText}</span>
+                                </div>
+                            )}
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {/* Unified Hairline 5-KPI Strip */}
+                <motion.section
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, ease: "easeOut" }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/70"
+                >
+                    {[
+                        {
+                            id: "all",
+                            label: "Total Scouted",
+                            value: facets.overview.total,
+                            active: category === "all" && intakeStatus === "all" && channel === "all" && source === "all",
+                            onClick: () => {
+                                setCategory("all");
+                                setIntakeStatus("all");
+                                setChannel("all");
+                                setSource("all");
+                                setPage(1);
+                            },
+                        },
+                        {
+                            id: "email",
+                            label: "Email Ready",
+                            value: facets.overview.emailReady,
+                            active: channel === "email",
+                            onClick: () => {
+                                setChannel(channel === "email" ? "all" : "email");
+                                setPage(1);
+                            },
+                        },
+                        {
+                            id: "phone",
+                            label: "WhatsApp / Phone",
+                            value: facets.overview.whatsappReady,
+                            tone: "text-emerald-700",
+                            active: channel === "phone",
+                            onClick: () => {
+                                setChannel(channel === "phone" ? "all" : "phone");
+                                setPage(1);
+                            },
+                        },
+                        {
+                            id: "enriched",
+                            label: "100% Enriched",
+                            value: facets.overview.enriched,
+                            active: intakeStatus === "COMPLETED",
+                            onClick: () => {
+                                setIntakeStatus(intakeStatus === "COMPLETED" ? "all" : "COMPLETED");
+                                setPage(1);
+                            },
+                        },
+                        {
+                            id: "referred",
+                            label: "Referred & New",
+                            value: facets.overview.referredCount ?? 0,
+                            active: source === "referred",
+                            onClick: () => {
+                                setSource(source === "referred" ? "all" : "referred");
+                                setCategory("all");
+                                setIntakeStatus("all");
+                                setPage(1);
+                            },
+                        },
+                    ].map((kpi) => (
                         <button
+                            key={kpi.id}
                             type="button"
-                            onClick={() => setScoutPanelOpen(!scoutPanelOpen)}
-                            className={`h-8 px-3 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                                scoutPanelOpen
-                                    ? "bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900"
-                                    : "bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800"
+                            onClick={kpi.onClick}
+                            className={`relative text-left px-4 py-3 transition-colors cursor-pointer ${
+                                kpi.active ? "bg-[#FAF9F5]" : "hover:bg-[#FAF9F5]/60"
                             }`}
                         >
-                            <SparklesIcon className="w-3.5 h-3.5" />
-                            <span>{scoutPanelOpen ? "Hide Live Scout" : "Live Scout & Auto-Store"}</span>
+                            {kpi.active && (
+                                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#18181B]" />
+                            )}
+                            <span className="text-[11px] font-medium text-slate-500 block">{kpi.label}</span>
+                            <span className={`text-[20px] font-semibold tracking-tight tabular-nums leading-tight block mt-0.5 ${kpi.tone || "text-slate-950"}`}>
+                                {kpi.value.toLocaleString("en-IN")}
+                            </span>
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => setBatchModalOpen(true)}
-                            className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-                        >
-                            <UploadIcon className="w-3.5 h-3.5" />
-                            <span>Batch Ingest URLs</span>
-                        </button>
-                        <button
-                            onClick={() => {
-                                fetchCreators();
-                                fetchFacets();
-                            }}
-                            className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-                        >
-                            <RefreshCcwIcon className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                            <span>Refresh</span>
-                        </button>
-                        <button
-                            onClick={exportCsv}
-                            className="h-8 px-3 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-                        >
-                            <DownloadIcon className="w-3.5 h-3.5" />
-                            <span>Export CSV</span>
-                        </button>
-                        <button
-                            onClick={() => launchCampaignWithCreators()}
-                            className="h-8 px-3 rounded-md bg-[#FFE600] hover:bg-[#F2DC00] text-slate-950 border border-black/10 text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer"
-                        >
-                            <SendIcon className="w-3.5 h-3.5" />
-                            <span>{selectedIds.size > 0 ? `Campaign (${selectedIds.size})` : "New Campaign"}</span>
-                        </button>
-                    </div>
-                </div>
+                    ))}
+                </motion.section>
 
-                {/* Live Creator Scout & Auto-Store Command Bar */}
-                {scoutPanelOpen && (
-                    <div className="p-4 rounded-xl border border-purple-200 dark:border-purple-900/60 bg-gradient-to-r from-purple-50/60 via-white to-amber-50/40 dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-900 space-y-3 shadow-2xs">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div>
-                                <h2 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                    <SparklesIcon className="w-3.5 h-3.5 text-purple-600" />
-                                    <span>Unified Instagram Search + Google Reel Search Engine (15,117+ Contacts DB Brands + Any New Brand)</span>
-                                </h2>
-                                <p className="text-[11px] text-slate-500">
-                                    Paste any @handle / Reel URL, or search any Brand (from our 15,117-brand Contacts DB or any brand-new company) across Instagram &amp; Google. Automatically filters out official brand store accounts and saves human Indian creators.
-                                </p>
-                            </div>
-                            {/* Search Engine Mode Selector: Instagram + Google | Instagram Search | Google Reel Search */}
-                            <div className="flex items-center gap-1 rounded-lg border border-purple-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-0.5 text-[11px]">
-                                {[
-                                    { id: "both" as const, label: "⚡ Instagram + Google" },
-                                    { id: "instagram" as const, label: "📸 Instagram Search" },
-                                    { id: "google" as const, label: "🔎 Google Reel Search" },
-                                ].map((mode) => (
-                                    <button
-                                        key={mode.id}
-                                        type="button"
-                                        onClick={() => setScoutSearchEngine(mode.id)}
-                                        className={`px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer ${
-                                            scoutSearchEngine === mode.id
-                                                ? "bg-purple-600 text-white shadow-2xs"
-                                                : "text-slate-600 dark:text-zinc-400 hover:text-slate-900"
-                                        }`}
-                                    >
-                                        {mode.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-                            <div className="md:col-span-4">
-                                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 block mb-1">
-                                    Instagram @Handle, Profile URL, or Reel URL
-                                </label>
-                                <input
-                                    type="text"
-                                    value={scoutInput}
-                                    onChange={(e) => setScoutInput(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Enter") runLiveScout();
-                                    }}
-                                    placeholder="e.g. @itistanyasingh or https://www.instagram.com/reel/DeecVUIyqsk/"
-                                    className="w-full h-8 px-3 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs focus:outline-none focus:ring-1 focus:ring-purple-600"
-                                />
-                            </div>
-                            <div className="md:col-span-4 relative">
-                                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 flex items-center justify-between mb-1">
-                                    <span>Brand / Keyword (15,117+ Contacts DB or Any New Brand)</span>
-                                    <span className="text-[9.5px] text-purple-600 font-medium">Dynamic • No Exclusions</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    value={scoutBrand}
-                                    onFocus={() => setBrandDropdownOpen(true)}
-                                    onBlur={() => setTimeout(() => setBrandDropdownOpen(false), 180)}
-                                    onChange={(e) => {
-                                        setScoutBrand(e.target.value);
-                                        setBrandDropdownOpen(true);
-                                    }}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Enter") {
-                                            setBrandDropdownOpen(false);
-                                            runLiveScout();
-                                        }
-                                    }}
-                                    placeholder="Search 15,117+ DB brands or type ANY new brand..."
-                                    className="w-full h-8 px-3 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs focus:outline-none focus:ring-1 focus:ring-purple-600"
-                                />
-                                {brandDropdownOpen && (dbBrandSuggestions.length > 0 || scoutBrand.trim()) && (
-                                    <div className="absolute z-40 left-0 right-0 top-full mt-1 max-h-60 overflow-y-auto rounded-lg border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg divide-y divide-slate-100 dark:divide-zinc-800 text-xs">
-                                        {scoutBrand.trim() && !dbBrandSuggestions.some((b) => b.name.toLowerCase() === scoutBrand.trim().toLowerCase()) && (
-                                            <button
-                                                type="button"
-                                                onMouseDown={(e) => {
-                                                    e.preventDefault();
-                                                    setBrandDropdownOpen(false);
-                                                    runLiveScout({ customBrand: scoutBrand.trim() });
-                                                }}
-                                                className="w-full px-3 py-2 text-left hover:bg-purple-50 dark:hover:bg-purple-950/40 flex items-center justify-between gap-2 cursor-pointer"
-                                            >
-                                                <span className="font-semibold text-purple-700 dark:text-purple-300">
-                                                    ✨ Scout New Brand: &ldquo;{scoutBrand.trim()}&rdquo;
-                                                </span>
-                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200 font-medium">
-                                                    Live IG + Google
-                                                </span>
-                                            </button>
-                                        )}
-                                        {dbBrandSuggestions.map((b) => (
-                                            <button
-                                                key={b.name}
-                                                type="button"
-                                                onMouseDown={(e) => {
-                                                    e.preventDefault();
-                                                    setScoutBrand(b.name);
-                                                    setBrandDropdownOpen(false);
-                                                }}
-                                                className="w-full px-3 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center justify-between gap-2 cursor-pointer"
-                                            >
-                                                <div className="truncate">
-                                                    <span className="font-semibold text-slate-900 dark:text-white">{b.name}</span>
-                                                    {b.domain && (
-                                                        <span className="ml-1.5 text-[10px] text-slate-400">({b.domain})</span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
-                                                    {b.creatorCount > 0 && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
-                                                            {b.creatorCount} creators
-                                                        </span>
-                                                    )}
-                                                    {b.totalContacts > 0 && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                                                            {b.totalContacts} contacts in DB
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                            <div className="md:col-span-2">
-                                <label className="text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 block mb-1">
-                                    Vertical Category
-                                </label>
-                                <select
-                                    value={scoutCategory}
-                                    onChange={(e) => setScoutCategory(e.target.value)}
-                                    className="w-full h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium cursor-pointer"
-                                >
-                                    {[
-                                        "Skincare",
-                                        "Beauty",
-                                        "Fashion",
-                                        "Lifestyle",
-                                        "Tech",
-                                        "Food Blogger",
-                                        "Chef / Home Chef",
-                                        "Fitness",
-                                        "Finance",
-                                        "Trading & Stock Market",
-                                        "Health",
-                                        "Doctor",
-                                        "Traveller",
-                                        "Appliance Reviewer",
-                                        "Haircare",
-                                        "Men's Grooming",
-                                        "Fragrance",
-                                        "Jewellery & Accessories",
-                                        "Home Decor",
-                                        "Comedy",
-                                        "Gaming",
-                                        "Education",
-                                        "AI & Productivity",
-                                        "Business & Startup",
-                                        "Family & Parenting",
-                                        "Pet Parent",
-                                        "Sports",
-                                        "Automotive (Cars)",
-                                        "Automotive (Bikes)",
-                                        "Podcast",
-                                        "Infotainment",
-                                    ].map((catName) => (
-                                        <option key={catName} value={catName}>
-                                            {catName}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="md:col-span-2">
+                {/* Streamlined Unified Search & Filter Surface */}
+                <div className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden divide-y divide-stone-100">
+                    {/* Row A: Search, Brand, Category, City + Actions */}
+                    <div className="p-3 grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
+                        <div className="md:col-span-3 relative">
+                            <SearchIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                                type="text"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" && search.trim()) {
+                                        setDebouncedSearch(search.trim());
+                                        setPage(1);
+                                    }
+                                }}
+                                placeholder="Search @handle, IG URL, niche..."
+                                className="w-full h-8 pl-8 pr-7 rounded-md border border-stone-200/90 bg-[#FAF9F5]/60 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-stone-400"
+                            />
+                            {search && (
                                 <button
                                     type="button"
-                                    disabled={isScouting}
-                                    onClick={() => runLiveScout()}
-                                    className="w-full h-8 px-3 rounded-md bg-slate-900 hover:bg-black text-white dark:bg-white dark:text-slate-900 text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-2xs"
+                                    onClick={() => {
+                                        setSearch("");
+                                        setDebouncedSearch("");
+                                        setPage(1);
+                                    }}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                                 >
-                                    <SparklesIcon className={`w-3.5 h-3.5 ${isScouting ? "animate-spin" : ""}`} />
-                                    <span>{isScouting ? "Scouting..." : "Scout & Store"}</span>
+                                    <XIcon className="w-3 h-3" />
                                 </button>
-                            </div>
+                            )}
                         </div>
 
-                        {isScouting && scoutStepText && (
-                            <div className="flex items-center gap-2 text-xs text-purple-800 dark:text-purple-300 bg-purple-100/70 dark:bg-purple-950/50 px-3 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800">
-                                <RefreshCcwIcon className="w-3.5 h-3.5 animate-spin text-purple-600 shrink-0" />
-                                <span className="font-medium">{scoutStepText}</span>
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {/* StatStrip with 1-click filter shortcuts */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
-                    <div
-                        onClick={() => {
-                            setCategory("all");
-                            setIntakeStatus("all");
-                            setChannel("all");
-                            setSource("all");
-                            setPage(1);
-                        }}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                            category === "all" && intakeStatus === "all" && channel === "all" && source === "all"
-                                ? "border-slate-400 bg-white shadow-2xs"
-                                : "border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-900/50 hover:border-slate-300"
-                        }`}
-                    >
-                        <span className="text-[11px] font-medium text-slate-500 block">Total Scouted Talent</span>
-                        <span className="text-lg font-bold text-slate-900 dark:text-white">
-                            {facets.overview.total.toLocaleString()}
-                        </span>
-                    </div>
-
-                    <div
-                        onClick={() => {
-                            setChannel("email");
-                            setPage(1);
-                        }}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                            channel === "email"
-                                ? "border-blue-400 bg-blue-50/50 shadow-2xs"
-                                : "border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-900/50 hover:border-slate-300"
-                        }`}
-                    >
-                        <span className="text-[11px] font-medium text-slate-500 block">Email Outreach Ready</span>
-                        <span className="text-lg font-bold text-slate-900 dark:text-white">
-                            {facets.overview.emailReady.toLocaleString()}
-                        </span>
-                    </div>
-
-                    <div
-                        onClick={() => {
-                            setChannel("phone");
-                            setPage(1);
-                        }}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                            channel === "phone"
-                                ? "border-emerald-400 bg-emerald-50/50 shadow-2xs"
-                                : "border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-900/50 hover:border-slate-300"
-                        }`}
-                    >
-                        <span className="text-[11px] font-medium text-slate-500 block">WhatsApp / Phone Ready</span>
-                        <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                            {facets.overview.whatsappReady.toLocaleString()}
-                        </span>
-                    </div>
-
-                    <div
-                        onClick={() => {
-                            setIntakeStatus(intakeStatus === "COMPLETED" ? "all" : "COMPLETED");
-                            setPage(1);
-                        }}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                            intakeStatus === "COMPLETED"
-                                ? "border-purple-400 bg-purple-50/50 shadow-2xs"
-                                : "border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-900/50 hover:border-purple-300"
-                        }`}
-                    >
-                        <span className="text-[11px] font-medium text-slate-500 block">100% Enriched Roster</span>
-                        <span className="text-lg font-bold text-[#5E43EC]">
-                            {facets.overview.enriched.toLocaleString()}
-                        </span>
-                    </div>
-
-                    <div
-                        onClick={() => {
-                            setSource(source === "referred" ? "all" : "referred");
-                            setCategory("all");
-                            setIntakeStatus("all");
-                            setPage(1);
-                        }}
-                        className={`p-3 rounded-xl border transition-all cursor-pointer ${
-                            source === "referred"
-                                ? "border-amber-500 bg-amber-50/80 dark:bg-amber-950/50 shadow-2xs ring-1 ring-amber-400"
-                                : "border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-900/50 hover:border-amber-300"
-                        }`}
-                    >
-                        <span className="text-[11px] font-medium text-amber-700 dark:text-amber-400 flex items-center justify-between">
-                            <span>Referred & New Talent</span>
-                            <span className="text-[9px] bg-amber-200/90 text-amber-950 font-bold px-1.5 py-0.2 rounded-full">NEW</span>
-                        </span>
-                        <span className="text-lg font-bold text-amber-600 dark:text-amber-400">
-                            {(facets.overview.referredCount ?? 0).toLocaleString()}
-                        </span>
-                    </div>
-                </div>
-
-                {/* Unified Quick Command Bar (Brand, IG URL / @Handle / Keyword, Category, City + DB Filter / Scout Live) */}
-                <div className="p-3 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-900/50">
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-                        {/* Brand Name with 15,117+ DB Brands Autocomplete */}
                         <div className="md:col-span-3 relative">
-                            <div className="flex items-center justify-between mb-1">
-                                <label className="text-[10.5px] font-semibold text-slate-700 dark:text-zinc-300">
-                                    Brand Name (DB or Any New Brand)
-                                </label>
-                                <span className="text-[9.5px] text-slate-400">15,117+ DB Brands</span>
-                            </div>
                             <input
                                 type="text"
                                 value={scoutBrand}
@@ -781,11 +791,11 @@ export default function CreatorsTable() {
                                     setBrandFilter(e.target.value.trim() || "all");
                                     setPage(1);
                                 }}
-                                placeholder="e.g. Atomberg, Nykaa, Hyphen..."
-                                className="w-full h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                                placeholder="Brand (e.g. Nykaa, Atomberg)..."
+                                className="w-full h-8 px-2.5 rounded-md border border-stone-200/90 bg-[#FAF9F5]/60 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-stone-400"
                             />
                             {brandDropdownOpen && dbBrandSuggestions.length > 0 && (
-                                <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg shadow-lg max-h-48 overflow-y-auto py-1">
+                                <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-stone-200/90 rounded-xl shadow-lg max-h-48 overflow-y-auto py-1">
                                     {dbBrandSuggestions.map((b) => (
                                         <button
                                             key={b.name}
@@ -796,10 +806,10 @@ export default function CreatorsTable() {
                                                 setBrandDropdownOpen(false);
                                                 setPage(1);
                                             }}
-                                            className="w-full px-2.5 py-1.5 text-left text-xs hover:bg-slate-50 dark:hover:bg-zinc-800 flex items-center justify-between gap-2 cursor-pointer"
+                                            className="w-full px-3 py-1.5 text-left text-xs hover:bg-[#FAF9F5] flex items-center justify-between gap-2 cursor-pointer"
                                         >
-                                            <span className="font-medium text-slate-800 dark:text-zinc-200 truncate">{b.name}</span>
-                                            <span className="text-[10px] text-slate-400 shrink-0">
+                                            <span className="font-medium text-slate-900 truncate">{b.name}</span>
+                                            <span className="text-[10.5px] text-slate-400 shrink-0 tabular-nums">
                                                 {b.creatorCount > 0 ? `${b.creatorCount} creators` : `${b.totalContacts} contacts`}
                                             </span>
                                         </button>
@@ -808,53 +818,14 @@ export default function CreatorsTable() {
                             )}
                         </div>
 
-                        {/* Creator Keyword, Niche, @Handle or Instagram URL */}
-                        <div className="md:col-span-3">
-                            <label className="text-[10.5px] font-semibold text-slate-700 dark:text-zinc-300 block mb-1">
-                                Creator Keyword, @Handle or IG URL
-                            </label>
-                            <div className="relative">
-                                <input
-                                    type="text"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Enter" && search.trim()) {
-                                            setDebouncedSearch(search.trim());
-                                            setPage(1);
-                                        }
-                                    }}
-                                    placeholder="e.g. @anshuffle, instagram.com/..., skincare"
-                                    className="w-full h-8 pl-2.5 pr-7 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
-                                />
-                                {search && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setSearch("");
-                                            setDebouncedSearch("");
-                                            setPage(1);
-                                        }}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                                    >
-                                        <XIcon className="w-3 h-3" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Vertical Category */}
                         <div className="md:col-span-2">
-                            <label className="text-[10.5px] font-semibold text-slate-700 dark:text-zinc-300 block mb-1">
-                                Vertical Category
-                            </label>
                             <select
                                 value={category}
                                 onChange={(e) => {
                                     setCategory(e.target.value);
                                     setPage(1);
                                 }}
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-800 dark:text-zinc-200 cursor-pointer"
+                                className="w-full h-8 px-2 rounded-md border border-stone-200/90 bg-[#FAF9F5]/60 text-xs font-medium text-slate-800 cursor-pointer focus:outline-none focus:bg-white focus:border-stone-400"
                             >
                                 <option value="all">All Categories</option>
                                 {(facets.categories || []).map((cat: any) => (
@@ -865,11 +836,7 @@ export default function CreatorsTable() {
                             </select>
                         </div>
 
-                        {/* City / Region */}
                         <div className="md:col-span-2">
-                            <label className="text-[10.5px] font-semibold text-slate-700 dark:text-zinc-300 block mb-1">
-                                City / Region (Optional)
-                            </label>
                             <input
                                 type="text"
                                 value={cityFilter === "all" ? "" : cityFilter}
@@ -877,12 +844,11 @@ export default function CreatorsTable() {
                                     setCityFilter(e.target.value.trim() || "all");
                                     setPage(1);
                                 }}
-                                placeholder="e.g. Mumbai, Delhi, Bangalore"
-                                className="w-full h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-900"
+                                placeholder="City (Mumbai, Delhi...)"
+                                className="w-full h-8 px-2.5 rounded-md border border-stone-200/90 bg-[#FAF9F5]/60 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-stone-400"
                             />
                         </div>
 
-                        {/* DB Filter + Scout Live Buttons */}
                         <div className="md:col-span-2 flex items-center gap-1.5">
                             <button
                                 type="button"
@@ -891,9 +857,9 @@ export default function CreatorsTable() {
                                     setPage(1);
                                     fetchCreators();
                                 }}
-                                className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-slate-50 text-slate-700 dark:text-zinc-200 text-xs font-medium shrink-0 cursor-pointer"
+                                className="h-8 px-2.5 rounded-md border border-stone-200/90 bg-white hover:border-stone-400 text-slate-700 text-xs font-medium shrink-0 cursor-pointer transition-colors"
                             >
-                                DB Filter
+                                Filter
                             </button>
                             <button
                                 type="button"
@@ -906,409 +872,423 @@ export default function CreatorsTable() {
                                         customCategory: category !== "all" ? category : undefined,
                                     });
                                 }}
-                                className="flex-1 h-8 px-2.5 rounded-md bg-slate-900 hover:bg-black text-white dark:bg-white dark:text-slate-900 text-xs font-semibold flex items-center justify-center gap-1 shadow-2xs disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                                className="flex-1 h-8 px-2.5 rounded-md bg-[#18181B] hover:bg-black text-white text-xs font-medium flex items-center justify-center gap-1 disabled:opacity-50 cursor-pointer whitespace-nowrap transition-colors"
                             >
                                 <SparklesIcon className={`w-3.5 h-3.5 text-[#FFE600] ${isScouting ? "animate-spin" : ""}`} />
                                 <span>{isScouting ? "Scouting..." : "Scout Live"}</span>
                             </button>
                         </div>
                     </div>
-                </div>
 
-                {/* Horizontal Quick Category & Status Pills */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-1 no-scrollbar text-xs">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setCategory("all");
-                            setIntakeStatus("all");
-                            setSource("all");
-                            setPage(1);
-                        }}
-                        className={`px-3 py-1 rounded-full font-medium shrink-0 transition-all cursor-pointer ${
-                            category === "all" && intakeStatus === "all" && source === "all"
-                                ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-semibold shadow-2xs"
-                                : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-200"
-                        }`}
-                    >
-                        All ({facets.overview.total})
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setSource(source === "referred" ? "all" : "referred");
-                            setCategory("all");
-                            setIntakeStatus("all");
-                            setPage(1);
-                        }}
-                        className={`px-3 py-1 rounded-full font-semibold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer ${
-                            source === "referred"
-                                ? "bg-amber-500 text-slate-950 font-bold shadow-2xs ring-2 ring-amber-400/50"
-                                : "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100"
-                        }`}
-                    >
-                        <span>🤝 Referred Talent ({facets.overview.referredCount ?? 0})</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setIntakeStatus(intakeStatus === "COMPLETED" ? "all" : "COMPLETED");
-                            setCategory("all");
-                            setSource("all");
-                            setPage(1);
-                        }}
-                        className={`px-3 py-1 rounded-full font-semibold shrink-0 transition-all flex items-center gap-1 cursor-pointer ${
-                            intakeStatus === "COMPLETED"
-                                ? "bg-emerald-600 text-white shadow-2xs"
-                                : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
-                        }`}
-                    >
-                        <SparklesIcon className="w-3 h-3" />
-                        <span>⚡ 100% Enriched ({facets.overview.enriched})</span>
-                    </button>
-
-                    {facets.categories.slice(0, 14).map((cat: any) => {
-                        const isSelected = category === cat.category;
-                        return (
-                            <button
-                                key={cat.category}
-                                type="button"
-                                onClick={() => {
-                                    setCategory(isSelected ? "all" : cat.category);
-                                    setIntakeStatus("all");
-                                    if (/instagram\.com\/|^@/i.test(search.trim())) {
-                                        setSearch("");
-                                    }
-                                    setPage(1);
-                                }}
-                                className={`px-3 py-1 rounded-full font-medium shrink-0 transition-all cursor-pointer ${
-                                    isSelected
-                                        ? "bg-[#5E43EC] text-white shadow-2xs font-semibold"
-                                        : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-200"
-                                }`}
-                            >
-                                {cat.category} ({cat.count})
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-
-            {/* Smart Compact Filter Bar (Zero Duplicates, Collapsible Advanced Filters Tray) */}
-            <div className="px-5 py-2.5 border-b border-slate-200/80 dark:border-zinc-800 flex flex-col gap-2 bg-white dark:bg-[#121212]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                        {/* Follower Tier Segmented Control */}
-                        <div className="flex items-center gap-0.5 border border-slate-200 dark:border-zinc-700 rounded-md p-0.5 bg-slate-50 dark:bg-zinc-900 text-xs font-medium">
-                            {[
-                                { key: "all", label: "All Tiers" },
-                                { key: "nano", label: "Nano (<10k)" },
-                                { key: "micro", label: "Micro (10k-50k)" },
-                                { key: "mid", label: "Mid (50k-200k)" },
-                                { key: "macro", label: "Macro (200k-1M)" },
-                                { key: "mega", label: "Mega (1M+)" },
-                            ].map((t) => (
-                                <button
-                                    key={t.key}
-                                    onClick={() => {
-                                        setTier(t.key);
-                                        setPage(1);
-                                    }}
-                                    className={`px-2 py-1 rounded text-[11px] transition-colors cursor-pointer ${
-                                        tier === t.key
-                                            ? "bg-white dark:bg-zinc-800 text-slate-900 dark:text-white font-semibold shadow-2xs"
-                                            : "text-slate-500 hover:text-slate-800"
-                                    }`}
-                                >
-                                    {t.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        {/* Channel Filter */}
-                        <select
-                            value={channel}
-                            onChange={(e) => {
-                                setChannel(e.target.value);
-                                setPage(1);
-                            }}
-                            className="h-8 px-2.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-zinc-300 cursor-pointer"
-                        >
-                            <option value="all">All Channels</option>
-                            <option value="email">Has Email ({facets.overview.emailReady})</option>
-                            <option value="phone">Has WhatsApp ({facets.overview.whatsappReady})</option>
-                            <option value="dual">Dual Ready (Email + Phone)</option>
-                        </select>
-
-                        {/* Smart Collapsible Advanced Filters Button */}
-                        {(() => {
-                            const advCount = [
-                                subGenre !== "all",
-                                languageFilter !== "all",
-                                agencyFilter !== "all",
-                                source !== "all",
-                                intakeStatus !== "all",
-                            ].filter(Boolean).length;
-                            return (
-                                <button
-                                    type="button"
-                                    onClick={() => setMoreFiltersOpen((v) => !v)}
-                                    className={`h-8 px-2.5 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                                        moreFiltersOpen || advCount > 0
-                                            ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900 shadow-2xs"
-                                            : "border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 hover:bg-slate-50"
-                                    }`}
-                                >
-                                    <FilterIcon className="w-3.5 h-3.5" />
-                                    <span>More Filters</span>
-                                    {advCount > 0 && (
-                                        <span className="px-1.5 py-0.2 rounded-full bg-[#FFE600] text-slate-950 text-[10px] font-bold">
-                                            {advCount}
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })()}
-
-                        {/* Smart Multi-Signal Verified Indian Creators Toggle */}
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setVerifiedIndianOnly(!verifiedIndianOnly);
-                                setPage(1);
-                            }}
-                            title="Filters using implicit Indian signals (+91 WhatsApp, Indian D2C brands, cities, .in domains, Indic/Hinglish) and excludes official brand store accounts"
-                            className={`h-8 px-2.5 rounded-md border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                                verifiedIndianOnly
-                                    ? "bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 shadow-2xs"
-                                    : "bg-white text-slate-600 border-slate-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-700"
-                            }`}
-                        >
-                        <span>🇮🇳 Verified Indian Creators</span>
-                        {verifiedIndianOnly && <CheckIcon className="w-3 h-3 text-emerald-600" />}
-                    </button>
-                </div>
-
-                    {/* Sort selector */}
-                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <span>Sort:</span>
-                        <button
-                            onClick={() => {
-                                if (sortBy === "default") setSortBy("followersCount");
-                                else if (sortBy === "followersCount") setSortBy("fullName");
-                                else setSortBy("default");
-                            }}
-                            className="font-medium text-slate-900 dark:text-white hover:underline cursor-pointer"
-                        >
-                            {sortBy === "default" ? "⚡ Enriched First" : sortBy === "followersCount" ? "Followers" : "Name"}
-                        </button>
-                        <button
-                            onClick={() => setReverse(!reverse)}
-                            className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                            title="Toggle sort direction"
-                        >
-                            {reverse ? "↑" : "↓"}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Active Filter Chips (1-click remove for EVERY active filter including Tier, Category, Channel & Search) */}
-                {(tier !== "all" || category !== "all" || channel !== "all" || subGenre !== "all" || languageFilter !== "all" || agencyFilter !== "all" || source !== "all" || intakeStatus !== "all" || cityFilter !== "all" || brandFilter !== "all") && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <span className="text-slate-400 font-medium">Active:</span>
-                        {tier !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-medium">
-                                Tier: {tier}
-                                <button type="button" onClick={() => { setTier("all"); setPage(1); }} className="hover:text-rose-400 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {category !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#5E43EC]/10 text-[#5E43EC] border border-[#5E43EC]/30 font-medium">
-                                Category: {category}
-                                <button type="button" onClick={() => { setCategory("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {channel !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-medium">
-                                Channel: {channel}
-                                <button type="button" onClick={() => { setChannel("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {brandFilter !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-medium">
-                                Brand: {brandFilter}
-                                <button type="button" onClick={() => { setBrandFilter("all"); setScoutBrand(""); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {subGenre !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 font-medium">
-                                Sub-Niche: {subGenre}
-                                <button type="button" onClick={() => { setSubGenre("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {languageFilter !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 font-medium">
-                                Language: {languageFilter}
-                                <button type="button" onClick={() => { setLanguageFilter("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {cityFilter !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 font-medium">
-                                📍 {cityFilter}
-                                <button type="button" onClick={() => { setCityFilter("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {agencyFilter !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 font-medium">
-                                Agency: {agencyFilter}
-                                <button type="button" onClick={() => { setAgencyFilter("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {source !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-medium">
-                                Source: {source}
-                                <button type="button" onClick={() => { setSource("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        {intakeStatus !== "all" && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 font-medium">
-                                Status: {intakeStatus}
-                                <button type="button" onClick={() => { setIntakeStatus("all"); setPage(1); }} className="hover:text-rose-600 cursor-pointer">×</button>
-                            </span>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setBrandFilter("all");
-                                setScoutBrand("");
-                                setCategory("all");
-                                setSubGenre("all");
-                                setLanguageFilter("all");
-                                setCityFilter("all");
-                                setAgencyFilter("all");
-                                setSource("all");
-                                setIntakeStatus("all");
-                                setChannel("all");
-                                setTier("all");
-                                setPage(1);
-                            }}
-                            className="text-slate-500 hover:text-slate-900 dark:hover:text-white underline ml-1 cursor-pointer"
-                        >
-                            Clear all
-                        </button>
-                    </div>
-                )}
-
-                {/* Collapsible Smart 5-Column Advanced Filters Tray */}
-                {moreFiltersOpen && (
-                    <div className="p-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-900/50 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                        <div>
-                            <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                                Sub-Category / Micro-Niche
-                            </label>
-                            <select
-                                value={subGenre}
-                                onChange={(e) => { setSubGenre(e.target.value); setPage(1); }}
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
-                            >
-                                <option value="all">All Sub-Categories</option>
-                                {(facets.subGenres || []).map((sg: any) => (
-                                    <option key={sg.subGenre} value={sg.subGenre}>
-                                        {sg.subGenre} ({sg.count})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                                Language &amp; Diaspora
-                            </label>
-                            <select
-                                value={languageFilter}
-                                onChange={(e) => { setLanguageFilter(e.target.value); setPage(1); }}
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
-                            >
-                                <option value="all">All Languages &amp; Diaspora</option>
-                                {["English", "Hindi", "Hinglish", "Tamil", "Telugu", "Kannada", "Malayalam", "Marathi", "Bengali", "Punjabi", "Gujarati", "Odia", "Assamese", "Indian Diaspora"].map((lang) => {
-                                    const found = (facets.languages || []).find((l: any) => l.language?.toLowerCase() === lang.toLowerCase());
+                    {/* Row B: Tier Segmented Control, Channel, More Filters, Verified Indian, Sort */}
+                    <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-[#FAF9F5]/40">
+                        <div className="flex flex-wrap items-center gap-2">
+                            {/* Follower Tier Segmented Control with Framer Motion layoutId */}
+                            <div className="inline-flex items-center gap-0.5 border border-stone-200/90 rounded-lg p-0.5 bg-[#FAF9F5] text-xs">
+                                {[
+                                    { key: "all", label: "All Tiers" },
+                                    { key: "nano", label: "Nano" },
+                                    { key: "micro", label: "Micro" },
+                                    { key: "mid", label: "Mid" },
+                                    { key: "macro", label: "Macro" },
+                                    { key: "mega", label: "Mega" },
+                                ].map((t) => {
+                                    const active = tier === t.key;
                                     return (
-                                        <option key={lang} value={lang}>
-                                            {lang === "Indian Diaspora" ? "🌏 Indian Diaspora (NRI)" : lang}
-                                            {found ? ` (${found.count})` : ""}
-                                        </option>
+                                        <button
+                                            key={t.key}
+                                            type="button"
+                                            onClick={() => {
+                                                setTier(t.key);
+                                                setPage(1);
+                                            }}
+                                            className={`relative px-2 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer ${
+                                                active ? "text-slate-950" : "text-slate-500 hover:text-slate-800"
+                                            }`}
+                                        >
+                                            {active && (
+                                                <motion.span
+                                                    layoutId="creatorTierPill"
+                                                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                                    className="absolute inset-0 rounded-md bg-white border border-stone-200/80 shadow-2xs"
+                                                />
+                                            )}
+                                            <span className="relative z-10">{t.label}</span>
+                                        </button>
                                     );
                                 })}
+                            </div>
+
+                            <select
+                                value={channel}
+                                onChange={(e) => {
+                                    setChannel(e.target.value);
+                                    setPage(1);
+                                }}
+                                className="h-7 px-2.5 rounded-md border border-stone-200/90 bg-white text-[11.5px] font-medium text-slate-700 cursor-pointer"
+                            >
+                                <option value="all">All Channels</option>
+                                <option value="email">Has Email ({facets.overview.emailReady})</option>
+                                <option value="phone">Has WhatsApp ({facets.overview.whatsappReady})</option>
+                                <option value="dual">Dual Ready (Email + Phone)</option>
                             </select>
+
+                            {(() => {
+                                const advCount = [
+                                    subGenre !== "all",
+                                    languageFilter !== "all",
+                                    agencyFilter !== "all",
+                                    source !== "all",
+                                    intakeStatus !== "all",
+                                ].filter(Boolean).length;
+                                return (
+                                    <button
+                                        type="button"
+                                        onClick={() => setMoreFiltersOpen((v) => !v)}
+                                        className={`h-7 px-2.5 rounded-md border text-[11.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                            moreFiltersOpen || advCount > 0
+                                                ? "border-[#18181B] bg-[#18181B] text-white"
+                                                : "border-stone-200/90 bg-white text-slate-700 hover:border-stone-400"
+                                        }`}
+                                    >
+                                        <FilterIcon className="w-3 h-3" />
+                                        <span>More Filters</span>
+                                        {advCount > 0 && (
+                                            <span className="px-1.5 rounded-full bg-[#FFE600] text-slate-950 text-[10px] font-semibold tabular-nums">
+                                                {advCount}
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            })()}
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setVerifiedIndianOnly(!verifiedIndianOnly);
+                                    setPage(1);
+                                }}
+                                title="Filters using implicit Indian signals (+91 WhatsApp, Indian D2C brands, cities, .in domains, Indic/Hinglish) and excludes official brand store accounts"
+                                className={`h-7 px-2.5 rounded-md border text-[11.5px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                                    verifiedIndianOnly
+                                        ? "bg-white text-slate-900 border-stone-300"
+                                        : "bg-white text-slate-500 border-stone-200/90 hover:border-stone-300"
+                                }`}
+                            >
+                                <span className={`size-1.5 rounded-full ${verifiedIndianOnly ? "bg-emerald-500" : "bg-stone-300"}`} />
+                                <span>Verified Indian</span>
+                            </button>
                         </div>
 
-                        <div>
-                            <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                                Talent Agency
-                            </label>
-                            <select
-                                value={agencyFilter}
-                                onChange={(e) => { setAgencyFilter(e.target.value); setPage(1); }}
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
+                        <div className="flex items-center gap-2 text-[11.5px] text-slate-500">
+                            <span>Sort:</span>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (sortBy === "default") setSortBy("followersCount");
+                                    else if (sortBy === "followersCount") setSortBy("fullName");
+                                    else setSortBy("default");
+                                }}
+                                className="font-medium text-slate-900 hover:underline cursor-pointer"
                             >
-                                <option value="all">All Agencies</option>
-                                {(facets.agencies || []).map((a: any) => (
-                                    <option key={a.agency} value={a.agency}>
-                                        {a.agency} ({a.count})
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                                Source
-                            </label>
-                            <select
-                                value={source}
-                                onChange={(e) => { setSource(e.target.value); setPage(1); }}
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
+                                {sortBy === "default" ? "Enriched First" : sortBy === "followersCount" ? "Followers" : "Name"}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setReverse(!reverse)}
+                                className="text-slate-400 hover:text-slate-900 cursor-pointer"
+                                title="Toggle sort direction"
                             >
-                                <option value="all">All Sources</option>
-                                <option value="referred">🤝 Referred Talent ({facets.overview.referredCount ?? 0})</option>
-                                <option value="new">✨ All New Signups ({facets.overview.newSignupsCount ?? 0})</option>
-                                <option value="scouted">Scouted Database</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label className="block text-[10.5px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                                Intake Status
-                            </label>
-                            <select
-                                value={intakeStatus}
-                                onChange={(e) => { setIntakeStatus(e.target.value); setPage(1); }}
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer"
-                            >
-                                <option value="all">All Intake Statuses</option>
-                                <option value="COMPLETED">100% Enriched ({facets.overview.enriched})</option>
-                                <option value="VIEWED">Form Opened / Viewed</option>
-                                <option value="SENT">Outreach Invite Sent</option>
-                                <option value="SCRAPED_BASELINE">30% Scraped Baseline</option>
-                            </select>
+                                {reverse ? "↑" : "↓"}
+                            </button>
                         </div>
                     </div>
-                )}
+
+                    {/* Row C: Quiet Hairline Category & Quick View Pills */}
+                    <div className="px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11.5px]">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setCategory("all");
+                                setIntakeStatus("all");
+                                setSource("all");
+                                setPage(1);
+                            }}
+                            className={`px-2.5 py-0.5 rounded-full border font-medium shrink-0 transition-colors cursor-pointer tabular-nums ${
+                                category === "all" && intakeStatus === "all" && source === "all"
+                                    ? "bg-[#18181B] text-white border-[#18181B]"
+                                    : "bg-white text-slate-600 border-stone-200/90 hover:border-stone-400"
+                            }`}
+                        >
+                            All ({facets.overview.total})
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSource(source === "referred" ? "all" : "referred");
+                                setCategory("all");
+                                setIntakeStatus("all");
+                                setPage(1);
+                            }}
+                            className={`px-2.5 py-0.5 rounded-full border font-medium shrink-0 transition-colors cursor-pointer tabular-nums ${
+                                source === "referred"
+                                    ? "bg-[#18181B] text-white border-[#18181B]"
+                                    : "bg-white text-slate-700 border-stone-200/90 hover:border-stone-400"
+                            }`}
+                        >
+                            Referred ({facets.overview.referredCount ?? 0})
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIntakeStatus(intakeStatus === "COMPLETED" ? "all" : "COMPLETED");
+                                setCategory("all");
+                                setSource("all");
+                                setPage(1);
+                            }}
+                            className={`px-2.5 py-0.5 rounded-full border font-medium shrink-0 transition-colors cursor-pointer tabular-nums ${
+                                intakeStatus === "COMPLETED"
+                                    ? "bg-[#18181B] text-white border-[#18181B]"
+                                    : "bg-white text-slate-700 border-stone-200/90 hover:border-stone-400"
+                            }`}
+                        >
+                            Enriched ({facets.overview.enriched})
+                        </button>
+
+                        {facets.categories.slice(0, 14).map((cat: any) => {
+                            const isSelected = category === cat.category;
+                            return (
+                                <button
+                                    key={cat.category}
+                                    type="button"
+                                    onClick={() => {
+                                        setCategory(isSelected ? "all" : cat.category);
+                                        setIntakeStatus("all");
+                                        if (/instagram\.com\/|^@/i.test(search.trim())) {
+                                            setSearch("");
+                                        }
+                                        setPage(1);
+                                    }}
+                                    className={`px-2.5 py-0.5 rounded-full border font-medium shrink-0 transition-colors cursor-pointer tabular-nums ${
+                                        isSelected
+                                            ? "bg-[#18181B] text-white border-[#18181B]"
+                                            : "bg-white text-slate-600 border-stone-200/90 hover:border-stone-400"
+                                    }`}
+                                >
+                                    {cat.category} ({cat.count})
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {/* Active Filter Chips */}
+                    {(tier !== "all" || category !== "all" || channel !== "all" || subGenre !== "all" || languageFilter !== "all" || agencyFilter !== "all" || source !== "all" || intakeStatus !== "all" || cityFilter !== "all" || brandFilter !== "all") && (
+                        <div className="px-3 py-2 flex flex-wrap items-center gap-1.5 text-[11px] bg-[#FAF9F5]/60">
+                            <span className="text-slate-400 font-medium">Active:</span>
+                            {tier !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#18181B] text-white font-medium">
+                                    Tier: {tier}
+                                    <button type="button" onClick={() => { setTier("all"); setPage(1); }} className="text-zinc-400 hover:text-white cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {category !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Category: {category}
+                                    <button type="button" onClick={() => { setCategory("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {channel !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Channel: {channel}
+                                    <button type="button" onClick={() => { setChannel("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {brandFilter !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Brand: {brandFilter}
+                                    <button type="button" onClick={() => { setBrandFilter("all"); setScoutBrand(""); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {subGenre !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Sub-Niche: {subGenre}
+                                    <button type="button" onClick={() => { setSubGenre("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {languageFilter !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Language: {languageFilter}
+                                    <button type="button" onClick={() => { setLanguageFilter("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {cityFilter !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    City: {cityFilter}
+                                    <button type="button" onClick={() => { setCityFilter("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {agencyFilter !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Agency: {agencyFilter}
+                                    <button type="button" onClick={() => { setAgencyFilter("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {source !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Source: {source}
+                                    <button type="button" onClick={() => { setSource("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            {intakeStatus !== "all" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-stone-300 text-slate-800 font-medium">
+                                    Status: {intakeStatus}
+                                    <button type="button" onClick={() => { setIntakeStatus("all"); setPage(1); }} className="text-slate-400 hover:text-rose-600 cursor-pointer">×</button>
+                                </span>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setBrandFilter("all");
+                                    setScoutBrand("");
+                                    setCategory("all");
+                                    setSubGenre("all");
+                                    setLanguageFilter("all");
+                                    setCityFilter("all");
+                                    setAgencyFilter("all");
+                                    setSource("all");
+                                    setIntakeStatus("all");
+                                    setChannel("all");
+                                    setTier("all");
+                                    setPage(1);
+                                }}
+                                className="text-slate-500 hover:text-slate-950 underline ml-1 cursor-pointer"
+                            >
+                                Clear all
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Collapsible 5-Column Advanced Filters Tray */}
+                    <AnimatePresence>
+                        {moreFiltersOpen && (
+                            <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: "auto" }}
+                                exit={{ opacity: 0, height: 0 }}
+                                transition={{ duration: 0.18 }}
+                                className="overflow-hidden"
+                            >
+                                <div className="p-3 bg-[#FAF9F5]/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                                    <div>
+                                        <label className="block text-[10.5px] font-medium text-slate-500 mb-1">
+                                            Sub-Category / Micro-Niche
+                                        </label>
+                                        <select
+                                            value={subGenre}
+                                            onChange={(e) => { setSubGenre(e.target.value); setPage(1); }}
+                                            className="w-full h-8 px-2 rounded-md border border-stone-200/90 bg-white text-xs font-medium text-slate-700 cursor-pointer"
+                                        >
+                                            <option value="all">All Sub-Categories</option>
+                                            {(facets.subGenres || []).map((sg: any) => (
+                                                <option key={sg.subGenre} value={sg.subGenre}>
+                                                    {sg.subGenre} ({sg.count})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10.5px] font-medium text-slate-500 mb-1">
+                                            Language &amp; Diaspora
+                                        </label>
+                                        <select
+                                            value={languageFilter}
+                                            onChange={(e) => { setLanguageFilter(e.target.value); setPage(1); }}
+                                            className="w-full h-8 px-2 rounded-md border border-stone-200/90 bg-white text-xs font-medium text-slate-700 cursor-pointer"
+                                        >
+                                            <option value="all">All Languages &amp; Diaspora</option>
+                                            {["English", "Hindi", "Hinglish", "Tamil", "Telugu", "Kannada", "Malayalam", "Marathi", "Bengali", "Punjabi", "Gujarati", "Odia", "Assamese", "Indian Diaspora"].map((lang) => {
+                                                const found = (facets.languages || []).find((l: any) => l.language?.toLowerCase() === lang.toLowerCase());
+                                                return (
+                                                    <option key={lang} value={lang}>
+                                                        {lang === "Indian Diaspora" ? "Indian Diaspora (NRI)" : lang}
+                                                        {found ? ` (${found.count})` : ""}
+                                                    </option>
+                                                );
+                                            })}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10.5px] font-medium text-slate-500 mb-1">
+                                            Talent Agency
+                                        </label>
+                                        <select
+                                            value={agencyFilter}
+                                            onChange={(e) => { setAgencyFilter(e.target.value); setPage(1); }}
+                                            className="w-full h-8 px-2 rounded-md border border-stone-200/90 bg-white text-xs font-medium text-slate-700 cursor-pointer"
+                                        >
+                                            <option value="all">All Agencies</option>
+                                            {(facets.agencies || []).map((a: any) => (
+                                                <option key={a.agency} value={a.agency}>
+                                                    {a.agency} ({a.count})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10.5px] font-medium text-slate-500 mb-1">
+                                            Source
+                                        </label>
+                                        <select
+                                            value={source}
+                                            onChange={(e) => { setSource(e.target.value); setPage(1); }}
+                                            className="w-full h-8 px-2 rounded-md border border-stone-200/90 bg-white text-xs font-medium text-slate-700 cursor-pointer"
+                                        >
+                                            <option value="all">All Sources</option>
+                                            <option value="referred">Referred Talent ({facets.overview.referredCount ?? 0})</option>
+                                            <option value="new">All New Signups ({facets.overview.newSignupsCount ?? 0})</option>
+                                            <option value="scouted">Scouted Database</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10.5px] font-medium text-slate-500 mb-1">
+                                            Intake Status
+                                        </label>
+                                        <select
+                                            value={intakeStatus}
+                                            onChange={(e) => { setIntakeStatus(e.target.value); setPage(1); }}
+                                            className="w-full h-8 px-2 rounded-md border border-stone-200/90 bg-white text-xs font-medium text-slate-700 cursor-pointer"
+                                        >
+                                            <option value="all">All Intake Statuses</option>
+                                            <option value="COMPLETED">100% Enriched ({facets.overview.enriched})</option>
+                                            <option value="VIEWED">Form Opened / Viewed</option>
+                                            <option value="SENT">Outreach Invite Sent</option>
+                                            <option value="SCRAPED_BASELINE">30% Scraped Baseline</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
             </div>
 
-            {/* Clean, Well-Proportioned Creators Table */}
-            <div className="flex-1 overflow-auto relative">
+            {/* Clean Hairline Creators Table */}
+            <div className="flex-1 overflow-auto relative bg-white">
                 <table className="w-full min-w-[1120px] text-left text-xs border-collapse">
-                    <thead className="sticky top-0 bg-[#FAF9F5] dark:bg-zinc-900/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-zinc-800 z-10 text-[10.5px] font-semibold text-slate-500 uppercase tracking-wider">
+                    <thead className="sticky top-0 bg-[#FAF9F5]/95 backdrop-blur-xs border-b border-stone-200/90 z-10 text-[10.5px] font-semibold text-slate-500 uppercase tracking-[0.06em]">
                         <tr>
                             <th className="w-10 px-3 py-2.5">
                                 <input
                                     type="checkbox"
                                     checked={creators.length > 0 && selectedIds.size === creators.length}
                                     onChange={toggleSelectAll}
-                                    className="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
+                                    className="rounded border-stone-300 text-slate-900 focus:ring-0 cursor-pointer"
                                 />
                             </th>
                             <th className="px-3 py-2.5 min-w-[235px]">Creator / Channels</th>
@@ -1320,23 +1300,32 @@ export default function CreatorsTable() {
                             <th className="w-28 px-3 py-2.5 text-right">Actions</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/60 font-normal">
+                    <tbody className="divide-y divide-stone-100 font-normal">
                         {creators.map((c) => {
                             const isSelected = selectedIds.has(c.id);
                             const isEnriched = c.intakeStatus === "COMPLETED" || (c.intakeCompletionPct && c.intakeCompletionPct >= 80);
-                            const catStyle = CATEGORY_COLORS[c.category] || { bg: "bg-slate-100", text: "text-slate-800", border: "border-slate-200" };
                             const ig = (c.instagramInsights && typeof c.instagramInsights === "object") ? c.instagramInsights : {};
                             const erPct = c.engagementRatePct ?? ig.engagementRatePct;
                             const estViews = c.avgReelViews ?? ig.avgReelViews ?? ig.reach28d;
                             const fitScore = c.scoutFitScore ?? ig.scoutFitScore ?? (c.primaryEmail ? 78 : 42);
                             const isSyncingThisRow = syncingRowId === c.id;
+                            const tierLabel =
+                                c.followersCount >= 1000000
+                                    ? "Mega"
+                                    : c.followersCount >= 200000
+                                    ? "Macro"
+                                    : c.followersCount >= 50000
+                                    ? "Mid-Tier"
+                                    : c.followersCount >= 10000
+                                    ? "Micro"
+                                    : "Nano";
 
                             return (
                                 <tr
                                     key={c.id}
                                     onClick={() => setSelectedCreator(c)}
-                                    className={`h-12 transition-colors hover:bg-slate-50/80 dark:hover:bg-zinc-800/50 cursor-pointer ${
-                                        isSelected ? "bg-amber-50/50 dark:bg-zinc-800/70" : ""
+                                    className={`h-13 transition-colors hover:bg-[#FAF9F5] cursor-pointer ${
+                                        isSelected ? "bg-[#FAF9F5]" : ""
                                     }`}
                                 >
                                     {/* Checkbox */}
@@ -1345,30 +1334,28 @@ export default function CreatorsTable() {
                                             type="checkbox"
                                             checked={isSelected}
                                             onChange={(e) => toggleSelect(c.id, e as any)}
-                                            className="rounded border-slate-300 text-slate-900 focus:ring-0 cursor-pointer"
+                                            className="rounded border-stone-300 text-slate-900 focus:ring-0 cursor-pointer"
                                         />
                                     </td>
 
                                     {/* Creator & Handle */}
                                     <td className="px-3 py-2">
                                         <div className="flex items-center gap-2.5 min-w-0">
-                                            <div className="size-8 rounded-full bg-gradient-to-tr from-amber-500 via-rose-500 to-[#5E43EC] p-0.5 shrink-0 shadow-2xs">
-                                                <div className="size-full bg-white dark:bg-zinc-900 rounded-full flex items-center justify-center font-bold text-xs text-slate-900 dark:text-white overflow-hidden relative">
-                                                    <span>{c.fullName?.[0]?.toUpperCase() || "C"}</span>
-                                                    <img
-                                                        src={c.avatarUrl || `/creator-avatars/${(c.handle || "").replace(/^@/, "").toLowerCase()}.jpg`}
-                                                        alt=""
-                                                        loading="lazy"
-                                                        className="size-full object-cover absolute inset-0"
-                                                        onError={(e) => {
-                                                            (e.currentTarget as HTMLImageElement).style.display = "none";
-                                                        }}
-                                                    />
-                                                </div>
+                                            <div className="size-8 rounded-full border border-stone-200/90 bg-stone-100 flex items-center justify-center font-semibold text-[11px] text-slate-700 overflow-hidden relative shrink-0">
+                                                <span>{c.fullName?.[0]?.toUpperCase() || "C"}</span>
+                                                <img
+                                                    src={c.avatarUrl || `/creator-avatars/${(c.handle || "").replace(/^@/, "").toLowerCase()}.jpg`}
+                                                    alt=""
+                                                    loading="lazy"
+                                                    className="size-full object-cover absolute inset-0"
+                                                    onError={(e) => {
+                                                        (e.currentTarget as HTMLImageElement).style.display = "none";
+                                                    }}
+                                                />
                                             </div>
                                             <div className="min-w-0">
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="font-semibold text-slate-900 dark:text-white truncate">
+                                                    <span className="font-semibold text-slate-950 truncate">
                                                         {c.fullName}
                                                     </span>
                                                     {c.isVerified && (
@@ -1381,7 +1368,7 @@ export default function CreatorsTable() {
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         onClick={(e) => e.stopPropagation()}
-                                                        className="text-[11px] text-[#5E43EC] hover:underline flex items-center gap-0.5"
+                                                        className="text-[11px] text-slate-500 hover:text-slate-950 hover:underline flex items-center gap-0.5"
                                                     >
                                                         <span>{c.handle}</span>
                                                         <ExternalLinkIcon className="w-2.5 h-2.5 text-slate-400" />
@@ -1393,9 +1380,9 @@ export default function CreatorsTable() {
                                                             rel="noreferrer"
                                                             onClick={(e) => e.stopPropagation()}
                                                             title="Watch indexed Reel on Instagram"
-                                                            className="inline-flex items-center gap-0.5 text-[9.5px] font-medium text-rose-600 bg-rose-50 dark:bg-rose-950/50 dark:text-rose-300 px-1.5 py-0.2 rounded border border-rose-200 dark:border-rose-800 hover:bg-rose-100"
+                                                            className="inline-flex items-center gap-0.5 text-[10px] font-medium text-slate-600 bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-stone-200/90 hover:border-stone-400"
                                                         >
-                                                            <VideoIcon className="w-2.5 h-2.5" />
+                                                            <VideoIcon className="w-2.5 h-2.5 text-slate-500" />
                                                             <span>Reel</span>
                                                         </a>
                                                     )}
@@ -1410,11 +1397,11 @@ export default function CreatorsTable() {
                                                                     ? `YouTube: ${c.instagramInsights.youtubeChannelTitle}${c.instagramInsights?.youtubeSubscribersRaw ? ` (${c.instagramInsights.youtubeSubscribersRaw})` : ""}`
                                                                     : "Open YouTube Channel"
                                                             }
-                                                            className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-red-700 bg-red-50 dark:bg-red-950/50 dark:text-red-300 px-1.5 py-0.2 rounded border border-red-200 dark:border-red-800 hover:bg-red-100"
+                                                            className="inline-flex items-center gap-0.5 text-[10px] font-medium text-slate-600 bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-stone-200/90 hover:border-stone-400 tabular-nums"
                                                         >
                                                             <span>YT</span>
                                                             {c.instagramInsights?.youtubeSubscribersRaw && (
-                                                                <span className="text-[9px] opacity-80">
+                                                                <span className="text-[9.5px] text-slate-400">
                                                                     · {String(c.instagramInsights.youtubeSubscribersRaw).replace(/\s*subscribers?/i, "")}
                                                                 </span>
                                                             )}
@@ -1423,13 +1410,13 @@ export default function CreatorsTable() {
                                                     {c.discoveryKeyword?.startsWith("referral:") ? (
                                                         <span
                                                             title={`Referred by @${c.discoveryKeyword.replace(/^referral:/, "").trim()}`}
-                                                            className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-amber-900 bg-amber-100/90 dark:bg-amber-950/60 dark:text-amber-300 px-1.5 py-0.2 rounded border border-amber-300/80"
+                                                            className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-800 bg-amber-50/80 px-1.5 py-0.2 rounded border border-amber-200/80"
                                                         >
-                                                            🤝 Ref by @{c.discoveryKeyword.replace(/^referral:/, "").trim()}
+                                                            Ref @{c.discoveryKeyword.replace(/^referral:/, "").trim()}
                                                         </span>
                                                     ) : c.discoveryKeyword === "direct_submission" || c.discoveryKeyword === "organic_referral" ? (
-                                                        <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-sky-900 bg-sky-100/90 dark:bg-sky-950/60 dark:text-sky-300 px-1.5 py-0.2 rounded border border-sky-300/80">
-                                                            ✨ New Signup
+                                                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-700 bg-[#FAF9F5] px-1.5 py-0.2 rounded border border-stone-200/90">
+                                                            New Signup
                                                         </span>
                                                     ) : null}
                                                 </div>
@@ -1438,75 +1425,66 @@ export default function CreatorsTable() {
                                     </td>
 
                                     {/* Followers & Tier */}
-                                    <td className="px-3 py-2 whitespace-nowrap">
+                                    <td className="px-3 py-2 whitespace-nowrap tabular-nums">
                                         <div className="flex flex-col">
-                                            <span className="font-bold text-slate-900 dark:text-white text-xs">
+                                            <span className="font-semibold text-slate-950 text-[12.5px]">
                                                 {c.followersRaw || (c.followersCount ? `${(c.followersCount / 1000).toFixed(1)}K` : "–")}
                                             </span>
-                                            <span className="text-[10px] font-medium text-slate-400">
-                                                {c.followersCount >= 1000000
-                                                    ? "🟣 Mega"
-                                                    : c.followersCount >= 200000
-                                                    ? "🔵 Macro"
-                                                    : c.followersCount >= 50000
-                                                    ? "🟢 Mid-Tier"
-                                                    : c.followersCount >= 10000
-                                                    ? "🟡 Micro"
-                                                    : "⚪ Nano"}
+                                            <span className="text-[10.5px] font-medium text-slate-500">
+                                                {tierLabel}
                                             </span>
                                         </div>
                                     </td>
 
-                                    {/* Category, Sub-Niches, Languages & Location — Clean 2-Line Hierarchy */}
+                                    {/* Category, Sub-Niches, Languages & Location */}
                                     <td className="px-3 py-2.5 min-w-[275px] max-w-[340px]">
                                         <div className="flex flex-col gap-1.5">
-                                            {/* Line 1: Dynamic Category + Languages + Location */}
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${catStyle.bg} ${catStyle.text} ${catStyle.border}`}>
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border border-stone-200/90 bg-[#FAF9F5] text-slate-800 whitespace-nowrap">
                                                     {c.category}
                                                 </span>
                                                 {c.brandAffinity && (
-                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 whitespace-nowrap">
+                                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-white text-slate-600 border border-stone-200/80 whitespace-nowrap">
                                                         {c.brandAffinity}
                                                     </span>
                                                 )}
                                                 {(c.languages || []).slice(0, 3).map((lang: string) => (
                                                     <span
                                                         key={lang}
-                                                        className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/80 whitespace-nowrap"
+                                                        className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-white text-slate-600 border border-stone-200/80 whitespace-nowrap"
                                                     >
                                                         {lang}
                                                     </span>
                                                 ))}
                                             </div>
-                                            {/* Line 2: Micro-Niches + City & India Confidence */}
                                             <div className="flex items-center flex-wrap gap-x-1.5 gap-y-1">
                                                 {Array.isArray(c.subGenres) &&
                                                     c.subGenres.slice(0, 3).map((sg: string) => (
                                                         <span
                                                             key={sg}
-                                                            className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100/90 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-medium whitespace-nowrap"
+                                                            className="text-[10px] px-1.5 py-0.2 rounded bg-stone-100 text-slate-600 font-medium whitespace-nowrap"
                                                         >
                                                             {sg}
                                                         </span>
                                                     ))}
                                                 {c.city ? (
-                                                    <span className="inline-flex items-center gap-1 text-[10.5px] text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+                                                    <span className="inline-flex items-center gap-1 text-[10.5px] text-slate-500 whitespace-nowrap tabular-nums">
                                                         <MapPinIcon className="w-3 h-3 text-slate-400 shrink-0" />
                                                         <span>{c.city}</span>
                                                         <span
                                                             title={`Multi-Signal India Score: ${c.indiaConfidenceScore || 85}% (${(c.indiaSignals || []).join(" · ")})`}
-                                                            className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400"
+                                                            className="text-[10px] font-medium text-emerald-700"
                                                         >
-                                                            · 🇮🇳 {c.indiaConfidenceScore || 85}%
+                                                            · IN {c.indiaConfidenceScore || 85}%
                                                         </span>
                                                     </span>
                                                 ) : (
                                                     <span
                                                         title={`Multi-Signal India Score: ${c.indiaConfidenceScore || 75}% (${(c.indiaSignals || []).join(" · ") || "Indian Brand & Google India SERP"})`}
-                                                        className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium whitespace-nowrap"
+                                                        className="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-medium whitespace-nowrap tabular-nums"
                                                     >
-                                                        🇮🇳 {c.indiaConfidenceScore || 75}%
+                                                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                                                        IN {c.indiaConfidenceScore || 75}%
                                                     </span>
                                                 )}
                                             </div>
@@ -1514,22 +1492,22 @@ export default function CreatorsTable() {
                                     </td>
 
                                     {/* On-Demand Insights & Fit Score */}
-                                    <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <td className="px-3 py-2.5 whitespace-nowrap tabular-nums">
                                         <div className="flex flex-col gap-0.5">
                                             <div className="flex items-center gap-1.5">
                                                 {erPct ? (
-                                                    <span className="text-[11.5px] font-bold text-[#5E43EC] dark:text-violet-300 tabular-nums">
+                                                    <span className="text-[12px] font-semibold text-slate-950">
                                                         {erPct}% ER
                                                     </span>
                                                 ) : (
                                                     <span className="text-[10.5px] text-slate-400">No ER yet</span>
                                                 )}
-                                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-semibold tabular-nums">
+                                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#FAF9F5] text-slate-700 border border-stone-200/90 font-medium">
                                                     Fit {fitScore}
                                                 </span>
                                             </div>
                                             {estViews ? (
-                                                <span className="text-[10.5px] text-slate-500 dark:text-zinc-400 tabular-nums">
+                                                <span className="text-[10.5px] text-slate-500">
                                                     ~{estViews >= 1_000_000
                                                         ? `${(estViews / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
                                                         : estViews >= 1_000
@@ -1542,7 +1520,7 @@ export default function CreatorsTable() {
                                                     type="button"
                                                     onClick={(e) => syncRowInsights(c, e)}
                                                     disabled={isSyncingThisRow}
-                                                    className="text-[10px] text-[#5E43EC] hover:underline font-medium text-left flex items-center gap-1 cursor-pointer"
+                                                    className="text-[10.5px] text-slate-600 hover:text-slate-950 hover:underline font-medium text-left flex items-center gap-1 cursor-pointer"
                                                 >
                                                     <RefreshCcwIcon className={`w-2.5 h-2.5 ${isSyncingThisRow ? "animate-spin" : ""}`} />
                                                     <span>{isSyncingThisRow ? "Fetching..." : "Fetch Insights"}</span>
@@ -1551,7 +1529,7 @@ export default function CreatorsTable() {
                                         </div>
                                     </td>
 
-                                    {/* Outreach Channels — Wider Email + 1-Click Copy + WhatsApp */}
+                                    {/* Outreach Channels */}
                                     <td className="px-3 py-2.5 min-w-[205px] max-w-[250px]">
                                         <div className="flex flex-col gap-1">
                                             {c.primaryEmail ? (
@@ -1559,7 +1537,7 @@ export default function CreatorsTable() {
                                                     <MailIcon className="w-3 h-3 text-emerald-600 shrink-0" />
                                                     <span
                                                         title={c.primaryEmail}
-                                                        className="text-[11px] text-slate-800 dark:text-zinc-200 font-medium truncate"
+                                                        className="text-[11px] text-slate-900 font-medium truncate"
                                                     >
                                                         {c.primaryEmail}
                                                     </span>
@@ -1570,7 +1548,7 @@ export default function CreatorsTable() {
                                                             navigator.clipboard.writeText(c.primaryEmail);
                                                             toast.success(`Copied ${c.primaryEmail}`);
                                                         }}
-                                                        className="p-0.5 text-slate-400 hover:text-slate-800 dark:hover:text-white shrink-0 cursor-pointer"
+                                                        className="p-0.5 text-slate-400 hover:text-slate-900 shrink-0 cursor-pointer"
                                                         title="Copy email"
                                                     >
                                                         <CopyIcon className="w-3 h-3" />
@@ -1587,7 +1565,7 @@ export default function CreatorsTable() {
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         onClick={(e) => e.stopPropagation()}
-                                                        className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-semibold hover:bg-emerald-100 transition-colors"
+                                                        className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-white text-emerald-700 border border-stone-200/90 text-[10px] font-medium hover:border-emerald-300 transition-colors"
                                                         title={`WhatsApp: ${c.whatsappNumber || c.phone}`}
                                                     >
                                                         <PhoneIcon className="w-2.5 h-2.5 text-emerald-600" />
@@ -1597,7 +1575,7 @@ export default function CreatorsTable() {
                                                 {(c.agencyName || c.agencyEmail) && (
                                                     <span
                                                         title={c.agencyName || c.agencyEmail}
-                                                        className="text-[10px] px-1.5 py-0.2 rounded bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/70 font-medium truncate max-w-[165px]"
+                                                        className="text-[10px] px-1.5 py-0.2 rounded bg-[#FAF9F5] text-slate-600 border border-stone-200/80 font-medium truncate max-w-[165px]"
                                                     >
                                                         {c.agencyName || c.agencyEmail}
                                                     </span>
@@ -1609,9 +1587,9 @@ export default function CreatorsTable() {
                                     {/* Intake Status Progress Bar */}
                                     <td className="px-3 py-2 whitespace-nowrap">
                                         <div className="space-y-1 max-w-32">
-                                            <div className="flex items-center justify-between text-[10px]">
-                                                <span className={`font-semibold flex items-center gap-1 ${
-                                                    isEnriched ? "text-emerald-600 dark:text-emerald-400" : c.intakeStatus === "VIEWED" || c.intakeStatus === "FORM_OPENED" ? "text-amber-600" : "text-slate-500"
+                                            <div className="flex items-center justify-between text-[10.5px]">
+                                                <span className={`font-medium flex items-center gap-1 ${
+                                                    isEnriched ? "text-emerald-700" : c.intakeStatus === "VIEWED" || c.intakeStatus === "FORM_OPENED" ? "text-amber-700" : "text-slate-500"
                                                 }`}>
                                                     {isEnriched ? (
                                                         <>
@@ -1633,10 +1611,10 @@ export default function CreatorsTable() {
                                                     )}
                                                 </span>
                                             </div>
-                                            <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                                            <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
                                                 <div
                                                     className={`h-full rounded-full transition-all ${
-                                                        isEnriched ? "bg-emerald-500" : c.intakeStatus === "VIEWED" || c.intakeStatus === "FORM_OPENED" ? "bg-amber-400" : "bg-[#FFE600]"
+                                                        isEnriched ? "bg-emerald-600" : c.intakeStatus === "VIEWED" || c.intakeStatus === "FORM_OPENED" ? "bg-amber-500" : "bg-[#18181B]"
                                                     }`}
                                                     style={{ width: `${c.intakeCompletionPct || 30}%` }}
                                                 />
@@ -1651,14 +1629,14 @@ export default function CreatorsTable() {
                                                 type="button"
                                                 onClick={(e) => syncRowInsights(c, e)}
                                                 disabled={isSyncingThisRow}
-                                                className="size-7 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 hover:text-purple-700 dark:hover:text-purple-300 flex items-center justify-center transition-colors cursor-pointer"
+                                                className="size-7 rounded-md hover:bg-stone-100 text-slate-500 hover:text-slate-950 flex items-center justify-center transition-colors cursor-pointer"
                                                 title="Fetch / Refresh Live Insights & Contacts"
                                             >
-                                                <RefreshCcwIcon className={`w-3.5 h-3.5 ${isSyncingThisRow ? "animate-spin text-purple-600" : ""}`} />
+                                                <RefreshCcwIcon className={`w-3.5 h-3.5 ${isSyncingThisRow ? "animate-spin text-slate-900" : ""}`} />
                                             </button>
                                             <button
                                                 onClick={(e) => copyIntakeLink(c, e)}
-                                                className="h-7 px-2 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer"
+                                                className="h-7 px-2 rounded-md hover:bg-stone-100 text-slate-600 hover:text-slate-950 flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer"
                                                 title="Copy Personalized Intake Link"
                                             >
                                                 <CopyIcon className="w-3 h-3" />
@@ -1668,7 +1646,7 @@ export default function CreatorsTable() {
                                                 href={`${window.location.origin}/creator/intake/${c.intakeToken || c.id}`}
                                                 target="_blank"
                                                 rel="noreferrer"
-                                                className="size-7 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                                                className="size-7 rounded-md hover:bg-stone-100 text-slate-500 hover:text-slate-950 flex items-center justify-center transition-colors cursor-pointer"
                                                 title="Open Live Intake Form"
                                             >
                                                 <ExternalLinkIcon className="w-3.5 h-3.5" />
@@ -1684,11 +1662,11 @@ export default function CreatorsTable() {
                 {/* Empty State with 1-Click Live Scout from Instagram */}
                 {!loading && creators.length === 0 && (
                     <div className="p-12 text-center text-slate-400 space-y-3">
-                        <LayersIcon className="w-8 h-8 mx-auto text-slate-300 mb-1" />
-                        <p className="text-sm font-medium text-slate-700 dark:text-zinc-300">
+                        <LayersIcon className="w-7 h-7 mx-auto text-slate-300 mb-1" />
+                        <p className="text-sm font-medium text-slate-800">
                             {search ? `No creator matching "${search}" in database yet` : "No creators found"}
                         </p>
-                        <p className="text-xs text-slate-400 max-w-md mx-auto">
+                        <p className="text-xs text-slate-500 max-w-md mx-auto">
                             {search
                                 ? "Click below to live-scout this @handle, Instagram URL, or Brand directly from Instagram & Serper and auto-store it into your database."
                                 : "Try broadening your search or resetting category filters."}
@@ -1698,9 +1676,9 @@ export default function CreatorsTable() {
                                 type="button"
                                 disabled={isScouting}
                                 onClick={() => runLiveScout({ customInput: search })}
-                                className="mt-2 h-8 px-4 rounded-md bg-slate-900 hover:bg-black text-white dark:bg-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                                className="mt-2 h-8 px-4 rounded-md bg-[#18181B] hover:bg-black text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                                <SparklesIcon className={`w-3.5 h-3.5 ${isScouting ? "animate-spin" : ""}`} />
+                                <SparklesIcon className={`w-3.5 h-3.5 text-[#FFE600] ${isScouting ? "animate-spin" : ""}`} />
                                 <span>{isScouting ? "Scouting Live..." : `Live Scout & Auto-Store "${search}"`}</span>
                             </button>
                         )}
@@ -1709,74 +1687,82 @@ export default function CreatorsTable() {
             </div>
 
             {/* Pagination Strip */}
-            <div className="px-5 py-3 border-t border-slate-200/80 dark:border-zinc-800 flex items-center justify-between text-xs text-slate-500 bg-[#FAF9F5] dark:bg-zinc-900/60">
-                <span>
+            <div className="px-5 py-3 border-t border-stone-200/90 flex items-center justify-between text-xs text-slate-500 bg-[#FAF9F5] shrink-0">
+                <span className="tabular-nums">
                     Showing {Math.min((page - 1) * limit + 1, total)}–{Math.min(page * limit, total)} of {total.toLocaleString()} creators
                 </span>
                 <div className="flex items-center gap-1.5">
                     <button
                         disabled={page <= 1}
                         onClick={() => setPage(page - 1)}
-                        className="size-7 rounded border border-slate-200 dark:border-zinc-700 flex items-center justify-center disabled:opacity-40 hover:bg-white cursor-pointer"
+                        className="size-7 rounded border border-stone-200/90 bg-white flex items-center justify-center disabled:opacity-40 hover:border-stone-400 cursor-pointer transition-colors"
                     >
                         <ChevronLeftIcon className="w-3.5 h-3.5" />
                     </button>
-                    <span className="font-semibold text-slate-800 dark:text-zinc-200 px-1">
+                    <span className="font-medium text-slate-900 px-1.5 tabular-nums">
                         Page {page} of {totalPages || 1}
                     </span>
                     <button
                         disabled={page >= totalPages}
                         onClick={() => setPage(page + 1)}
-                        className="size-7 rounded border border-slate-200 dark:border-zinc-700 flex items-center justify-center disabled:opacity-40 hover:bg-white cursor-pointer"
+                        className="size-7 rounded border border-stone-200/90 bg-white flex items-center justify-center disabled:opacity-40 hover:border-stone-400 cursor-pointer transition-colors"
                     >
                         <ChevronRightIcon className="w-3.5 h-3.5" />
                     </button>
                 </div>
             </div>
 
-            {/* Floating Selection Bar (Bulk Actions) */}
-            {selectedIds.size > 0 && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white rounded-full px-4 py-2 shadow-2xl flex items-center gap-3 border border-slate-700 animate-in slide-in-from-bottom duration-150 text-xs">
-                    <span className="font-semibold bg-[#FFE600] text-slate-900 px-2 py-0.5 rounded-full text-[11px]">
-                        {selectedIds.size} selected
-                    </span>
-                    <button
-                        onClick={() => launchCampaignWithCreators()}
-                        className="bg-amber-400/20 hover:bg-[#FFE600] text-[#FFE600] hover:text-slate-950 px-2.5 py-1 rounded-full font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+            {/* Floating Obsidian Selection Bar (Bulk Actions) */}
+            <AnimatePresence>
+                {selectedIds.size > 0 && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 16 }}
+                        transition={{ duration: 0.18 }}
+                        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-[#111113] text-white rounded-full px-4 py-2 shadow-2xl flex items-center gap-3 border border-white/15 text-xs"
                     >
-                        <SendIcon className="w-3.5 h-3.5" />
-                        <span>Launch Campaign</span>
-                    </button>
-                    <button
-                        onClick={exportCsv}
-                        className="hover:text-[#FFE600] font-medium flex items-center gap-1 cursor-pointer"
-                    >
-                        <DownloadIcon className="w-3.5 h-3.5" />
-                        <span>Export CSV</span>
-                    </button>
-                    <button
-                        onClick={() => {
-                            const firstId = Array.from(selectedIds)[0];
-                            const c = creators.find((cr) => cr.id === firstId);
-                            if (c) {
-                                const url = `${window.location.origin}/creator/intake/${c.intakeToken || c.id}`;
-                                navigator.clipboard.writeText(url);
-                                toast.success("Copied first creator intake link!");
-                            }
-                        }}
-                        className="hover:text-[#FFE600] font-medium flex items-center gap-1 cursor-pointer"
-                    >
-                        <CopyIcon className="w-3.5 h-3.5" />
-                        <span>Copy Link</span>
-                    </button>
-                    <button
-                        onClick={() => setSelectedIds(new Set())}
-                        className="text-slate-400 hover:text-white ml-1 cursor-pointer"
-                    >
-                        <XIcon className="w-4 h-4" />
-                    </button>
-                </div>
-            )}
+                        <span className="font-semibold bg-[#FFE600] text-slate-950 px-2.5 py-0.5 rounded-full text-[11px] tabular-nums">
+                            {selectedIds.size} selected
+                        </span>
+                        <button
+                            onClick={() => launchCampaignWithCreators()}
+                            className="bg-white/10 hover:bg-[#FFE600] text-white hover:text-slate-950 px-2.5 py-1 rounded-full font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                            <SendIcon className="w-3.5 h-3.5" />
+                            <span>Launch Campaign</span>
+                        </button>
+                        <button
+                            onClick={exportCsv}
+                            className="hover:text-[#FFE600] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                            <DownloadIcon className="w-3.5 h-3.5" />
+                            <span>Export CSV</span>
+                        </button>
+                        <button
+                            onClick={() => {
+                                const firstId = Array.from(selectedIds)[0];
+                                const c = creators.find((cr) => cr.id === firstId);
+                                if (c) {
+                                    const url = `${window.location.origin}/creator/intake/${c.intakeToken || c.id}`;
+                                    navigator.clipboard.writeText(url);
+                                    toast.success("Copied first creator intake link!");
+                                }
+                            }}
+                            className="hover:text-[#FFE600] font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                            <CopyIcon className="w-3.5 h-3.5" />
+                            <span>Copy Link</span>
+                        </button>
+                        <button
+                            onClick={() => setSelectedIds(new Set())}
+                            className="text-zinc-400 hover:text-white ml-1 cursor-pointer"
+                        >
+                            <XIcon className="w-4 h-4" />
+                        </button>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* Batch Ingest Reel / Profile URLs Modal */}
             {batchModalOpen && (

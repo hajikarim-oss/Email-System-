@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { NoAccess } from "@/components/layout/NoAccess";
 import { usePermission } from "@/hooks/usePermission";
 import { useUserProfile } from "@/hooks/context/user";
@@ -19,7 +20,7 @@ import type { AppError } from "@/lib/api/client/normalizeError";
 import buildError from "@/lib/helper/buildError";
 import type Campaign from "@/lib/api/models/app/campaigns/Campaign";
 import type Folder from "@/lib/api/models/app/Folder";
-import { cn, hexToRgba } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -47,9 +48,6 @@ import {
     Page,
     PageBody,
     PageTopbar,
-    SectionBar,
-    Stat,
-    StatStrip,
     TopbarAction,
 } from "@/components/layout/Page";
 import { SearchInput } from "@/components/ui/field";
@@ -75,6 +73,14 @@ import {
 type StatusFilter = "all" | "active" | "paused" | "draft" | "completed";
 type KindFilter = "all" | "sequence" | "one_time";
 type SortMode = "newest" | "oldest" | "name";
+
+const STATUS_TABS: { key: StatusFilter; label: string }[] = [
+    { key: "all", label: "All" },
+    { key: "active", label: "Active" },
+    { key: "paused", label: "Paused" },
+    { key: "draft", label: "Draft" },
+    { key: "completed", label: "Done" },
+];
 
 const KIND_LABEL: Record<KindFilter, string> = {
     all: "All types",
@@ -140,11 +146,10 @@ function CampaignFolderChips({ campaign, folders }: { campaign: Campaign; folder
                 <span
                     key={f.id}
                     title={f.title}
-                    className="inline-flex items-center gap-1.5 h-[18px] pl-1.5 pr-2 rounded-full text-[10.5px] font-medium text-slate-700 max-w-[130px]"
-                    style={{ backgroundColor: hexToRgba(f.color, 0.16) }}
+                    className="inline-flex items-center gap-1.5 h-5 pl-1.5 pr-2 rounded-full border border-stone-200/80 bg-[#FAF9F5] text-[10.5px] font-medium text-stone-700 max-w-[130px]"
                 >
                     <span
-                        className="inline-block size-2 rounded-full ring-1 ring-black/5 shrink-0"
+                        className="inline-block size-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: f.color }}
                     />
                     <span className="truncate">{f.title}</span>
@@ -152,7 +157,7 @@ function CampaignFolderChips({ campaign, folders }: { campaign: Campaign; folder
             ))}
             {extra > 0 && (
                 <span
-                    className="inline-flex items-center h-[18px] px-1.5 rounded-full text-[10.5px] font-medium text-slate-500 bg-slate-100"
+                    className="inline-flex items-center h-5 px-1.5 rounded-full border border-stone-200/80 bg-stone-50 text-[10.5px] font-medium text-stone-500 tabular-nums"
                     title={mine.slice(2).map((f) => f.title).join(", ")}
                 >
                     +{extra}
@@ -376,6 +381,29 @@ export default function CampaignsPage() {
 
     if (!canView) return <NoAccess feature="campaigns" permissionLabel="View campaigns" />;
 
+    const kpis: { key: StatusFilter; label: string; value: number; sub: string; dot?: string }[] = [
+        { key: "all", label: "All", value: counts.total, sub: "total sequences" },
+        {
+            key: "active",
+            label: "Active",
+            value: counts.active,
+            sub: "sending now",
+            dot: counts.active > 0 ? "bg-emerald-500" : undefined,
+        },
+        {
+            key: "paused",
+            label: "Paused",
+            value: counts.paused,
+            sub: "resumable",
+            dot: counts.paused > 0 ? "bg-amber-500" : undefined,
+        },
+        { key: "draft", label: "Draft", value: counts.draft, sub: "not started" },
+        { key: "completed", label: "Done", value: counts.completed, sub: "finished" },
+    ];
+
+    const statusCount = (k: StatusFilter) =>
+        k === "all" ? counts.total : counts[k];
+
     return (
         <Page>
             <PageTopbar
@@ -390,373 +418,443 @@ export default function CampaignsPage() {
             >
                 <TopbarAction
                     variant="ghost"
-                    icon={<Settings2Icon className="w-3 h-3" />}
+                    icon={<Settings2Icon className="w-3.5 h-3.5" />}
                     onClick={() => p.setFoldersEdit(true)}
                 >
                     Folders
                 </TopbarAction>
                 <TopbarAction
-                    icon={<PlusIcon className="w-3 h-3" />}
+                    icon={<PlusIcon className="w-3.5 h-3.5" />}
                     onClick={() => setNewOpen(true)}
                 >
                     New campaign
                 </TopbarAction>
             </PageTopbar>
 
-            <StatStrip cols={5}>
-                <Stat
-                    label="All"
-                    value={counts.total}
-                    sub="campaigns"
-                    onClick={() => setStatus("all")}
-                />
-                <Stat
-                    label="Active"
-                    value={counts.active}
-                    sub="sending now"
-                    accent={counts.active > 0}
-                    onClick={() => setStatus("active")}
-                />
-                <Stat
-                    label="Paused"
-                    value={counts.paused}
-                    sub="resumable"
-                    onClick={() => setStatus("paused")}
-                />
-                <Stat
-                    label="Draft"
-                    value={counts.draft}
-                    sub="not started"
-                    onClick={() => setStatus("draft")}
-                />
-                <Stat
-                    label="Done"
-                    value={counts.completed}
-                    sub="finished"
-                    last
-                    onClick={() => setStatus("completed")}
-                />
-            </StatStrip>
-
-            {/* Master-only team strip: each member chip shows how many
-                campaigns are theirs; selecting one narrows the list (and the
-                status counts above) to that member's work. */}
-            {access.canManage && teamMembers.length > 0 && (
-                <div className="px-5 pt-3 flex items-center gap-1.5 overflow-x-auto">
-                    <button
-                        type="button"
-                        onClick={() => setMemberFilter("")}
-                        className={cn(
-                            "inline-flex items-center gap-1.5 h-7 pl-2.5 pr-2.5 rounded-full border text-[11.5px] font-medium transition-colors shrink-0",
-                            memberFilter === ""
-                                ? "bg-slate-900 text-white border-slate-900"
-                                : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900",
-                        )}
-                    >
-                        Everyone
-                        <span className={cn("font-mono text-[10.5px] tabular-nums", memberFilter === "" ? "text-white/70" : "text-slate-400")}>
-                            {campaigns.length}
-                        </span>
-                    </button>
-                    {teamMembers.map((m) => {
-                        const count = campaigns.filter((c) => {
-                            const ownerId = String(c.userId || (c as any).user_id || "");
-                            const memberId = String(m.user_id || "");
-                            return ownerId === memberId;
-                        }).length;
-                        const active = memberFilter === m.user_id;
-                        return (
-                            <button
-                                key={m.user_id}
-                                type="button"
-                                title={`Campaigns owned by ${m.name || m.email || "member"}`}
-                                onClick={() => setMemberFilter(active ? "" : m.user_id)}
-                                className={cn(
-                                    "inline-flex items-center gap-1.5 h-7 pl-1 pr-2.5 rounded-full border text-[11.5px] font-medium transition-colors shrink-0",
-                                    active
-                                        ? "bg-slate-900 text-white border-slate-900"
-                                        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900",
-                                )}
-                            >
-                                <span
-                                    className={cn(
-                                        "grid place-items-center size-4 rounded-full text-[8.5px] font-semibold shrink-0",
-                                        active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500",
-                                    )}
-                                >
-                                    {memberInitials(m.name || m.email || "?")}
-                                </span>
-                                {m.name || m.email || "Member"}
-                                <span className={cn("font-mono text-[10.5px] tabular-nums", active ? "text-white/70" : "text-slate-400")}>
-                                    {count}
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-
-            <SectionBar
-                label={status === "all" ? "All campaigns" : `${status[0].toUpperCase()}${status.slice(1)}`}
-                count={filtered.length}
-            >
-                <SearchInput
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Search campaigns…"
-                    className="w-full sm:w-56"
-                />
-
-                <PopoverMenu align="end">
-                    <PopoverMenuTrigger asChild>
-                        <SelectButton
-                            icon={<FolderIcon className="w-3.5 h-3.5" />}
-                            label={activeFolder?.title ?? "All folders"}
-                        />
-                    </PopoverMenuTrigger>
-                    <PopoverMenuContent minWidth={200}>
-                        <PopoverMenuLabel>Folders</PopoverMenuLabel>
-                        <PopoverMenuItem
-                            onSelect={() => setFolder("")}
-                            selected={!folder}
-                        >
-                            All folders
-                        </PopoverMenuItem>
-                        {folders.map((f) => (
-                            <PopoverMenuItem
-                                key={f.id}
-                                onSelect={() => setFolder(folder === f.id ? "" : f.id)}
-                                icon={<span className="inline-block size-2 rounded-full" style={{ backgroundColor: f.color }} />}
-                                selected={folder === f.id}
-                            >
-                                {f.title}
-                            </PopoverMenuItem>
-                        ))}
-                        <PopoverMenuSeparator />
-                        <PopoverMenuItem
-                            onSelect={() => p.setFoldersEdit(true)}
-                            icon={<Settings2Icon className="w-3 h-3" />}
-                        >
-                            Manage folders
-                        </PopoverMenuItem>
-                    </PopoverMenuContent>
-                </PopoverMenu>
-
-                <PopoverMenu align="end">
-                    <PopoverMenuTrigger asChild>
-                        <SelectButton
-                            icon={<SendIcon className="w-3.5 h-3.5" />}
-                            label={KIND_LABEL[kind]}
-                        />
-                    </PopoverMenuTrigger>
-                    <PopoverMenuContent minWidth={180}>
-                        <PopoverMenuLabel>Type</PopoverMenuLabel>
-                        {(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => (
-                            <PopoverMenuItem key={k} selected={kind === k} onSelect={() => setKind(k)}>
-                                {KIND_LABEL[k]}
-                            </PopoverMenuItem>
-                        ))}
-                    </PopoverMenuContent>
-                </PopoverMenu>
-
-                <PopoverMenu align="end">
-                    <PopoverMenuTrigger asChild>
-                        <SelectButton
-                            icon={<FilterIcon className="w-3.5 h-3.5" />}
-                            label={
-                                sort === "newest"
-                                    ? "Newest"
-                                    : sort === "oldest"
-                                        ? "Oldest"
-                                        : "Name"
-                            }
-                        />
-                    </PopoverMenuTrigger>
-                    <PopoverMenuContent>
-                        <PopoverMenuLabel>Sort</PopoverMenuLabel>
-                        <PopoverMenuItem
-                            selected={sort === "newest"}
-                            onSelect={() => setSort("newest")}
-                        >
-                            Newest first
-                        </PopoverMenuItem>
-                        <PopoverMenuItem
-                            selected={sort === "oldest"}
-                            onSelect={() => setSort("oldest")}
-                        >
-                            Oldest first
-                        </PopoverMenuItem>
-                        <PopoverMenuItem
-                            selected={sort === "name"}
-                            onSelect={() => setSort("name")}
-                        >
-                            Name (A–Z)
-                        </PopoverMenuItem>
-                    </PopoverMenuContent>
-                </PopoverMenu>
-            </SectionBar>
-
             <PageBody>
-                <AdvisorSummaryBar
-                    surface="campaigns"
-                    noun="campaign"
-                    nounPlural="campaigns"
-                    className="mx-5 mt-3"
-                />
-                {campaignsData.isPending ? (
-                    <SkeletonRows />
-                ) : campaignsData.isError ? (
-                    <ErrorState
-                        message={
-                            campaignsData.error?.message ||
-                            "The request failed. The backend may be down or returning an error."
-                        }
-                        onRetry={() => campaignsData.refetch()}
-                        isRefetching={campaignsData.isFetching}
-                    />
-                ) : filtered.length === 0 ? (
-                    campaigns.length === 0 ? (
-                        <EmptyBlock
-                            title="No campaigns yet"
-                            body="Create your first sequence to start reaching prospects."
-                            cta={
-                                <TopbarAction
-                                    icon={<PlusIcon className="w-3 h-3" />}
-                                    onClick={() => setNewOpen(true)}
-                                >
-                                    New campaign
-                                </TopbarAction>
-                            }
-                        />
-                    ) : (
-                        <EmptyBlock
-                            title={`No ${status} campaigns`}
-                            body={`Switch to “All” to see every sequence.`}
-                            cta={
-                                <TopbarAction onClick={() => setStatus("all")} variant="ghost">
-                                    Show all
-                                </TopbarAction>
-                            }
-                        />
-                    )
-                ) : (
-                    <div className="divide-y divide-slate-200/60">
-                        {filtered.map((c) => {
-                            const cstatus = (c.status ?? "draft").toLowerCase();
-                            const stateLabel = campaignDisplayLabel(c);
-                            const StateIcon =
-                                cstatus === "active" ? PauseIcon : PlayIcon;
-                            const rowOwner = ownerOf(c);
-                            const rowMember =
-                                access.canManage && rowOwner && rowOwner !== ownerUserId
-                                    ? memberByUserId.get(rowOwner)
-                                    : null;
+                <div className="px-4 sm:px-6 py-5 space-y-4">
+                    {/* Unified Hairline KPI Strip */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/70"
+                    >
+                        {kpis.map((item) => {
+                            const selectedKpi = status === item.key;
                             return (
-                                <Link
-                                    key={c.id}
-                                    to={`/app/campaigns/${c.id}`}
-                                    className="group h-11 px-5 flex items-center gap-3 hover:bg-slate-50 transition-colors"
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => setStatus(item.key)}
+                                    className={cn(
+                                        "group px-5 py-4 text-left transition-colors cursor-pointer relative",
+                                        selectedKpi ? "bg-[#FAF9F5]" : "bg-white hover:bg-[#FAF9F5]/70",
+                                    )}
                                 >
-                                    {/* Fixed-width leading slot so every row's name aligns,
-                                        whatever state mark (loader or icon) sits in it. */}
-                                    <span className="shrink-0 w-3.5 flex items-center justify-center">
-                                        <CampaignStatusMark status={cstatus} idle={isIdleCampaign(c)} />
-                                    </span>
-                                    <span className="text-[12.5px] text-slate-900 font-medium truncate max-w-[40%]">
-                                        {c.name}
-                                    </span>
-                                    {rowMember && (
-                                        <span
-                                            title={`Owned by ${rowMember.name || rowMember.email || "member"}`}
-                                            className="grid place-items-center size-4 rounded-full bg-slate-100 text-slate-500 text-[8.5px] font-semibold shrink-0 ring-1 ring-slate-200/80"
-                                        >
-                                            {memberInitials(rowMember.name || rowMember.email || "?")}
-                                        </span>
-                                    )}
-                                    <span
-                                        className="font-mono text-[10.5px] text-slate-500 tabular-nums shrink-0 hidden sm:inline bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80"
-                                        title={`Full ID: ${c.id}`}
-                                    >
-                                        {c.providerCampaignId ? `#${c.providerCampaignId}` : `#${c.id.replace(/^cmp_/, "").slice(-6)}`}
-                                    </span>
-                                    {isOneTimeCampaign(c) && (
-                                        <span
-                                            title="One-time email: a single message, no follow-ups"
-                                            className="inline-flex items-center gap-1 h-[18px] px-1.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200/60 text-[10px] font-medium uppercase tracking-[0.1em] shrink-0"
-                                        >
-                                            <SendIcon className="w-2.5 h-2.5" />
-                                            One-time
-                                        </span>
-                                    )}
-                                    <AdvisorRowFlag findings={advisor.get(c.id)} subject={c.name} />
-                                    <CampaignFolderChips campaign={c} folders={folders} />
-                                    {c.description && (
-                                        <span className="text-[11.5px] text-slate-400 truncate hidden md:inline">
-                                            {c.description}
-                                        </span>
-                                    )}
-                                    <span className={cn("ml-auto text-[10px] uppercase tracking-[0.1em] font-medium shrink-0", campaignDisplayTone(c))}>
-                                        {stateLabel}
-                                    </span>
-                                    <span className="font-mono text-[10.5px] text-slate-400 tabular-nums items-center gap-1 shrink-0 hidden sm:flex">
-                                        <CalendarIcon className="w-3 h-3" />
-                                        {c.created_at
-                                            ? new Date(c.created_at).toLocaleDateString("en-US", {
-                                                month: "short",
-                                                day: "numeric",
-                                            })
-                                            : "—"}
-                                    </span>
-                                    <CampaignFolderMenu campaign={c} folders={folders} />
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            toggleRow(c);
-                                        }}
-                                        disabled={
-                                            (cstatus === "active" && stopCampaign.isPending) ||
-                                            (cstatus !== "active" && startCampaign.isPending)
-                                        }
-                                        className={cn(
-                                            "size-6 rounded flex items-center justify-center transition-all shrink-0 disabled:opacity-30 cursor-pointer",
-                                            cstatus === "active"
-                                                ? "text-slate-400 hover:text-slate-900 hover:bg-slate-100 opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                                                : "text-slate-700 bg-amber-50 hover:bg-[#FFE600] hover:text-slate-950 border border-amber-200/60 opacity-100 shadow-2xs"
+                                    <div className="flex items-center gap-2">
+                                        {item.dot && (
+                                            <span className={cn("size-1.5 rounded-full shrink-0", item.dot)} />
                                         )}
-                                        aria-label={
-                                            cstatus === "active" ? "Pause campaign" : "Start campaign"
-                                        }
-                                    >
-                                        <StateIcon className="w-3.5 h-3.5" />
-                                    </button>
-                                    {access.isOwner && (
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                actions.requestDelete(c);
-                                            }}
-                                            disabled={actions.deleting}
-                                            className="size-6 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0 disabled:opacity-30 cursor-pointer"
-                                            title="Delete campaign"
-                                            aria-label="Delete campaign"
-                                        >
-                                            <Trash2Icon className="w-3.5 h-3.5" />
-                                        </button>
-                                    )}
-                                    <CampaignActionsMenu
-                                        campaign={c}
-                                        variant="row"
-                                        onToggle={() => toggleRow(c)}
-                                    />
-                                </Link>
+                                        <span className="text-[10.5px] uppercase tracking-[0.14em] text-stone-500 font-semibold">
+                                            {item.label}
+                                        </span>
+                                        {selectedKpi && (
+                                            <span className="ml-auto size-1.5 rounded-full bg-[#111113]" />
+                                        )}
+                                    </div>
+                                    <div className="mt-2 text-[24px] font-semibold tracking-tight leading-none text-stone-950 tabular-nums">
+                                        {item.value.toLocaleString()}
+                                    </div>
+                                    <div className="mt-1.5 text-[11px] text-stone-500 truncate">
+                                        {item.sub}
+                                    </div>
+                                </button>
                             );
                         })}
-                    </div>
-                )}
+                    </motion.div>
+
+                    {/* Master-only team strip */}
+                    {access.canManage && teamMembers.length > 0 && (
+                        <motion.div
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.25, delay: 0.04 }}
+                            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setMemberFilter("")}
+                                className={cn(
+                                    "inline-flex items-center gap-1.5 h-7 px-3 rounded-full border text-[11.5px] font-medium transition-colors shrink-0 cursor-pointer",
+                                    memberFilter === ""
+                                        ? "bg-[#111113] text-white border-[#111113]"
+                                        : "bg-white text-stone-600 border-stone-200/90 hover:border-stone-300 hover:text-stone-950",
+                                )}
+                            >
+                                Everyone
+                                <span className={cn("font-mono text-[10.5px] tabular-nums", memberFilter === "" ? "text-white/70" : "text-stone-400")}>
+                                    {campaigns.length}
+                                </span>
+                            </button>
+                            {teamMembers.map((m) => {
+                                const count = campaigns.filter((c) => {
+                                    const ownerId = String(c.userId || (c as any).user_id || "");
+                                    const memberId = String(m.user_id || "");
+                                    return ownerId === memberId;
+                                }).length;
+                                const active = memberFilter === m.user_id;
+                                return (
+                                    <button
+                                        key={m.user_id}
+                                        type="button"
+                                        title={`Campaigns owned by ${m.name || m.email || "member"}`}
+                                        onClick={() => setMemberFilter(active ? "" : m.user_id)}
+                                        className={cn(
+                                            "inline-flex items-center gap-1.5 h-7 pl-1 pr-2.5 rounded-full border text-[11.5px] font-medium transition-colors shrink-0 cursor-pointer",
+                                            active
+                                                ? "bg-[#111113] text-white border-[#111113]"
+                                                : "bg-white text-stone-600 border-stone-200/90 hover:border-stone-300 hover:text-stone-950",
+                                        )}
+                                    >
+                                        <span
+                                            className={cn(
+                                                "grid place-items-center size-4 rounded-full text-[8.5px] font-semibold shrink-0",
+                                                active ? "bg-white/20 text-white" : "bg-stone-100 text-stone-600",
+                                            )}
+                                        >
+                                            {memberInitials(m.name || m.email || "?")}
+                                        </span>
+                                        {m.name || m.email || "Member"}
+                                        <span className={cn("font-mono text-[10.5px] tabular-nums", active ? "text-white/70" : "text-stone-400")}>
+                                            {count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </motion.div>
+                    )}
+
+                    <AdvisorSummaryBar
+                        surface="campaigns"
+                        noun="campaign"
+                        nounPlural="campaigns"
+                    />
+
+                    {/* Linear-style Hairline Campaign Ledger */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+                        className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden"
+                    >
+                        {/* Toolbar with Framer Motion layoutId status tabs + filters */}
+                        <div className="px-4 sm:px-5 py-3 border-b border-stone-200/80 flex flex-wrap items-center gap-3">
+                            <div
+                                role="tablist"
+                                aria-label="Filter campaigns by status"
+                                className="inline-flex items-center p-0.5 rounded-lg bg-[#FAF9F5] border border-stone-200/80"
+                            >
+                                {STATUS_TABS.map((tab) => {
+                                    const active = status === tab.key;
+                                    return (
+                                        <button
+                                            key={tab.key}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active}
+                                            onClick={() => setStatus(tab.key)}
+                                            className={cn(
+                                                "relative h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer",
+                                                active ? "text-white" : "text-stone-600 hover:text-stone-950",
+                                            )}
+                                        >
+                                            {active && (
+                                                <motion.span
+                                                    layoutId="campaigns-status-pill"
+                                                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                                    className="absolute inset-0 rounded-md bg-[#111113]"
+                                                />
+                                            )}
+                                            <span className="relative z-10">{tab.label}</span>
+                                            <span
+                                                className={cn(
+                                                    "relative z-10 font-mono text-[10.5px] tabular-nums",
+                                                    active ? "text-white/70" : "text-stone-400",
+                                                )}
+                                            >
+                                                {statusCount(tab.key)}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="ml-auto flex items-center gap-2 flex-wrap justify-end min-w-0">
+                                <SearchInput
+                                    value={query}
+                                    onChange={setQuery}
+                                    placeholder="Search campaigns…"
+                                    className="w-full sm:w-52"
+                                />
+
+                                <PopoverMenu align="end">
+                                    <PopoverMenuTrigger asChild>
+                                        <SelectButton
+                                            icon={<FolderIcon className="w-3.5 h-3.5" />}
+                                            label={activeFolder?.title ?? "All folders"}
+                                        />
+                                    </PopoverMenuTrigger>
+                                    <PopoverMenuContent minWidth={200}>
+                                        <PopoverMenuLabel>Folders</PopoverMenuLabel>
+                                        <PopoverMenuItem
+                                            onSelect={() => setFolder("")}
+                                            selected={!folder}
+                                        >
+                                            All folders
+                                        </PopoverMenuItem>
+                                        {folders.map((f) => (
+                                            <PopoverMenuItem
+                                                key={f.id}
+                                                onSelect={() => setFolder(folder === f.id ? "" : f.id)}
+                                                icon={<span className="inline-block size-2 rounded-full" style={{ backgroundColor: f.color }} />}
+                                                selected={folder === f.id}
+                                            >
+                                                {f.title}
+                                            </PopoverMenuItem>
+                                        ))}
+                                        <PopoverMenuSeparator />
+                                        <PopoverMenuItem
+                                            onSelect={() => p.setFoldersEdit(true)}
+                                            icon={<Settings2Icon className="w-3 h-3" />}
+                                        >
+                                            Manage folders
+                                        </PopoverMenuItem>
+                                    </PopoverMenuContent>
+                                </PopoverMenu>
+
+                                <PopoverMenu align="end">
+                                    <PopoverMenuTrigger asChild>
+                                        <SelectButton
+                                            icon={<SendIcon className="w-3.5 h-3.5" />}
+                                            label={KIND_LABEL[kind]}
+                                        />
+                                    </PopoverMenuTrigger>
+                                    <PopoverMenuContent minWidth={180}>
+                                        <PopoverMenuLabel>Type</PopoverMenuLabel>
+                                        {(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => (
+                                            <PopoverMenuItem key={k} selected={kind === k} onSelect={() => setKind(k)}>
+                                                {KIND_LABEL[k]}
+                                            </PopoverMenuItem>
+                                        ))}
+                                    </PopoverMenuContent>
+                                </PopoverMenu>
+
+                                <PopoverMenu align="end">
+                                    <PopoverMenuTrigger asChild>
+                                        <SelectButton
+                                            icon={<FilterIcon className="w-3.5 h-3.5" />}
+                                            label={
+                                                sort === "newest"
+                                                    ? "Newest"
+                                                    : sort === "oldest"
+                                                        ? "Oldest"
+                                                        : "Name"
+                                            }
+                                        />
+                                    </PopoverMenuTrigger>
+                                    <PopoverMenuContent>
+                                        <PopoverMenuLabel>Sort</PopoverMenuLabel>
+                                        <PopoverMenuItem
+                                            selected={sort === "newest"}
+                                            onSelect={() => setSort("newest")}
+                                        >
+                                            Newest first
+                                        </PopoverMenuItem>
+                                        <PopoverMenuItem
+                                            selected={sort === "oldest"}
+                                            onSelect={() => setSort("oldest")}
+                                        >
+                                            Oldest first
+                                        </PopoverMenuItem>
+                                        <PopoverMenuItem
+                                            selected={sort === "name"}
+                                            onSelect={() => setSort("name")}
+                                        >
+                                            Name (A–Z)
+                                        </PopoverMenuItem>
+                                    </PopoverMenuContent>
+                                </PopoverMenu>
+                            </div>
+                        </div>
+
+                        {campaignsData.isPending ? (
+                            <SkeletonRows />
+                        ) : campaignsData.isError ? (
+                            <ErrorState
+                                message={
+                                    campaignsData.error?.message ||
+                                    "The request failed. The backend may be down or returning an error."
+                                }
+                                onRetry={() => campaignsData.refetch()}
+                                isRefetching={campaignsData.isFetching}
+                            />
+                        ) : filtered.length === 0 ? (
+                            campaigns.length === 0 ? (
+                                <EmptyBlock
+                                    title="No campaigns yet"
+                                    body="Create your first sequence to start reaching prospects."
+                                    cta={
+                                        <TopbarAction
+                                            variant="ghost"
+                                            icon={<PlusIcon className="w-3.5 h-3.5" />}
+                                            onClick={() => setNewOpen(true)}
+                                        >
+                                            Create sequence
+                                        </TopbarAction>
+                                    }
+                                />
+                            ) : (
+                                <EmptyBlock
+                                    title={`No ${status} campaigns`}
+                                    body="Switch to “All” to see every sequence."
+                                    cta={
+                                        <TopbarAction onClick={() => setStatus("all")} variant="ghost">
+                                            Show all
+                                        </TopbarAction>
+                                    }
+                                />
+                            )
+                        ) : (
+                            <>
+                                {/* Ledger header row */}
+                                <div className="h-8 px-5 bg-[#FAF9F5]/70 border-b border-stone-200/70 flex items-center gap-3 text-[10px] uppercase tracking-[0.14em] text-stone-400 font-semibold">
+                                    <span className="flex-1 min-w-0">Campaign</span>
+                                    <span className="shrink-0">Status</span>
+                                    <span className="w-16 text-right hidden sm:inline shrink-0">Created</span>
+                                    <span className="w-20 shrink-0" />
+                                </div>
+
+                                <div className="divide-y divide-stone-100">
+                                    {filtered.map((c) => {
+                                        const cstatus = (c.status ?? "draft").toLowerCase();
+                                        const stateLabel = campaignDisplayLabel(c);
+                                        const StateIcon =
+                                            cstatus === "active" ? PauseIcon : PlayIcon;
+                                        const rowOwner = ownerOf(c);
+                                        const rowMember =
+                                            access.canManage && rowOwner && rowOwner !== ownerUserId
+                                                ? memberByUserId.get(rowOwner)
+                                                : null;
+                                        return (
+                                            <Link
+                                                key={c.id}
+                                                to={`/app/campaigns/${c.id}`}
+                                                className="group min-h-12 py-2.5 px-5 flex items-center gap-3 hover:bg-[#FAF9F5] transition-colors"
+                                            >
+                                                <span className="shrink-0 w-3.5 flex items-center justify-center">
+                                                    <CampaignStatusMark status={cstatus} idle={isIdleCampaign(c)} />
+                                                </span>
+                                                <span className="text-[13px] text-stone-950 font-medium truncate max-w-[42%]">
+                                                    {c.name}
+                                                </span>
+                                                {rowMember && (
+                                                    <span
+                                                        title={`Owned by ${rowMember.name || rowMember.email || "member"}`}
+                                                        className="grid place-items-center size-4 rounded-full bg-stone-100 text-stone-600 text-[8.5px] font-semibold shrink-0 ring-1 ring-stone-200/80"
+                                                    >
+                                                        {memberInitials(rowMember.name || rowMember.email || "?")}
+                                                    </span>
+                                                )}
+                                                <span
+                                                    className="font-mono text-[10.5px] text-stone-400 tabular-nums shrink-0 hidden sm:inline"
+                                                    title={`Full ID: ${c.id}`}
+                                                >
+                                                    {c.providerCampaignId ? `#${c.providerCampaignId}` : `#${c.id.replace(/^cmp_/, "").slice(-6)}`}
+                                                </span>
+                                                {isOneTimeCampaign(c) && (
+                                                    <span
+                                                        title="One-time email: a single message, no follow-ups"
+                                                        className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200/80 text-[10px] font-medium uppercase tracking-[0.08em] shrink-0"
+                                                    >
+                                                        <SendIcon className="w-2.5 h-2.5" />
+                                                        One-time
+                                                    </span>
+                                                )}
+                                                <AdvisorRowFlag findings={advisor.get(c.id)} subject={c.name} />
+                                                <CampaignFolderChips campaign={c} folders={folders} />
+                                                {c.description && (
+                                                    <span className="text-[11.5px] text-stone-400 truncate hidden lg:inline">
+                                                        {c.description}
+                                                    </span>
+                                                )}
+                                                <span className={cn("ml-auto text-[10.5px] uppercase tracking-[0.1em] font-semibold shrink-0", campaignDisplayTone(c))}>
+                                                    {stateLabel}
+                                                </span>
+                                                <span className="w-16 justify-end font-mono text-[11px] text-stone-400 tabular-nums items-center gap-1 shrink-0 hidden sm:flex">
+                                                    <CalendarIcon className="w-3 h-3 text-stone-300" />
+                                                    {c.created_at
+                                                        ? new Date(c.created_at).toLocaleDateString("en-US", {
+                                                            month: "short",
+                                                            day: "numeric",
+                                                        })
+                                                        : "—"}
+                                                </span>
+                                                <div className="flex items-center justify-end gap-1 shrink-0">
+                                                    <CampaignFolderMenu campaign={c} folders={folders} />
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            toggleRow(c);
+                                                        }}
+                                                        disabled={
+                                                            (cstatus === "active" && stopCampaign.isPending) ||
+                                                            (cstatus !== "active" && startCampaign.isPending)
+                                                        }
+                                                        className={cn(
+                                                            "size-6 rounded-md flex items-center justify-center transition-all shrink-0 disabled:opacity-30 cursor-pointer",
+                                                            cstatus === "active"
+                                                                ? "text-stone-400 hover:text-stone-950 hover:bg-stone-200/70 opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                                                                : "text-stone-700 border border-stone-200/90 bg-white hover:bg-[#111113] hover:text-white hover:border-[#111113] opacity-100",
+                                                        )}
+                                                        aria-label={
+                                                            cstatus === "active" ? "Pause campaign" : "Start campaign"
+                                                        }
+                                                    >
+                                                        <StateIcon className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    {access.isOwner && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                actions.requestDelete(c);
+                                                            }}
+                                                            disabled={actions.deleting}
+                                                            className="size-6 rounded-md text-stone-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity shrink-0 disabled:opacity-30 cursor-pointer"
+                                                            title="Delete campaign"
+                                                            aria-label="Delete campaign"
+                                                        >
+                                                            <Trash2Icon className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    )}
+                                                    <CampaignActionsMenu
+                                                        campaign={c}
+                                                        variant="row"
+                                                        onToggle={() => toggleRow(c)}
+                                                    />
+                                                </div>
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            </>
+                        )}
+                    </motion.div>
+                </div>
             </PageBody>
 
             <NewCampaignDialog open={newOpen} onClose={() => setNewOpen(false)} />
@@ -780,19 +878,17 @@ function ErrorState({
 }) {
     return (
         <div className="px-5 py-12 text-center">
-            <div className="mx-auto mb-3 size-8 rounded-md bg-red-50 text-red-600 flex items-center justify-center">
-                <AlertTriangleIcon className="w-4 h-4" />
-            </div>
-            <p className="text-[12.5px] text-slate-900 font-medium">Couldn't load campaigns</p>
-            <p className="text-[11.5px] text-slate-500 mt-1 max-w-[44ch] mx-auto leading-relaxed">
+            <AlertTriangleIcon className="w-4 h-4 text-rose-600 mx-auto mb-2.5" />
+            <p className="text-[13px] text-stone-950 font-medium">Couldn't load campaigns</p>
+            <p className="text-[12px] text-stone-500 mt-1 max-w-[44ch] mx-auto leading-relaxed">
                 {message}
             </p>
-            <div className="mt-4 flex items-center justify-center gap-1.5">
+            <div className="mt-4 flex items-center justify-center gap-2">
                 <button
                     type="button"
                     onClick={onRetry}
                     disabled={isRefetching}
-                    className="h-7 px-2.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                    className="h-7 px-3 rounded-md bg-[#111113] hover:bg-stone-800 text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
                 >
                     {isRefetching ? (
                         <Loader2Icon className="w-3 h-3 animate-spin" />
@@ -804,7 +900,7 @@ function ErrorState({
                 <button
                     type="button"
                     onClick={() => window.location.reload()}
-                    className="h-7 px-2.5 rounded-md border border-slate-200 hover:border-slate-300 text-slate-700 hover:text-slate-900 text-[12px] font-medium transition-colors"
+                    className="h-7 px-3 rounded-md border border-stone-200 hover:border-stone-300 text-stone-700 hover:text-stone-950 text-[12px] font-medium transition-colors cursor-pointer"
                 >
                     Reload page
                 </button>
@@ -815,13 +911,13 @@ function ErrorState({
 
 function SkeletonRows() {
     return (
-        <div className="divide-y divide-slate-200/60">
+        <div className="divide-y divide-stone-100">
             {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="h-11 px-5 flex items-center gap-3">
-                    <div className="size-1.5 rounded-full bg-slate-200" />
-                    <div className="h-3 w-44 bg-slate-100 rounded animate-pulse" />
-                    <div className="font-mono h-3 w-12 bg-slate-100 rounded animate-pulse" />
-                    <div className="ml-auto h-3 w-16 bg-slate-100 rounded animate-pulse" />
+                <div key={i} className="h-12 px-5 flex items-center gap-3">
+                    <div className="size-2 rounded-full bg-stone-200" />
+                    <div className="h-3 w-44 bg-stone-100 rounded animate-pulse" />
+                    <div className="h-3 w-12 bg-stone-100 rounded animate-pulse" />
+                    <div className="ml-auto h-3 w-16 bg-stone-100 rounded animate-pulse" />
                 </div>
             ))}
         </div>

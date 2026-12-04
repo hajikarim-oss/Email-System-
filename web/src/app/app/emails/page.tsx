@@ -1,8 +1,10 @@
 import { RiFireLine, RiMoreLine } from "@remixicon/react";
 import React, { useEffect, useMemo, useRef } from "react";
+import { motion } from "framer-motion";
 import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "@/lib/utils";
 import useEmails from "@/lib/api/hooks/app/emails/useEmails";
 import { NoAccess } from "@/components/layout/NoAccess";
 import { usePermission } from "@/hooks/usePermission";
@@ -63,11 +65,17 @@ import {
     Page,
     PageBody,
     PageTopbar,
-    SectionBar,
-    Stat,
-    StatStrip,
     TopbarAction,
 } from "@/components/layout/Page";
+
+type MailboxFilter = "all" | "healthy" | "warming" | "issues";
+
+const MAILBOX_TABS: { key: MailboxFilter; label: string }[] = [
+    { key: "all", label: "All" },
+    { key: "healthy", label: "Healthy" },
+    { key: "warming", label: "Warming" },
+    { key: "issues", label: "Attention" },
+];
 
 const DefaultFolder = {
     title: "All accounts",
@@ -100,6 +108,7 @@ export default function AddressesPage() {
 
     const [query, setQuery] = React.useState<string>("");
     const [tag, setTag] = React.useState<string>("");
+    const [statusFilter, setStatusFilter] = React.useState<MailboxFilter>("all");
     const emailsData = useEmails({ query, tag });
     const [selected, setSelected] = React.useState<string[]>([]);
     const [view, setView] = React.useState<string>("");
@@ -241,6 +250,36 @@ export default function AddressesPage() {
         return s;
     }, [emailsData.emails]);
 
+    // Real fleet capacity telemetry derived from connected mailboxes & daily usage.
+    const fleet = useMemo(() => {
+        let sentToday = 0;
+        let totalCapacity = 0;
+        for (const e of emailsData.emails ?? []) {
+            const st = statusById.get(e.id);
+            sentToday += st?.daily_usage?.campaign_sent ?? 0;
+            totalCapacity += st?.daily_usage?.campaign_limit ?? e.campaign_limit ?? 0;
+        }
+        const utilizationPct =
+            totalCapacity > 0 ? Math.min(100, Math.round((sentToday / totalCapacity) * 100)) : 0;
+        return {
+            sentToday,
+            totalCapacity,
+            remainingToday: Math.max(0, totalCapacity - sentToday),
+            utilizationPct,
+        };
+    }, [emailsData.emails, statusById]);
+
+    const filteredEmails = useMemo(() => {
+        const list = emailsData.emails ?? [];
+        if (statusFilter === "all") return list;
+        return list.filter((e) => {
+            const st = mailboxDisplayStatus(e);
+            if (statusFilter === "healthy") return st === "healthy";
+            if (statusFilter === "warming") return st === "warming";
+            return st !== "healthy" && st !== "warming";
+        });
+    }, [emailsData.emails, statusFilter]);
+
     // Mailboxes actively warming (enabled and not paused). Warmup pairs mailboxes
     // with each other, so too few starves it; the notice below warns on that.
     const warmupActive = useMemo(
@@ -249,14 +288,29 @@ export default function AddressesPage() {
     );
 
     function isSelectedAll(): boolean {
-        return emailsData.emails
-            ? emailsData.emails.length > 0 && selected.length === emailsData.emails.length
-            : false;
+        return filteredEmails.length > 0 && filteredEmails.every((em) => selected.includes(em.id));
     }
+
+    const filterCount = (k: MailboxFilter) =>
+        k === "all" ? stats.total : stats[k];
 
     if (!canView) {
         return <NoAccess feature="email accounts" permissionLabel="Manage mailboxes" />;
     }
+
+    const railColor =
+        fleet.utilizationPct >= 95
+            ? "bg-rose-500"
+            : fleet.utilizationPct >= 80
+                ? "bg-amber-400"
+                : "bg-[#FFE600]";
+
+    const pctColor =
+        fleet.utilizationPct >= 95
+            ? "text-rose-400"
+            : fleet.utilizationPct >= 80
+                ? "text-amber-300"
+                : "text-[#FFE600]";
 
     return (
         <Page>
@@ -264,176 +318,335 @@ export default function AddressesPage() {
                 eyebrow="Accounts"
                 subtitle={
                     emailsData.emails
-                        ? `${stats.total} mailboxes`
+                        ? `${stats.total} ${stats.total === 1 ? "mailbox" : "mailboxes"}`
                         : "Loading…"
                 }
             >
                 {access.canManage && (
                     <TopbarAction
                         onClick={() => p?.setAddEmail(true)}
-                        icon={<PlusIcon className="w-3 h-3" />}
+                        icon={<PlusIcon className="w-3.5 h-3.5" />}
                     >
                         Add account
                     </TopbarAction>
                 )}
             </PageTopbar>
 
-            <StatStrip cols={4}>
-                <Stat label="Total" value={<AnimatedNumber value={stats.total} />} sub="connected" />
-                <Stat label="Healthy" value={<AnimatedNumber value={stats.healthy} />} sub="sending now" accent={stats.healthy > 0} />
-                <Stat label="Warming" value={<AnimatedNumber value={stats.warming} />} sub="ramping up" />
-                <Stat label="Needs attention" value={<AnimatedNumber value={stats.issues} />} sub="paused or failing" last />
-            </StatStrip>
-
-            <SectionBar label="Mailboxes" count={emailsData.emails?.length ?? 0}>
-                <SearchInput
-                    value={query}
-                    onChange={setQuery}
-                    placeholder="Search by email…"
-                    className="w-full sm:w-56"
-                />
-                <PopoverMenu align="end">
-                    <PopoverMenuTrigger asChild>
-                        <SelectButton
-                            icon={<FilterIcon className="w-3.5 h-3.5" />}
-                            label={stag.title}
-                        />
-                    </PopoverMenuTrigger>
-                    <PopoverMenuContent minWidth={200}>
-                        <PopoverMenuLabel>Tags</PopoverMenuLabel>
-                        <PopoverMenuItem
-                            onSelect={() => setTag("")}
-                            selected={!tag}
-                        >
-                            All accounts
-                        </PopoverMenuItem>
-                        {(p?.user.tags ?? []).map((t) => (
-                            <PopoverMenuItem
-                                key={t.id}
-                                onSelect={() => setTag(tag === t.id ? "" : t.id)}
-                                icon={<span className="size-2 rounded-full" style={{ backgroundColor: t.color }} />}
-                                selected={tag === t.id}
-                            >
-                                {t.title}
-                            </PopoverMenuItem>
-                        ))}
-                        <PopoverMenuSeparator />
-                        <PopoverMenuItem
-                            onSelect={() => p?.setTagsEdit(true)}
-                            icon={<Settings2Icon className="w-3 h-3" />}
-                        >
-                            Manage tags
-                        </PopoverMenuItem>
-                    </PopoverMenuContent>
-                </PopoverMenu>
-            </SectionBar>
-
             <PageBody>
-                <AdvisorSummaryBar
-                    surface="emails"
-                    noun="mailbox"
-                    nounPlural="mailboxes"
-                    className="mx-5 my-3"
-                />
-                <CloudPoolBanner onConnect={() => setCloudDialog(true)} mailboxCount={stats.total} />
-                {!emailsData.isLoading && <CloudPathsPanel mailboxCount={stats.total} onAdd={() => p?.setAddEmail(true)} />}
-                {/* Hosted, the pool is thousands of mailboxes: the pool-size advice is self-host only. */}
-                {cloud.selfHosted && (
-                    <WarmupCoverageNotice
-                        warmupCount={warmupActive}
-                        totalCount={stats.total}
-                        canWarmup={canWarmup}
-                        onAdd={() => p?.setAddEmail(true)}
-                        onConnectCloud={!cloud.connected ? () => setCloudDialog(true) : undefined}
-                        cloudConnected={cloud.connected}
-                    />
-                )}
-                <CloudConnectDialog open={cloudDialog} onClose={() => setCloudDialog(false)} />
-                {emailsData.isLoading ? (
-                    <div className="divide-y divide-slate-200/60">
-                        {Array.from({ length: 6 }).map((_, i) => (
-                            <div key={i} className="h-11 px-5 flex items-center gap-3">
-                                <div className="w-3.5 h-3.5 bg-slate-100 rounded" />
-                                <div className="w-6 h-6 rounded-full bg-slate-100 shrink-0" />
-                                <div className="h-3 w-52 bg-slate-100 rounded animate-pulse" />
-                                <div className="ml-auto h-3 w-16 bg-slate-100 rounded animate-pulse" />
+                <div className="px-4 sm:px-6 py-5 space-y-4">
+                    {/* Obsidian Fleet Capacity Summary Hero */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                        className="rounded-2xl bg-[#111113] text-white border border-white/10 overflow-hidden relative"
+                        style={{
+                            backgroundImage:
+                                "radial-gradient(560px circle at 100% 0%, rgba(255, 230, 0, 0.12), transparent 60%)",
+                        }}
+                    >
+                        <div className="px-5 sm:px-6 py-5 space-y-4">
+                            <div className="flex flex-wrap items-end justify-between gap-4">
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <span className="size-1.5 rounded-full bg-[#FFE600]" />
+                                        <span className="text-[10.5px] uppercase tracking-[0.14em] text-white/60 font-semibold">
+                                            Fleet capacity · today
+                                        </span>
+                                    </div>
+                                    <div className="mt-2 flex items-baseline gap-2.5 flex-wrap">
+                                        <span className="text-[28px] sm:text-[32px] font-semibold tracking-tight leading-none text-white tabular-nums">
+                                            <AnimatedNumber value={fleet.sentToday} />
+                                        </span>
+                                        <span className="text-[14px] text-white/45 font-mono tabular-nums">
+                                            / <AnimatedNumber value={fleet.totalCapacity} /> daily limit
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="text-left sm:text-right">
+                                    <div className={cn("text-[22px] font-semibold tracking-tight leading-none tabular-nums", pctColor)}>
+                                        {fleet.utilizationPct}%
+                                    </div>
+                                    <div className="mt-1.5 text-[11px] text-white/55 font-mono tabular-nums">
+                                        {fleet.remainingToday.toLocaleString()} remaining today
+                                    </div>
+                                </div>
                             </div>
-                        ))}
-                    </div>
-                ) : !emailsData.emails || emailsData.emails.length === 0 ? (
-                    cloud.selfHosted || authConfigLoading ? (
-                    <EmptyBlock
-                        title="No email accounts yet"
-                        body="Connect your first mailbox to start warming up and sending campaigns."
-                        cta={
-                            <TopbarAction
-                                onClick={() => p?.setAddEmail(true)}
-                                icon={<PlusIcon className="w-3 h-3" />}
-                            >
-                                Add account
-                            </TopbarAction>
-                        }
-                    />
-                    ) : null
-                ) : (
-                    <table className="w-full text-left">
-                        <thead className="sticky top-0 bg-white z-[1]">
-                            <tr className="border-b border-slate-200">
-                                <th className="pl-5 pr-2 py-2 w-9">
-                                    <input
-                                        type="checkbox"
-                                        className="w-3.5 h-3.5 rounded accent-slate-900 cursor-pointer"
-                                        checked={isSelectedAll()}
-                                        onChange={() => {
-                                            if (isSelectedAll()) {
-                                                setSelected((bef) =>
-                                                    bef.filter((e) => !emailsData.emails.map((em) => em.id).includes(e)),
-                                                );
-                                            } else {
-                                                setSelected((bef) => [
-                                                    ...bef,
-                                                    ...emailsData.emails
-                                                        .filter((em) => !selected.includes(em.id))
-                                                        .map((em) => em.id),
-                                                ]);
-                                            }
-                                        }}
-                                    />
-                                </th>
-                                <th className="px-3 py-2 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.14em]">Account</th>
-                                <th className="px-3 py-2 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.14em] w-24 text-right">Warmup</th>
-                                <th className="px-3 py-2 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.14em] w-10 md:w-32"><span className="hidden md:inline">Health</span></th>
-                                <th className="px-3 py-2 w-24 text-right"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {emailsData.emails.map((box) => (
-                                <MailboxRow
-                                    key={box.id}
-                                    box={box}
-                                    tags={p?.user.tags ?? []}
-                                    status={statusById.get(box.id)}
-                                    findings={advisor.get(box.id)}
-                                    canWarmup={canWarmup}
-                                    cloud={cloud.connected ? cloud.rowFor(box.id) : undefined}
-                                    cloudConnected={cloud.connected}
-                                    checked={selected.includes(box.id)}
-                                    onToggleSelect={() =>
-                                        selected.includes(box.id)
-                                            ? setSelected((bef) => bef.filter((i) => i !== box.id))
-                                            : setSelected((bef) => [...bef, box.id])
-                                    }
-                                    onOpen={openDetail}
-                                    onDelete={setMailboxToDelete}
+
+                            {/* Animated #FFE600 Quota Rail */}
+                            <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                                <motion.div
+                                    initial={{ width: 0 }}
+                                    animate={{ width: `${fleet.utilizationPct}%` }}
+                                    transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                                    className={cn("h-full rounded-full", railColor)}
                                 />
-                            ))}
-                        </tbody>
-                    </table>
-                )}
+                            </div>
+                        </div>
+
+                        {/* Unified Hairline Telemetry Strip inside Obsidian Hero */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-white/10 border-t border-white/10">
+                            {(
+                                [
+                                    { key: "all", label: "Connected", value: stats.total, sub: "total mailboxes" },
+                                    { key: "healthy", label: "Healthy", value: stats.healthy, sub: "ready to send", dot: "bg-emerald-400" },
+                                    { key: "warming", label: "Warming", value: stats.warming, sub: `${warmupActive} active ramp`, dot: "bg-amber-400" },
+                                    { key: "issues", label: "Needs attention", value: stats.issues, sub: "paused or failing", dot: stats.issues > 0 ? "bg-rose-400" : undefined },
+                                ] as const
+                            ).map((cell) => {
+                                const isActive = statusFilter === cell.key;
+                                return (
+                                    <button
+                                        key={cell.key}
+                                        type="button"
+                                        onClick={() => setStatusFilter(cell.key)}
+                                        className={cn(
+                                            "px-5 py-3.5 text-left transition-colors cursor-pointer",
+                                            isActive ? "bg-white/[0.07]" : "hover:bg-white/[0.04]",
+                                        )}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            {"dot" in cell && cell.dot && (
+                                                <span className={cn("size-1.5 rounded-full shrink-0", cell.dot)} />
+                                            )}
+                                            <span className="text-[10px] uppercase tracking-[0.14em] text-white/55 font-semibold">
+                                                {cell.label}
+                                            </span>
+                                            {isActive && (
+                                                <span className="ml-auto size-1.5 rounded-full bg-[#FFE600]" />
+                                            )}
+                                        </div>
+                                        <div className="mt-1.5 text-[20px] font-semibold tracking-tight leading-none text-white tabular-nums">
+                                            <AnimatedNumber value={cell.value} />
+                                        </div>
+                                        <div className="mt-1 text-[11px] text-white/45 truncate">
+                                            {cell.sub}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </motion.div>
+
+                    <AdvisorSummaryBar
+                        surface="emails"
+                        noun="mailbox"
+                        nounPlural="mailboxes"
+                    />
+                    <CloudPoolBanner onConnect={() => setCloudDialog(true)} mailboxCount={stats.total} />
+                    {!emailsData.isLoading && <CloudPathsPanel mailboxCount={stats.total} onAdd={() => p?.setAddEmail(true)} />}
+                    {/* Hosted, the pool is thousands of mailboxes: the pool-size advice is self-host only. */}
+                    {cloud.selfHosted && (
+                        <WarmupCoverageNotice
+                            warmupCount={warmupActive}
+                            totalCount={stats.total}
+                            canWarmup={canWarmup}
+                            onAdd={() => p?.setAddEmail(true)}
+                            onConnectCloud={!cloud.connected ? () => setCloudDialog(true) : undefined}
+                            cloudConnected={cloud.connected}
+                        />
+                    )}
+                    <CloudConnectDialog open={cloudDialog} onClose={() => setCloudDialog(false)} />
+
+                    {/* Unified Hairline Mailbox Ledger */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+                        className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden"
+                    >
+                        {/* Toolbar with Framer Motion layoutId status tabs + Search + Tags */}
+                        <div className="px-4 sm:px-5 py-3 border-b border-stone-200/80 flex flex-wrap items-center gap-3">
+                            <div
+                                role="tablist"
+                                aria-label="Filter mailboxes by status"
+                                className="inline-flex items-center p-0.5 rounded-lg bg-[#FAF9F5] border border-stone-200/80"
+                            >
+                                {MAILBOX_TABS.map((tab) => {
+                                    const active = statusFilter === tab.key;
+                                    return (
+                                        <button
+                                            key={tab.key}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active}
+                                            onClick={() => setStatusFilter(tab.key)}
+                                            className={cn(
+                                                "relative h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer",
+                                                active ? "text-white" : "text-stone-600 hover:text-stone-950",
+                                            )}
+                                        >
+                                            {active && (
+                                                <motion.span
+                                                    layoutId="emails-status-pill"
+                                                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                                    className="absolute inset-0 rounded-md bg-[#111113]"
+                                                />
+                                            )}
+                                            <span className="relative z-10">{tab.label}</span>
+                                            <span
+                                                className={cn(
+                                                    "relative z-10 font-mono text-[10.5px] tabular-nums",
+                                                    active ? "text-white/70" : "text-stone-400",
+                                                )}
+                                            >
+                                                {filterCount(tab.key)}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="ml-auto flex items-center gap-2 flex-wrap justify-end min-w-0">
+                                <SearchInput
+                                    value={query}
+                                    onChange={setQuery}
+                                    placeholder="Search by email…"
+                                    className="w-full sm:w-56"
+                                />
+                                <PopoverMenu align="end">
+                                    <PopoverMenuTrigger asChild>
+                                        <SelectButton
+                                            icon={<FilterIcon className="w-3.5 h-3.5" />}
+                                            label={stag.title}
+                                        />
+                                    </PopoverMenuTrigger>
+                                    <PopoverMenuContent minWidth={200}>
+                                        <PopoverMenuLabel>Tags</PopoverMenuLabel>
+                                        <PopoverMenuItem
+                                            onSelect={() => setTag("")}
+                                            selected={!tag}
+                                        >
+                                            All accounts
+                                        </PopoverMenuItem>
+                                        {(p?.user.tags ?? []).map((t) => (
+                                            <PopoverMenuItem
+                                                key={t.id}
+                                                onSelect={() => setTag(tag === t.id ? "" : t.id)}
+                                                icon={<span className="size-2 rounded-full" style={{ backgroundColor: t.color }} />}
+                                                selected={tag === t.id}
+                                            >
+                                                {t.title}
+                                            </PopoverMenuItem>
+                                        ))}
+                                        <PopoverMenuSeparator />
+                                        <PopoverMenuItem
+                                            onSelect={() => p?.setTagsEdit(true)}
+                                            icon={<Settings2Icon className="w-3 h-3" />}
+                                        >
+                                            Manage tags
+                                        </PopoverMenuItem>
+                                    </PopoverMenuContent>
+                                </PopoverMenu>
+                            </div>
+                        </div>
+
+                        {emailsData.isLoading ? (
+                            <div className="divide-y divide-stone-100">
+                                {Array.from({ length: 6 }).map((_, i) => (
+                                    <div key={i} className="h-12 px-5 flex items-center gap-3">
+                                        <div className="w-3.5 h-3.5 bg-stone-100 rounded" />
+                                        <div className="w-6 h-6 rounded-full bg-stone-100 shrink-0" />
+                                        <div className="h-3 w-52 bg-stone-100 rounded animate-pulse" />
+                                        <div className="ml-auto h-3 w-20 bg-stone-100 rounded animate-pulse" />
+                                    </div>
+                                ))}
+                            </div>
+                        ) : !emailsData.emails || emailsData.emails.length === 0 ? (
+                            cloud.selfHosted || authConfigLoading ? (
+                                <EmptyBlock
+                                    title="No email accounts yet"
+                                    body="Connect your first mailbox to start warming up and sending campaigns."
+                                    cta={
+                                        <TopbarAction
+                                            variant="ghost"
+                                            onClick={() => p?.setAddEmail(true)}
+                                            icon={<PlusIcon className="w-3.5 h-3.5" />}
+                                        >
+                                            Connect mailbox
+                                        </TopbarAction>
+                                    }
+                                />
+                            ) : null
+                        ) : filteredEmails.length === 0 ? (
+                            <EmptyBlock
+                                title="No matching mailboxes"
+                                body="Switch back to “All” to view every connected mailbox."
+                                cta={
+                                    <TopbarAction variant="ghost" onClick={() => setStatusFilter("all")}>
+                                        Show all
+                                    </TopbarAction>
+                                }
+                            />
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left">
+                                    <thead>
+                                        <tr className="border-b border-stone-200/80 bg-[#FAF9F5]/70">
+                                            <th className="pl-5 pr-2 py-2.5 w-9">
+                                                <input
+                                                    type="checkbox"
+                                                    className="w-3.5 h-3.5 rounded accent-[#111113] cursor-pointer"
+                                                    checked={isSelectedAll()}
+                                                    onChange={() => {
+                                                        const visibleIds = filteredEmails.map((em) => em.id);
+                                                        if (isSelectedAll()) {
+                                                            setSelected((bef) =>
+                                                                bef.filter((id) => !visibleIds.includes(id)),
+                                                            );
+                                                        } else {
+                                                            setSelected((bef) => [
+                                                                ...bef,
+                                                                ...visibleIds.filter((id) => !bef.includes(id)),
+                                                            ]);
+                                                        }
+                                                    }}
+                                                />
+                                            </th>
+                                            <th className="px-3 py-2.5 text-[10px] font-semibold text-stone-400 uppercase tracking-[0.14em]">Account</th>
+                                            <th className="px-3 py-2.5 text-[10px] font-semibold text-stone-400 uppercase tracking-[0.14em] w-36 text-right hidden lg:table-cell">Daily quota</th>
+                                            <th className="px-3 py-2.5 text-[10px] font-semibold text-stone-400 uppercase tracking-[0.14em] w-28 text-right">Warmup</th>
+                                            <th className="px-3 py-2.5 text-[10px] font-semibold text-stone-400 uppercase tracking-[0.14em] w-10 md:w-32"><span className="hidden md:inline">Health</span></th>
+                                            <th className="px-3 py-2.5 w-24 text-right"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-stone-100">
+                                        {filteredEmails.map((box) => (
+                                            <MailboxRow
+                                                key={box.id}
+                                                box={box}
+                                                tags={p?.user.tags ?? []}
+                                                status={statusById.get(box.id)}
+                                                findings={advisor.get(box.id)}
+                                                canWarmup={canWarmup}
+                                                cloud={cloud.connected ? cloud.rowFor(box.id) : undefined}
+                                                cloudConnected={cloud.connected}
+                                                checked={selected.includes(box.id)}
+                                                onToggleSelect={() =>
+                                                    selected.includes(box.id)
+                                                        ? setSelected((bef) => bef.filter((i) => i !== box.id))
+                                                        : setSelected((bef) => [...bef, box.id])
+                                                }
+                                                onOpen={openDetail}
+                                                onDelete={setMailboxToDelete}
+                                            />
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </motion.div>
+                </div>
 
                 {selected.length > 0 && (
-                    <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 flex flex-wrap justify-center max-w-[calc(100vw-1rem)] items-center gap-1.5 rounded-full border border-slate-900/10 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.12)] px-2.5 py-1.5">
-                        <div className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-full bg-[#18181B] text-white text-[12px] font-medium shadow-xs">
+                    <motion.div
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2 }}
+                        className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-30 flex flex-wrap justify-center max-w-[calc(100vw-1rem)] items-center gap-1.5 rounded-full border border-stone-900/15 bg-white shadow-[0_8px_30px_rgb(0,0,0,0.12)] px-2.5 py-1.5"
+                    >
+                        <div className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-full bg-[#111113] text-white text-[12px] font-medium shadow-xs tabular-nums">
                             <CheckIcon className="w-3 h-3 text-[#FFE600]" />
                             <span>{selected.length} selected</span>
                         </div>
@@ -441,7 +654,7 @@ export default function AddressesPage() {
                             <button
                                 type="button"
                                 onClick={() => setBulkStart(true)}
-                                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-semibold text-slate-950 bg-[#FFE600] hover:bg-[#F2DC00] border border-black/10 transition-colors cursor-pointer shadow-xs"
+                                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-semibold text-stone-950 bg-[#FFE600] hover:bg-[#F2DC00] border border-black/10 transition-colors cursor-pointer shadow-xs"
                             >
                                 <PlayIcon className="w-3.5 h-3.5" />
                                 Start warmup
@@ -450,13 +663,13 @@ export default function AddressesPage() {
                         <button
                             type="button"
                             onClick={() => bulkWarmup("pause")}
-                            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-medium text-stone-700 hover:text-stone-950 hover:bg-stone-100 transition-colors cursor-pointer"
                         >
                             <PauseIcon className="w-3.5 h-3.5" />
                             Pause
                         </button>
                         <BulkTagPopover ids={selected} />
-                        <div className="w-px h-4 bg-slate-200 mx-0.5" />
+                        <div className="w-px h-4 bg-stone-200 mx-0.5" />
                         <button
                             type="button"
                             onClick={removeSelected}
@@ -469,12 +682,12 @@ export default function AddressesPage() {
                         <button
                             type="button"
                             onClick={() => setSelected([])}
-                            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] text-stone-500 hover:bg-stone-100 transition-colors cursor-pointer"
                         >
                             <XIcon className="w-3.5 h-3.5" />
                             Clear
                         </button>
-                    </div>
+                    </motion.div>
                 )}
             </PageBody>
 
@@ -617,15 +830,21 @@ function MailboxRow({
 
     const upsell = () => toast("Warmup is available on paid plans", { icon: "✨" });
 
+    const sentToday = status?.daily_usage?.campaign_sent ?? 0;
+    const dailyLimit = status?.daily_usage?.campaign_limit ?? box.campaign_limit ?? 0;
+    const quotaPct = dailyLimit > 0 ? Math.min(100, Math.round((sentToday / dailyLimit) * 100)) : 0;
+    const quotaBarColor =
+        quotaPct >= 95 ? "bg-rose-500" : quotaPct >= 80 ? "bg-amber-500" : "bg-[#111113]";
+
     return (
         <tr
             onClick={() => onOpen(box.id)}
-            className="border-b border-slate-200/60 hover:bg-slate-50/80 transition-colors group h-11 cursor-pointer"
+            className="hover:bg-[#FAF9F5] transition-colors group h-12 cursor-pointer"
         >
             <td className="pl-5 pr-2">
                 <input
                     type="checkbox"
-                    className="w-3.5 h-3.5 rounded accent-slate-900 cursor-pointer"
+                    className="w-3.5 h-3.5 rounded accent-[#111113] cursor-pointer"
                     checked={checked}
                     onChange={onToggleSelect}
                     onClick={(e) => e.stopPropagation()}
@@ -636,42 +855,55 @@ function MailboxRow({
                     it has its own trigger and nesting buttons is invalid. */}
                 <div className="flex w-full min-w-0 items-center gap-2">
                 <button type="button" onClick={(e) => { e.stopPropagation(); onOpen(box.id); }} className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer">
-                    <div className="w-6 h-6 rounded-full bg-amber-50 border border-amber-200/60 flex items-center justify-center shrink-0">
-                        <span className="text-[9.5px] font-semibold text-amber-900">
+                    <div className="w-6 h-6 rounded-full bg-stone-100 border border-stone-200/90 flex items-center justify-center shrink-0">
+                        <span className="text-[9.5px] font-semibold text-stone-700">
                             {(box.email || "").slice(0, 2).toUpperCase() || "??"}
                         </span>
                     </div>
-                    <span className="text-[13px] font-medium text-slate-950 truncate">{box.email}</span>
+                    <span className="text-[13px] font-medium text-stone-950 truncate">{box.email}</span>
                     {inCloud && (
                         <span
                             title={cloud?.managed ? "Signed in through TheBoredMonkey Cloud, which warms it" : cloudPaused ? "Paused in TheBoredMonkey Cloud" : "Warmed by TheBoredMonkey Cloud"}
-                            className={`inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[9.5px] font-medium uppercase tracking-[0.08em] shrink-0 ${cloudPaused ? "bg-amber-50 text-amber-600" : "bg-[#18181B] text-white"}`}
+                            className={`inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[9.5px] font-medium uppercase tracking-[0.08em] shrink-0 ${cloudPaused ? "bg-amber-50 text-amber-700 border border-amber-200/80" : "bg-[#111113] text-white"}`}
                         >
                             <CloudIcon className="w-2.5 h-2.5" /> Cloud
                         </span>
                     )}
                     {inCampaign && (
-                        <span className="hidden sm:inline-flex items-center gap-1 h-4 px-1.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200/60 text-[9.5px] font-medium uppercase tracking-[0.08em]">
-                            <ActivityIcon className="w-2.5 h-2.5" /> In campaign
+                        <span className="hidden sm:inline-flex items-center gap-1 h-4 px-1.5 rounded-full bg-[#FAF9F5] text-stone-700 border border-stone-200/90 text-[9.5px] font-medium uppercase tracking-[0.08em] shrink-0">
+                            <ActivityIcon className="w-2.5 h-2.5 text-stone-500" /> In campaign
                         </span>
                     )}
                     {shownTags.map((t) => (
                         <span
                             key={t.id}
-                            className="hidden md:inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[9.5px] font-medium shrink-0"
-                            style={{ backgroundColor: `${t.color}1a`, color: t.color }}
+                            className="hidden md:inline-flex items-center gap-1 h-4 px-1.5 rounded-full border border-stone-200/80 bg-[#FAF9F5] text-stone-700 text-[9.5px] font-medium shrink-0"
                         >
                             <span className="size-1.5 rounded-full" style={{ backgroundColor: t.color }} />
                             {t.title}
                         </span>
                     ))}
                     {rowTags.length > shownTags.length && (
-                        <span className="hidden md:inline-flex items-center h-4 px-1 rounded-full bg-slate-100 text-slate-500 text-[9.5px] font-medium shrink-0">
+                        <span className="hidden md:inline-flex items-center h-4 px-1.5 rounded-full border border-stone-200/80 bg-stone-50 text-stone-500 text-[9.5px] font-medium tabular-nums shrink-0">
                             +{rowTags.length - shownTags.length}
                         </span>
                     )}
                 </button>
                 <AdvisorRowFlag findings={findings} subject={box.email} />
+                </div>
+            </td>
+            <td className="px-3 text-right hidden lg:table-cell">
+                <div className="inline-flex items-center justify-end gap-2">
+                    <span className="font-mono text-[11.5px] text-stone-700 tabular-nums">
+                        <span className="font-semibold text-stone-950">{sentToday}</span>
+                        <span className="text-stone-400">/{dailyLimit || "—"}</span>
+                    </span>
+                    <span className="w-10 h-1.5 rounded-full bg-stone-200/80 overflow-hidden inline-block align-middle">
+                        <span
+                            className={cn("block h-full rounded-full transition-all", quotaBarColor)}
+                            style={{ width: `${quotaPct}%` }}
+                        />
+                    </span>
                 </div>
             </td>
             <td className={`px-3 text-[12px] tabular-nums text-right font-mono ${warmupTone}`}>
@@ -696,7 +928,7 @@ function MailboxRow({
                 <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); onOpen(box.id, "overview"); }}
-                    className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${tone.text}`}
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums cursor-pointer ${tone.text}`}
                     title="View mailbox health"
                 >
                     <span className="relative flex w-1.5 h-1.5">

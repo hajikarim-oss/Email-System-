@@ -1,14 +1,25 @@
-// Forms: hosted lead-capture forms (issue #267). A leads-style table (same
-// visual language as campaigns > leads / ContactsTable): live counters, a
+// Forms: hosted lead-capture forms (issue #267). Editorial header, unified
+// hairline stats strip, and warm-paper hairline ledger with live counters,
 // submissions sparkline, sorting, multi-select with bulk actions; clicking a
 // row opens the builder.
 
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon, ClipboardListIcon, LinkIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon, XIcon } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+    CheckIcon,
+    ChevronDownIcon,
+    ChevronUpIcon,
+    ClipboardListIcon,
+    LinkIcon,
+    Loader2Icon,
+    MoreHorizontalIcon,
+    PlusIcon,
+    XIcon,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
-import { EmptyBlock, Page, PageBody, PageTopbar, SectionBar, Stat, StatStrip, TopbarAction } from "@/components/layout/Page";
+import { EmptyBlock } from "@/components/layout/Page";
 import { NoAccess } from "@/components/layout/NoAccess";
 import { SearchInput } from "@/components/ui/field";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -29,10 +40,16 @@ import type { AppError } from "@/lib/api/client/normalizeError";
 import buildError from "@/lib/helper/buildError";
 import timeAgo from "@/lib/helper/timeAgo";
 
-const STATUS_PILL: Record<Form["status"], string> = {
-    draft: "bg-slate-100 text-slate-600",
-    published: "bg-emerald-50 text-emerald-700",
-    archived: "bg-amber-50 text-amber-700",
+const STATUS_DOT: Record<Form["status"], string> = {
+    draft: "bg-stone-400",
+    published: "bg-emerald-500",
+    archived: "bg-amber-500",
+};
+
+const STATUS_LABEL: Record<Form["status"], string> = {
+    draft: "Draft",
+    published: "Published",
+    archived: "Archived",
 };
 
 function conversionValue(f: Form): number {
@@ -180,10 +197,10 @@ function FormsList() {
         }
     }
 
-    async function setStatus(f: Form, status: Form["status"]) {
+    async function setStatus(f: Form, nextStatus: Form["status"]) {
         try {
-            await update.mutateAsync({ id: f.id, w: { status } });
-            toast.success(status === "published" ? "Form published" : status === "draft" ? "Form unpublished" : "Form archived");
+            await update.mutateAsync({ id: f.id, w: { status: nextStatus } });
+            toast.success(nextStatus === "published" ? "Form published" : nextStatus === "draft" ? "Form unpublished" : "Form archived");
         } catch (err) {
             toast.error(buildError(err as AppError));
         }
@@ -211,9 +228,9 @@ function FormsList() {
 
     // Bulk actions run per-id over the existing mutations; a partial failure
     // reports how many made it.
-    async function bulkStatus(status: Form["status"], label: string) {
+    async function bulkStatus(nextStatus: Form["status"], label: string) {
         setBulkBusy(true);
-        const results = await Promise.allSettled(selected.map((id) => update.mutateAsync({ id, w: { status } })));
+        const results = await Promise.allSettled(selected.map((id) => update.mutateAsync({ id, w: { status: nextStatus } })));
         setBulkBusy(false);
         const ok = results.filter((r) => r.status === "fulfilled").length;
         if (ok === results.length) toast.success(`${ok} ${label}`);
@@ -239,251 +256,358 @@ function FormsList() {
     }
 
     return (
-        <Page>
-            <PageTopbar eyebrow="Forms" subtitle="Hosted lead-capture forms you can embed anywhere">
-                <TopbarAction icon={<PlusIcon className="w-3 h-3" />} onClick={guarded(createNew)}>
-                    New form
-                </TopbarAction>
-            </PageTopbar>
-
-            <StatStrip cols={5}>
-                <Stat label="Forms" value={totals.forms} sub={`${totals.live} live`} />
-                <Stat label="Views" value={totals.views.toLocaleString()} sub="all time" />
-                <Stat label="Starts" value={totals.starts.toLocaleString()} sub="began filling" />
-                <Stat label="Submissions" value={totals.subs.toLocaleString()} sub="all time" accent={totals.subs > 0} />
-                <Stat label="Conversion" value={totals.conversion} sub="submissions / views" last />
-            </StatStrip>
-
-            <SectionBar label="All forms" count={list.length}>
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5">
-                        {STATUS_TABS.map((t) => (
-                            <button
-                                key={t.value}
-                                type="button"
-                                onClick={() => setStatusFilter(t.value)}
-                                className={`h-6 px-2 rounded text-[11.5px] font-medium transition-colors ${
-                                    status === t.value
-                                        ? "bg-white text-slate-900 shadow-sm"
-                                        : "text-slate-500 hover:text-slate-900"
-                                }`}
-                            >
-                                {t.label}
-                                <span className={`ml-1 tabular-nums ${status === t.value ? "text-slate-400" : "text-slate-400/80"}`}>
-                                    {statusCounts[t.value]}
-                                </span>
-                            </button>
-                        ))}
+        <div className="min-h-full bg-[#FAF9F5] px-5 sm:px-7 py-6">
+            <div className="max-w-[1440px] mx-auto space-y-5">
+                {/* Editorial Header */}
+                <motion.header
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                    className="flex flex-wrap items-end justify-between gap-4 pb-1"
+                >
+                    <div className="min-w-0">
+                        <h1 className="font-editorial text-[26px] sm:text-[30px] font-normal tracking-tight text-[#111113] leading-none">
+                            Forms
+                        </h1>
+                        <p className="text-[13px] text-slate-600 mt-1.5">
+                            Hosted lead-capture forms you can embed anywhere
+                        </p>
                     </div>
-                    {categories.length > 0 && (
-                        <SelectMenu
-                            value={category}
-                            onChange={setCategory}
-                            options={[
-                                { value: "", label: "All categories" },
-                                ...categories.map((c) => ({ value: c.id, label: c.title })),
-                            ]}
-                            aria-label="Filter by category"
-                        />
-                    )}
-                    <SearchInput value={query} onChange={setQuery} placeholder="Search forms…" className="w-full sm:w-56" />
-                </div>
-            </SectionBar>
-
-            <PageBody>
-                {forms.isPending ? (
-                    <div className="p-3 space-y-1.5">
-                        {[...Array(4)].map((_, i) => (
-                            <div key={i} className="h-11 rounded-md bg-slate-100 animate-pulse" />
-                        ))}
-                    </div>
-                ) : forms.isError ? (
-                    <EmptyBlock title="Couldn't load forms" body="Try again in a moment." />
-                ) : list.length === 0 ? (
-                    (() => {
-                        const filtered = Boolean(query) || status !== "all" || category !== "";
-                        return (
-                            <EmptyBlock
-                                title={filtered ? "No forms match" : "No forms yet"}
-                                body={
-                                    filtered
-                                        ? "Try a different search or filter."
-                                        : "Build a form, style it to match your site, and every submission becomes a contact — filed under your categories and optionally dropped straight into a campaign."
-                                }
-                                cta={
-                                    filtered ? undefined : (
-                                        <TopbarAction icon={<PlusIcon className="w-3 h-3" />} onClick={guarded(createNew)}>
-                                            New form
-                                        </TopbarAction>
-                                    )
-                                }
-                            />
-                        );
-                    })()
-                ) : (
-                    <table className="w-full text-left">
-                        <thead className="sticky top-0 bg-white z-[1]">
-                            <tr className="border-b border-slate-200">
-                                <th className="pl-5 pr-2 py-2 w-9">
-                                    <input
-                                        type="checkbox"
-                                        className="w-3.5 h-3.5 rounded accent-slate-900 cursor-pointer"
-                                        checked={allSelected}
-                                        onChange={toggleAll}
-                                    />
-                                </th>
-                                <SortTh label="Name" k="name" sort={sort} onSort={sortBy} className="max-w-0 w-full md:max-w-none md:w-auto" />
-                                <Th className="w-40 hidden lg:table-cell">Categories</Th>
-                                <Th className="w-24 hidden lg:table-cell">Trend</Th>
-                                <SortTh label="Views" k="views" sort={sort} onSort={sortBy} className="w-16 text-right" right />
-                                <SortTh label="Starts" k="starts" sort={sort} onSort={sortBy} className="w-16 text-right hidden md:table-cell" right />
-                                <SortTh label="Subs" k="submissions" sort={sort} onSort={sortBy} className="w-16 text-right" right />
-                                <SortTh label="Conv" k="conversion" sort={sort} onSort={sortBy} className="w-16 text-right hidden sm:table-cell" right />
-                                <SortTh label="Identified" k="identified" sort={sort} onSort={sortBy} className="w-20 text-right hidden md:table-cell" right />
-                                <SortTh label="Created" k="created" sort={sort} onSort={sortBy} className="w-24 hidden xl:table-cell" />
-                                <th className="w-12" />
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {list.map((f) => {
-                                const isSel = selectedSet.has(f.id);
-                                return (
-                                    <tr
-                                        key={f.id}
-                                        onClick={() => navigate(`/app/forms/${f.id}`)}
-                                        className={`h-11 border-b border-slate-100 cursor-pointer transition-colors ${
-                                            isSel ? "bg-[#FFF9DB]/60 hover:bg-[#FFF9DB]" : "hover:bg-slate-50/80"
-                                        }`}
-                                    >
-                                        <td className="pl-5 pr-2" onClick={(e) => e.stopPropagation()}>
-                                            <input
-                                                type="checkbox"
-                                                className="w-3.5 h-3.5 rounded accent-slate-900 cursor-pointer"
-                                                checked={isSel}
-                                                onChange={(e) => toggleOne(f.id, e.target.checked)}
-                                            />
-                                        </td>
-                                        <td className="px-3 max-w-0 w-full md:max-w-none md:w-auto">
-                                            <div className="flex items-center gap-2.5 min-w-0">
-                                                <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center shrink-0">
-                                                    <ClipboardListIcon className="w-3 h-3 text-slate-500" />
-                                                </div>
-                                                <div className="min-w-0">
-                                                    <div className="text-[12.5px] font-medium text-slate-900 truncate leading-tight flex items-center gap-1.5">
-                                                        <span className="truncate">{f.name}</span>
-                                                        <span className={`inline-flex items-center h-4 px-1.5 rounded text-[10px] font-medium shrink-0 ${STATUS_PILL[f.status]}`}>
-                                                            {f.status}
-                                                        </span>
-                                                    </div>
-                                                    <div className="text-[11px] text-slate-500 truncate">
-                                                        Last submission {timeAgo(f.last_submission_at)}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-3 hidden lg:table-cell">
-                                            <CategoryChips ids={f.category_ids ?? []} byId={categoryById} />
-                                        </td>
-                                        <td className="px-3 hidden lg:table-cell">
-                                            {(f.trend ?? []).some((v) => v > 0) ? (
-                                                <Sparkline values={f.trend ?? []} width={84} height={22} />
-                                            ) : (
-                                                <span className="text-[11px] text-slate-300">–</span>
-                                            )}
-                                        </td>
-                                        <NumTd muted>{f.views_count.toLocaleString()}</NumTd>
-                                        <NumTd muted className="hidden md:table-cell">
-                                            {(f.starts_count ?? 0).toLocaleString()}
-                                        </NumTd>
-                                        <NumTd>{f.submissions_count.toLocaleString()}</NumTd>
-                                        <NumTd muted className="hidden sm:table-cell">
-                                            {conversion(f)}
-                                        </NumTd>
-                                        <NumTd muted className="hidden md:table-cell">
-                                            {(f.identified_count ?? 0).toLocaleString()}
-                                        </NumTd>
-                                        <td className="px-3 text-[12px] text-slate-500 whitespace-nowrap hidden xl:table-cell">
-                                            {timeAgo(f.created_at)}
-                                        </td>
-                                        <td className="pr-3" onClick={(e) => e.stopPropagation()}>
-                                            <PopoverMenu align="end">
-                                                <PopoverMenuTrigger asChild>
-                                                    <button
-                                                        type="button"
-                                                        aria-label="More"
-                                                        className="size-7 rounded-md text-slate-400 hover:text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center transition-colors"
-                                                    >
-                                                        <MoreHorizontalIcon className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </PopoverMenuTrigger>
-                                                <PopoverMenuContent minWidth={190}>
-                                                    <PopoverMenuItem onSelect={() => navigate(`/app/forms/${f.id}`)}>Open builder</PopoverMenuItem>
-                                                    <PopoverMenuItem onSelect={() => navigate(`/app/forms/${f.id}?tab=analytics`)}>
-                                                        View analytics
-                                                    </PopoverMenuItem>
-                                                    <PopoverMenuItem onSelect={() => navigate(`/app/forms/${f.id}?tab=submissions`)}>
-                                                        View submissions
-                                                    </PopoverMenuItem>
-                                                    {f.status === "published" && (
-                                                        <PopoverMenuItem onSelect={() => void copyLink(f)}>
-                                                            <span className="inline-flex items-center gap-1.5">
-                                                                <LinkIcon className="w-3 h-3" /> Copy link
-                                                            </span>
-                                                        </PopoverMenuItem>
-                                                    )}
-                                                    <PopoverMenuSeparator />
-                                                    {f.status !== "published" && (
-                                                        <PopoverMenuItem onSelect={guarded(() => void setStatus(f, "published"))}>Publish</PopoverMenuItem>
-                                                    )}
-                                                    {f.status === "published" && (
-                                                        <PopoverMenuItem onSelect={guarded(() => void setStatus(f, "draft"))}>Unpublish</PopoverMenuItem>
-                                                    )}
-                                                    {f.status !== "archived" && (
-                                                        <PopoverMenuItem onSelect={guarded(() => void setStatus(f, "archived"))}>Archive</PopoverMenuItem>
-                                                    )}
-                                                    <PopoverMenuItem onSelect={guarded(() => void duplicate(f))}>Duplicate</PopoverMenuItem>
-                                                    <PopoverMenuSeparator />
-                                                    <PopoverMenuItem onSelect={guarded(() => askDelete(f))}>Delete</PopoverMenuItem>
-                                                </PopoverMenuContent>
-                                            </PopoverMenu>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                )}
-            </PageBody>
-
-            {selected.length > 0 && (
-                <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center max-w-[calc(100vw-16px)] flex-wrap justify-center md:max-w-none md:flex-nowrap gap-1.5 rounded-md border border-slate-200 bg-white shadow-[0_6px_20px_-4px_rgba(15,23,42,0.12),0_2px_4px_rgba(15,23,42,0.04)] px-2 py-1.5">
-                    <div className="inline-flex items-center gap-1.5 px-2 h-7 rounded bg-[#FFF9DB] text-slate-900 text-[12px] font-medium">
-                        <CheckIcon className="w-3 h-3" />
-                        <span>{selected.length} selected</span>
-                    </div>
-                    <BarButton disabled={bulkBusy} onClick={guarded(() => void bulkStatus("published", "published"))}>
-                        Publish
-                    </BarButton>
-                    <BarButton disabled={bulkBusy} onClick={guarded(() => void bulkStatus("draft", "unpublished"))}>
-                        Unpublish
-                    </BarButton>
-                    <BarButton disabled={bulkBusy} onClick={guarded(() => void bulkStatus("archived", "archived"))}>
-                        Archive
-                    </BarButton>
-                    <BarButton danger disabled={bulkBusy} onClick={guarded(bulkDelete)}>
-                        {bulkBusy ? <Loader2Icon className="w-3 h-3 animate-spin" /> : "Delete"}
-                    </BarButton>
                     <button
                         type="button"
-                        aria-label="Clear selection"
-                        onClick={() => setSelected([])}
-                        className="size-7 rounded text-slate-400 hover:text-slate-900 hover:bg-slate-100 inline-flex items-center justify-center"
+                        onClick={guarded(createNew)}
+                        disabled={create.isPending}
+                        className="h-9 px-4 rounded-xl bg-[#FFE600] hover:bg-[#F2DC00] text-[#111113] border border-black/10 font-semibold text-[12.5px] inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-60 shrink-0"
                     >
-                        <XIcon className="w-3.5 h-3.5" />
+                        {create.isPending ? <Loader2Icon className="w-3.5 h-3.5 animate-spin" /> : <PlusIcon className="w-3.5 h-3.5" />}
+                        New form
                     </button>
-                </div>
-            )}
-        </Page>
+                </motion.header>
+
+                {/* Unified Hairline KPI Strip */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 divide-x divide-stone-200/70"
+                >
+                    <KpiCell label="Forms" value={totals.forms.toLocaleString()} sub={`${totals.live} live`} />
+                    <KpiCell label="Views" value={totals.views.toLocaleString()} sub="all time" />
+                    <KpiCell label="Starts" value={totals.starts.toLocaleString()} sub="began filling" />
+                    <KpiCell
+                        label="Submissions"
+                        value={totals.subs.toLocaleString()}
+                        sub="all time"
+                        accent={totals.subs > 0}
+                    />
+                    <KpiCell label="Conversion" value={totals.conversion} sub="submissions / views" />
+                </motion.section>
+
+                {/* Warm-Paper Hairline Form Ledger */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden"
+                >
+                    {/* Filter & Search Toolbar */}
+                    <div className="px-5 py-3 border-b border-stone-200/80 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="text-[11px] uppercase tracking-[0.12em] text-slate-500 font-semibold">
+                                All forms
+                            </span>
+                            <span className="text-[11.5px] font-mono text-slate-400 tabular-nums">
+                                {list.length}
+                            </span>
+                            <div className="h-3.5 w-px bg-stone-200 mx-0.5 hidden sm:block" />
+                            <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#FAF9F5] border border-stone-200/80 p-0.5">
+                                {STATUS_TABS.map((t) => {
+                                    const active = status === t.value;
+                                    return (
+                                        <button
+                                            key={t.value}
+                                            type="button"
+                                            onClick={() => setStatusFilter(t.value)}
+                                            className={`relative h-7 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer ${
+                                                active ? "text-[#111113]" : "text-slate-500 hover:text-slate-900"
+                                            }`}
+                                        >
+                                            {active && (
+                                                <motion.span
+                                                    layoutId="forms-status-pill"
+                                                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                                                    className="absolute inset-0 rounded-md bg-white border border-stone-200/80 shadow-2xs"
+                                                />
+                                            )}
+                                            <span className="relative z-10 inline-flex items-center gap-1.5">
+                                                {t.label}
+                                                <span className="tabular-nums text-[11px] text-slate-400">
+                                                    {statusCounts[t.value]}
+                                                </span>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            {categories.length > 0 && (
+                                <SelectMenu
+                                    value={category}
+                                    onChange={setCategory}
+                                    options={[
+                                        { value: "", label: "All categories" },
+                                        ...categories.map((c) => ({ value: c.id, label: c.title })),
+                                    ]}
+                                    aria-label="Filter by category"
+                                />
+                            )}
+                            <SearchInput value={query} onChange={setQuery} placeholder="Search forms…" className="w-full sm:w-56" />
+                        </div>
+                    </div>
+
+                    {/* Ledger Content */}
+                    <div className="overflow-x-auto">
+                        {forms.isPending ? (
+                            <div className="divide-y divide-stone-100">
+                                {[...Array(4)].map((_, i) => (
+                                    <div key={i} className="h-13 px-5 flex items-center gap-3">
+                                        <div className="size-3.5 rounded bg-stone-100 animate-pulse" />
+                                        <div className="h-3.5 w-48 rounded bg-stone-100 animate-pulse" />
+                                        <div className="ml-auto h-3.5 w-32 rounded bg-stone-100 animate-pulse" />
+                                    </div>
+                                ))}
+                            </div>
+                        ) : forms.isError ? (
+                            <EmptyBlock title="Couldn't load forms" body="Try again in a moment." />
+                        ) : list.length === 0 ? (
+                            (() => {
+                                const filtered = Boolean(query) || status !== "all" || category !== "";
+                                return (
+                                    <EmptyBlock
+                                        title={filtered ? "No forms match" : "No forms yet"}
+                                        body={
+                                            filtered
+                                                ? "Try a different search or filter."
+                                                : "Build a form, style it to match your site, and every submission becomes a contact — filed under your categories and optionally dropped straight into a campaign."
+                                        }
+                                        cta={
+                                            filtered ? undefined : (
+                                                <button
+                                                    type="button"
+                                                    onClick={guarded(createNew)}
+                                                    className="h-8 px-3.5 rounded-lg bg-[#111113] hover:bg-zinc-800 text-white text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                                >
+                                                    <PlusIcon className="w-3.5 h-3.5" />
+                                                    Create your first form
+                                                </button>
+                                            )
+                                        }
+                                    />
+                                );
+                            })()
+                        ) : (
+                            <table className="w-full text-left">
+                                <thead className="bg-[#FAF9F5]/80 border-b border-stone-200/80">
+                                    <tr>
+                                        <th className="pl-5 pr-2 py-2.5 w-9">
+                                            <input
+                                                type="checkbox"
+                                                className="w-3.5 h-3.5 rounded accent-[#111113] cursor-pointer"
+                                                checked={allSelected}
+                                                onChange={toggleAll}
+                                            />
+                                        </th>
+                                        <SortTh label="Name" k="name" sort={sort} onSort={sortBy} className="max-w-0 w-full md:max-w-none md:w-auto" />
+                                        <Th className="w-40 hidden lg:table-cell">Categories</Th>
+                                        <Th className="w-24 hidden lg:table-cell">Trend</Th>
+                                        <SortTh label="Views" k="views" sort={sort} onSort={sortBy} className="w-16 text-right" right />
+                                        <SortTh label="Starts" k="starts" sort={sort} onSort={sortBy} className="w-16 text-right hidden md:table-cell" right />
+                                        <SortTh label="Subs" k="submissions" sort={sort} onSort={sortBy} className="w-16 text-right" right />
+                                        <SortTh label="Conv" k="conversion" sort={sort} onSort={sortBy} className="w-16 text-right hidden sm:table-cell" right />
+                                        <SortTh label="Identified" k="identified" sort={sort} onSort={sortBy} className="w-20 text-right hidden md:table-cell" right />
+                                        <SortTh label="Created" k="created" sort={sort} onSort={sortBy} className="w-24 hidden xl:table-cell" />
+                                        <th className="w-12" />
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-stone-100">
+                                    {list.map((f) => {
+                                        const isSel = selectedSet.has(f.id);
+                                        return (
+                                            <tr
+                                                key={f.id}
+                                                onClick={() => navigate(`/app/forms/${f.id}`)}
+                                                className={`group h-13 cursor-pointer transition-colors ${
+                                                    isSel ? "bg-[#FFE600]/12 hover:bg-[#FFE600]/18" : "hover:bg-[#FAF9F5]"
+                                                }`}
+                                            >
+                                                <td className="pl-5 pr-2" onClick={(e) => e.stopPropagation()}>
+                                                    <input
+                                                        type="checkbox"
+                                                        className="w-3.5 h-3.5 rounded accent-[#111113] cursor-pointer"
+                                                        checked={isSel}
+                                                        onChange={(e) => toggleOne(f.id, e.target.checked)}
+                                                    />
+                                                </td>
+                                                <td className="px-3 max-w-0 w-full md:max-w-none md:w-auto">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <ClipboardListIcon className="w-3.5 h-3.5 text-stone-400 group-hover:text-[#111113] transition-colors shrink-0" />
+                                                        <div className="min-w-0">
+                                                            <div className="text-[13px] font-medium text-[#111113] truncate leading-tight flex items-center gap-2">
+                                                                <span className="truncate">{f.name}</span>
+                                                                <span className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-slate-600 shrink-0">
+                                                                    <span className={`size-1.5 rounded-full ${STATUS_DOT[f.status]}`} />
+                                                                    {STATUS_LABEL[f.status]}
+                                                                </span>
+                                                            </div>
+                                                            <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                                                                Last submission {timeAgo(f.last_submission_at)}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td className="px-3 hidden lg:table-cell">
+                                                    <CategoryChips ids={f.category_ids ?? []} byId={categoryById} />
+                                                </td>
+                                                <td className="px-3 hidden lg:table-cell">
+                                                    {(f.trend ?? []).some((v) => v > 0) ? (
+                                                        <Sparkline values={f.trend ?? []} width={84} height={22} />
+                                                    ) : (
+                                                        <span className="text-[11px] text-stone-300">–</span>
+                                                    )}
+                                                </td>
+                                                <NumTd muted>{f.views_count.toLocaleString()}</NumTd>
+                                                <NumTd muted className="hidden md:table-cell">
+                                                    {(f.starts_count ?? 0).toLocaleString()}
+                                                </NumTd>
+                                                <NumTd>{f.submissions_count.toLocaleString()}</NumTd>
+                                                <NumTd muted className="hidden sm:table-cell">
+                                                    {conversion(f)}
+                                                </NumTd>
+                                                <NumTd muted className="hidden md:table-cell">
+                                                    {(f.identified_count ?? 0).toLocaleString()}
+                                                </NumTd>
+                                                <td className="px-3 text-[12px] text-slate-500 whitespace-nowrap hidden xl:table-cell">
+                                                    {timeAgo(f.created_at)}
+                                                </td>
+                                                <td className="pr-3" onClick={(e) => e.stopPropagation()}>
+                                                    <PopoverMenu align="end">
+                                                        <PopoverMenuTrigger asChild>
+                                                            <button
+                                                                type="button"
+                                                                aria-label="More"
+                                                                className="size-7 rounded-lg text-slate-400 hover:text-[#111113] hover:bg-stone-100 inline-flex items-center justify-center transition-colors cursor-pointer"
+                                                            >
+                                                                <MoreHorizontalIcon className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </PopoverMenuTrigger>
+                                                        <PopoverMenuContent minWidth={190}>
+                                                            <PopoverMenuItem onSelect={() => navigate(`/app/forms/${f.id}`)}>Open builder</PopoverMenuItem>
+                                                            <PopoverMenuItem onSelect={() => navigate(`/app/forms/${f.id}?tab=analytics`)}>
+                                                                View analytics
+                                                            </PopoverMenuItem>
+                                                            <PopoverMenuItem onSelect={() => navigate(`/app/forms/${f.id}?tab=submissions`)}>
+                                                                View submissions
+                                                            </PopoverMenuItem>
+                                                            {f.status === "published" && (
+                                                                <PopoverMenuItem onSelect={() => void copyLink(f)}>
+                                                                    <span className="inline-flex items-center gap-1.5">
+                                                                        <LinkIcon className="w-3 h-3" /> Copy link
+                                                                    </span>
+                                                                </PopoverMenuItem>
+                                                            )}
+                                                            <PopoverMenuSeparator />
+                                                            {f.status !== "published" && (
+                                                                <PopoverMenuItem onSelect={guarded(() => void setStatus(f, "published"))}>Publish</PopoverMenuItem>
+                                                            )}
+                                                            {f.status === "published" && (
+                                                                <PopoverMenuItem onSelect={guarded(() => void setStatus(f, "draft"))}>Unpublish</PopoverMenuItem>
+                                                            )}
+                                                            {f.status !== "archived" && (
+                                                                <PopoverMenuItem onSelect={guarded(() => void setStatus(f, "archived"))}>Archive</PopoverMenuItem>
+                                                            )}
+                                                            <PopoverMenuItem onSelect={guarded(() => void duplicate(f))}>Duplicate</PopoverMenuItem>
+                                                            <PopoverMenuSeparator />
+                                                            <PopoverMenuItem onSelect={guarded(() => askDelete(f))}>Delete</PopoverMenuItem>
+                                                        </PopoverMenuContent>
+                                                    </PopoverMenu>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                </motion.section>
+            </div>
+
+            {/* Obsidian Bulk Action Dock */}
+            <AnimatePresence>
+                {selected.length > 0 && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 12 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center max-w-[calc(100vw-24px)] flex-wrap justify-center md:max-w-none md:flex-nowrap gap-1.5 rounded-xl border border-white/10 bg-[#111113] text-white shadow-[0_14px_32px_-8px_rgba(17,17,19,0.45)] px-2.5 py-2"
+                    >
+                        <div className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg bg-[#FFE600] text-[#111113] text-[12px] font-semibold tabular-nums">
+                            <CheckIcon className="w-3 h-3" strokeWidth={2.5} />
+                            <span>{selected.length} selected</span>
+                        </div>
+                        <BarButton disabled={bulkBusy} onClick={guarded(() => void bulkStatus("published", "published"))}>
+                            Publish
+                        </BarButton>
+                        <BarButton disabled={bulkBusy} onClick={guarded(() => void bulkStatus("draft", "unpublished"))}>
+                            Unpublish
+                        </BarButton>
+                        <BarButton disabled={bulkBusy} onClick={guarded(() => void bulkStatus("archived", "archived"))}>
+                            Archive
+                        </BarButton>
+                        <BarButton danger disabled={bulkBusy} onClick={guarded(bulkDelete)}>
+                            {bulkBusy ? <Loader2Icon className="w-3 h-3 animate-spin" /> : "Delete"}
+                        </BarButton>
+                        <button
+                            type="button"
+                            aria-label="Clear selection"
+                            onClick={() => setSelected([])}
+                            className="size-7 rounded-lg text-white/60 hover:text-white hover:bg-white/10 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                            <XIcon className="w-3.5 h-3.5" />
+                        </button>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+}
+
+function KpiCell({
+    label,
+    value,
+    sub,
+    accent = false,
+}: {
+    label: string;
+    value: string;
+    sub: string;
+    accent?: boolean;
+}) {
+    return (
+        <div className="px-5 py-4">
+            <div className="flex items-center gap-2">
+                <span className="text-[10.5px] uppercase tracking-[0.12em] text-slate-500 font-semibold">
+                    {label}
+                </span>
+                {accent && <span className="size-1.5 rounded-full bg-[#FFE600] ring-2 ring-[#FFE600]/30" />}
+            </div>
+            <div className="text-[22px] font-semibold tracking-tight text-[#111113] tabular-nums leading-none mt-2">
+                {value}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-1.5 truncate">{sub}</div>
+        </div>
     );
 }
 
@@ -491,27 +615,27 @@ function FormsList() {
 // category chips plus an overflow count.
 function CategoryChips({ ids, byId }: { ids: string[]; byId: Map<string, { id: string; title: string; color: string }> }) {
     const cats = ids.map((id) => byId.get(id)).filter((c): c is NonNullable<typeof c> => Boolean(c));
-    if (cats.length === 0) return <span className="text-[11px] text-slate-300">–</span>;
+    if (cats.length === 0) return <span className="text-[11px] text-stone-300">–</span>;
     const shown = cats.slice(0, 2);
     return (
         <div className="flex items-center gap-1 min-w-0">
             {shown.map((c) => (
                 <span
                     key={c.id}
-                    className="inline-flex items-center gap-1 h-4.5 px-1.5 rounded bg-slate-50 border border-slate-200 text-[10.5px] text-slate-600 min-w-0"
+                    className="inline-flex items-center gap-1 h-5 px-1.5 rounded-md bg-[#FAF9F5] border border-stone-200/90 text-[10.5px] text-slate-700 min-w-0"
                 >
                     <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: c.color || "#94a3b8" }} />
                     <span className="truncate max-w-20">{c.title}</span>
                 </span>
             ))}
-            {cats.length > 2 && <span className="text-[10.5px] text-slate-400 shrink-0">+{cats.length - 2}</span>}
+            {cats.length > 2 && <span className="text-[10.5px] text-slate-400 shrink-0 tabular-nums">+{cats.length - 2}</span>}
         </div>
     );
 }
 
 function Th({ children, className }: { children?: React.ReactNode; className?: string }) {
     return (
-        <th className={`px-3 py-2 text-[10px] font-medium text-slate-400 uppercase tracking-[0.14em] ${className ?? ""}`}>
+        <th className={`px-3 py-2.5 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.12em] ${className ?? ""}`}>
             {children}
         </th>
     );
@@ -539,9 +663,9 @@ function SortTh({
             <button
                 type="button"
                 onClick={() => onSort(k)}
-                className={`inline-flex items-center gap-0.5 uppercase tracking-[0.14em] transition-colors ${
+                className={`inline-flex items-center gap-0.5 uppercase tracking-[0.12em] transition-colors cursor-pointer ${
                     right ? "justify-end" : ""
-                } ${active ? "text-slate-700" : "hover:text-slate-600"}`}
+                } ${active ? "text-[#111113]" : "hover:text-slate-800"}`}
             >
                 {label}
                 {active && <Arrow className="w-2.5 h-2.5" />}
@@ -552,7 +676,11 @@ function SortTh({
 
 function NumTd({ children, muted = false, className }: { children: React.ReactNode; muted?: boolean; className?: string }) {
     return (
-        <td className={`px-3 text-right font-mono text-[12px] tabular-nums whitespace-nowrap ${muted ? "text-slate-500" : "text-slate-900"} ${className ?? ""}`}>
+        <td
+            className={`px-3 text-right text-[12.5px] tabular-nums tracking-tight whitespace-nowrap ${
+                muted ? "text-slate-600" : "font-semibold text-[#111113]"
+            } ${className ?? ""}`}
+        >
             {children}
         </td>
     );
@@ -574,8 +702,8 @@ function BarButton({
             type="button"
             disabled={disabled}
             onClick={onClick}
-            className={`h-7 px-2.5 rounded text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 ${
-                danger ? "text-rose-600 hover:bg-rose-50" : "text-slate-700 hover:text-slate-900 hover:bg-slate-100"
+            className={`h-7 px-2.5 rounded-lg text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer ${
+                danger ? "text-rose-400 hover:bg-rose-500/15 hover:text-rose-300" : "text-white/80 hover:text-white hover:bg-white/10"
             }`}
         >
             {children}

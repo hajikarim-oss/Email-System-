@@ -1,11 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { motion } from "framer-motion";
 import {
     Page,
     PageTopbar,
     PageBody,
-    StatStrip,
-    Stat,
-    TopbarAction,
 } from "@/components/layout/Page";
 import {
     SearchIcon,
@@ -536,135 +534,206 @@ export default function ApolloLeadExplorerPage() {
     };
 
     return (
-        <Page>
+        <Page className="bg-[#FAF9F5]">
             <PageTopbar
                 eyebrow="Apollo Contacts Explorer"
-                subtitle="Search Apollo, verify emails & phone numbers, deduplicate, and store permanently into Contacts"
+                subtitle="Local-first search across saved DB & Apollo network"
             >
                 <div className="flex items-center gap-2">
                     <button
+                        type="button"
                         onClick={fetchApolloTemplates}
                         disabled={isLoadingTemplates}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 transition"
+                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border border-stone-200/90 bg-white hover:bg-[#FAF9F5] hover:border-stone-300 text-stone-700 transition cursor-pointer"
                     >
                         {isLoadingTemplates ? (
-                            <RefreshCwIcon className="w-3.5 h-3.5 animate-spin" />
+                            <RefreshCwIcon className="w-3.5 h-3.5 animate-spin text-stone-500" />
                         ) : (
                             <FileTextIcon className="w-3.5 h-3.5 text-stone-500" />
                         )}
-                        Apollo Email Sequences
+                        Apollo Sequences
                     </button>
                     <button
+                        type="button"
                         onClick={() => {
                             if (activeTab === "search") handleSearch(page);
                             else fetchSavedLeads();
                         }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 transition"
+                        className="inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium rounded-lg border border-stone-200/90 bg-white hover:bg-[#FAF9F5] hover:border-stone-300 text-stone-700 transition cursor-pointer"
                     >
-                        <RefreshCwIcon className="w-3.5 h-3.5" />
+                        <RefreshCwIcon className="w-3.5 h-3.5 text-stone-500" />
                         Refresh
-                    </button>
-                    <button
-                        onClick={() => setActiveTab(activeTab === "search" ? "saved" : "search")}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-stone-900 text-white hover:bg-stone-800 transition"
-                    >
-                        {activeTab === "search" ? (
-                            <>
-                                <DatabaseIcon className="w-3.5 h-3.5" />
-                                Recently Selected Contacts ({recentlySelectedView === "batch" && currentBatchLeads.length > 0 ? currentBatchLeads.length : totalSaved})
-                            </>
-                        ) : (
-                            <>
-                                <SearchIcon className="w-3.5 h-3.5" />
-                                Search Apollo
-                            </>
-                        )}
                     </button>
                 </div>
             </PageTopbar>
 
-            <StatStrip>
-                <Stat
-                    label="Contacts in DB"
-                    value={totalDatabaseContacts.toLocaleString()}
-                    sub="Searched 1st before Apollo"
-                    accent
-                />
-                <Stat
-                    label="Apollo Enriched in DB"
-                    value={totalSaved}
-                    sub="Saved via Apollo API"
-                />
-                <Stat
-                    label="Apollo API Status"
-                    value="Connected"
-                    sub="Official mixed_people active"
-                />
-                <Stat
-                    label="Search Mode"
-                    value="Local-First"
-                    sub="DB matches top, Apollo 2nd"
-                />
-            </StatStrip>
-
-            {/* Tab Selector */}
-            <div className="border-b border-stone-200 bg-white px-6 pt-3 flex gap-6">
-                <button
-                    onClick={() => setActiveTab("search")}
-                    className={`pb-3 text-xs font-semibold uppercase tracking-wider flex items-center gap-2 border-b-2 transition ${
-                        activeTab === "search"
-                            ? "border-stone-900 text-stone-900"
-                            : "border-transparent text-stone-500 hover:text-stone-800"
-                    }`}
+            <PageBody className="p-6 space-y-5 max-w-[1440px] w-full mx-auto">
+                {/* Unified Hairline KPI Strip with Obsidian Command Anchor */}
+                <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-stone-200/70"
                 >
-                    <SearchIcon className="w-4 h-4" />
-                    Apollo Lead Search
-                </button>
-                <button
-                    onClick={() => setActiveTab("saved")}
-                    className={`pb-3 text-xs font-semibold uppercase tracking-wider flex items-center gap-2 border-b-2 transition ${
-                        activeTab === "saved"
-                            ? "border-stone-900 text-stone-900"
-                            : "border-transparent text-stone-500 hover:text-stone-800"
-                    }`}
-                >
-                    <DatabaseIcon className="w-4 h-4" />
-                    Recently Selected Contacts ({recentlySelectedView === "batch" && currentBatchLeads.length > 0 ? currentBatchLeads.length : totalSaved})
-                </button>
-            </div>
+                    <div className="relative overflow-hidden bg-[#111113] text-white px-5 py-4">
+                        <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#FFE600]/[0.12] blur-2xl"
+                        />
+                        <div className="relative z-10">
+                            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] text-stone-400 font-medium">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#FFE600]" />
+                                Contacts in DB
+                            </div>
+                            <div className="mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums text-[#FFE600] leading-none">
+                                {totalDatabaseContacts.toLocaleString()}
+                            </div>
+                            <div className="mt-1.5 text-[11.5px] text-stone-400">
+                                Searched 1st before Apollo
+                            </div>
+                        </div>
+                    </div>
 
-            <PageBody className="p-6">
+                    <div className="px-5 py-4 bg-white">
+                        <div className="text-[11px] uppercase tracking-[0.12em] text-stone-500 font-medium">
+                            Apollo Enriched
+                        </div>
+                        <div className="mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums text-stone-950 leading-none">
+                            {totalSaved.toLocaleString()}
+                        </div>
+                        <div className="mt-1.5 text-[11.5px] text-stone-500">
+                            Verified & stored via API
+                        </div>
+                    </div>
+
+                    <div className="px-5 py-4 bg-white">
+                        <div className="text-[11px] uppercase tracking-[0.12em] text-stone-500 font-medium">
+                            Apollo API Status
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2 text-[20px] font-semibold tracking-tight text-stone-950 leading-none">
+                            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                            Connected
+                        </div>
+                        <div className="mt-2 text-[11.5px] text-stone-500">
+                            Official mixed_people active
+                        </div>
+                    </div>
+
+                    <div className="px-5 py-4 bg-white">
+                        <div className="text-[11px] uppercase tracking-[0.12em] text-stone-500 font-medium">
+                            Search Strategy
+                        </div>
+                        <div className="mt-1.5 text-[20px] font-semibold tracking-tight text-stone-950 leading-none">
+                            Local-First
+                        </div>
+                        <div className="mt-2 text-[11.5px] text-stone-500">
+                            DB matches top · Apollo 2nd
+                        </div>
+                    </div>
+                </motion.div>
+
+                {/* Framer Motion Sliding Tab Switcher */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="inline-flex items-center p-1 rounded-xl bg-white border border-stone-200/90">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("search")}
+                            className={`relative px-3.5 py-1.5 text-xs rounded-lg inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                                activeTab === "search"
+                                    ? "text-white font-semibold"
+                                    : "text-stone-600 hover:text-stone-950 font-medium"
+                            }`}
+                        >
+                            {activeTab === "search" && (
+                                <motion.span
+                                    layoutId="apollo-active-tab"
+                                    className="absolute inset-0 rounded-lg bg-[#111113]"
+                                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                />
+                            )}
+                            <span className="relative z-10 inline-flex items-center gap-2">
+                                <SearchIcon className="w-3.5 h-3.5" />
+                                Apollo Lead Search
+                            </span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("saved")}
+                            className={`relative px-3.5 py-1.5 text-xs rounded-lg inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                                activeTab === "saved"
+                                    ? "text-white font-semibold"
+                                    : "text-stone-600 hover:text-stone-950 font-medium"
+                            }`}
+                        >
+                            {activeTab === "saved" && (
+                                <motion.span
+                                    layoutId="apollo-active-tab"
+                                    className="absolute inset-0 rounded-lg bg-[#111113]"
+                                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                />
+                            )}
+                            <span className="relative z-10 inline-flex items-center gap-2">
+                                <DatabaseIcon className="w-3.5 h-3.5" />
+                                Recently Selected Contacts
+                                <span
+                                    className={`text-[11px] tabular-nums font-semibold ${
+                                        activeTab === "saved" ? "text-[#FFE600]" : "text-stone-400"
+                                    }`}
+                                >
+                                    {recentlySelectedView === "batch" && currentBatchLeads.length > 0
+                                        ? currentBatchLeads.length
+                                        : totalSaved}
+                                </span>
+                            </span>
+                        </button>
+                    </div>
+
+                    {activeTab === "search" && totalResults > 0 && (
+                        <span className="text-xs text-stone-500 tabular-nums">
+                            <span className="font-semibold text-stone-900">{totalResults.toLocaleString()}</span> prospects matched
+                        </span>
+                    )}
+                </div>
+
                 {activeTab === "search" ? (
-                    <div className="space-y-6">
-                        {/* Search Filter Box */}
-                        <div className="bg-white rounded-lg border border-stone-200/80 p-5 shadow-xs space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-100">
+                    <motion.div
+                        key="apollo-tab-search"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="space-y-5"
+                    >
+                        {/* Prospect Filters Panel */}
+                        <div className="bg-white rounded-2xl border border-stone-200/90 p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-stone-100">
                                 <div className="flex items-center gap-2">
-                                    <FilterIcon className="w-4 h-4 text-stone-600" />
-                                    <span className="text-xs font-semibold uppercase tracking-wider text-stone-700">
+                                    <FilterIcon className="w-3.5 h-3.5 text-stone-500" />
+                                    <span className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-stone-700">
                                         Prospect Filters
                                     </span>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-[11px] text-stone-400 font-medium mr-1">Search Templates:</span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11px] text-stone-400 font-medium mr-1">Templates:</span>
                                     {searchTemplates.map((tpl) => (
                                         <button
                                             key={tpl.id}
+                                            type="button"
                                             onClick={() => handleApplySearchTemplate(tpl)}
-                                            className={`px-2.5 py-1 text-xs rounded-full font-medium transition ${
+                                            className={`px-2.5 py-1 text-[11.5px] rounded-lg font-medium transition cursor-pointer ${
                                                 selectedPreset === tpl.name
-                                                    ? "bg-stone-900 text-white shadow-2xs"
-                                                    : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                                                    ? "bg-[#111113] text-white"
+                                                    : "bg-[#FAF9F5] text-stone-600 border border-stone-200/80 hover:border-stone-300 hover:text-stone-950"
                                             }`}
                                         >
                                             {tpl.name}
                                         </button>
                                     ))}
                                     <button
+                                        type="button"
                                         onClick={() => setIsSavingTemplate(!isSavingTemplate)}
-                                        className="px-2.5 py-1 text-xs rounded-full font-medium border border-dashed border-stone-300 text-stone-600 hover:border-stone-500 hover:text-stone-900 transition flex items-center gap-1"
+                                        className="px-2.5 py-1 text-[11.5px] rounded-lg font-medium border border-dashed border-stone-300 text-stone-600 hover:border-stone-500 hover:text-stone-950 transition inline-flex items-center gap-1 cursor-pointer"
                                     >
-                                        <PlusIcon className="w-3 h-3 text-amber-500" />
+                                        <PlusIcon className="w-3 h-3 text-stone-500" />
                                         Save Template
                                     </button>
                                 </div>
@@ -672,24 +741,26 @@ export default function ApolloLeadExplorerPage() {
 
                             {/* Save Search Template Bar */}
                             {isSavingTemplate && (
-                                <div className="flex items-center gap-2 p-2.5 bg-stone-50 rounded-md border border-stone-200 text-xs">
-                                    <span className="font-semibold text-stone-700 shrink-0">Name this Search Template:</span>
+                                <div className="flex items-center gap-2 p-2.5 bg-[#FAF9F5] rounded-xl border border-stone-200/90 text-xs">
+                                    <span className="font-medium text-stone-700 shrink-0">Template name:</span>
                                     <input
                                         type="text"
                                         value={newTemplateName}
                                         onChange={(e) => setNewTemplateName(e.target.value)}
                                         placeholder="e.g. P&G Decision Makers, D2C Founders..."
-                                        className="flex-1 px-3 py-1 text-xs rounded border border-stone-200 bg-white focus:outline-none focus:ring-1 focus:ring-stone-400"
+                                        className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-stone-200/90 bg-white focus:outline-none focus:border-stone-400"
                                     />
                                     <button
+                                        type="button"
                                         onClick={handleSaveSearchTemplate}
-                                        className="px-3 py-1 bg-stone-900 text-white rounded font-semibold hover:bg-stone-800 transition"
+                                        className="px-3 py-1.5 bg-[#111113] text-white rounded-lg font-medium hover:bg-stone-800 transition cursor-pointer"
                                     >
                                         Save
                                     </button>
                                     <button
+                                        type="button"
                                         onClick={() => setIsSavingTemplate(false)}
-                                        className="px-2 py-1 text-stone-500 hover:text-stone-700"
+                                        className="px-2 py-1.5 text-stone-500 hover:text-stone-900 cursor-pointer"
                                     >
                                         Cancel
                                     </button>
@@ -698,7 +769,7 @@ export default function ApolloLeadExplorerPage() {
 
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div>
-                                    <label className="block text-xs font-medium text-stone-600 mb-1">
+                                    <label className="block text-[11.5px] font-medium text-stone-600 mb-1.5">
                                         Job Titles (comma-separated)
                                     </label>
                                     <input
@@ -706,12 +777,12 @@ export default function ApolloLeadExplorerPage() {
                                         value={customTitles}
                                         onChange={(e) => setCustomTitles(e.target.value)}
                                         placeholder="Chief Marketing Officer, CMO, VP Marketing, Head of Growth"
-                                        className="w-full text-xs rounded-md border border-stone-200 px-3 py-2 bg-stone-50/50 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-stone-400"
+                                        className="w-full text-xs rounded-lg border border-stone-200/90 px-3 py-2 bg-[#FAF9F5]/60 focus:bg-white focus:outline-none focus:border-stone-400 transition"
                                     />
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-medium text-stone-600 mb-1">
+                                    <label className="block text-[11.5px] font-medium text-stone-600 mb-1.5">
                                         Location / Country
                                     </label>
                                     <input
@@ -719,50 +790,51 @@ export default function ApolloLeadExplorerPage() {
                                         value={location}
                                         onChange={(e) => setLocation(e.target.value)}
                                         placeholder="India, United States, Mumbai..."
-                                        className="w-full text-xs rounded-md border border-stone-200 px-3 py-2 bg-stone-50/50 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-stone-400"
+                                        className="w-full text-xs rounded-lg border border-stone-200/90 px-3 py-2 bg-[#FAF9F5]/60 focus:bg-white focus:outline-none focus:border-stone-400 transition"
                                     />
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-medium text-stone-600 mb-1 flex items-center justify-between">
-                                        <span>Company, Industry, or Category (fuzzy search)</span>
+                                    <label className="block text-[11.5px] font-medium text-stone-600 mb-1.5">
+                                        Company, Industry, or Domain
                                     </label>
                                     <input
                                         type="text"
                                         value={domainFilter}
                                         onChange={(e) => setDomainFilter(e.target.value)}
-                                        placeholder="e.g. fashion, food, d2c, tata cliq, thewholetruthfoods.com"
-                                        className="w-full text-xs rounded-md border border-stone-200 px-3 py-2 bg-stone-50/50 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-stone-400"
+                                        placeholder="e.g. fashion, food, d2c, tata cliq, domain.com"
+                                        className="w-full text-xs rounded-lg border border-stone-200/90 px-3 py-2 bg-[#FAF9F5]/60 focus:bg-white focus:outline-none focus:border-stone-400 transition"
                                     />
                                     {domainFilter.trim() && (
-                                        <div className="mt-1 flex items-center gap-1.5 text-[11px]">
+                                        <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-stone-600">
+                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                                             {/^(food|beverage|fmcg|drink|snack)/i.test(domainFilter.trim()) ? (
-                                                <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-medium flex items-center gap-1">
-                                                    🥗 Targeting Apollo Industry: <b>Food & Beverages</b>
+                                                <span>
+                                                    Apollo Industry: <b className="text-stone-900">Food &amp; Beverages</b>
                                                 </span>
                                             ) : /^(fashion|apparel|clothing|streetwear|shoes|footwear)/i.test(domainFilter.trim()) ? (
-                                                <span className="text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded font-medium flex items-center gap-1">
-                                                    👗 Targeting Apollo Industry: <b>Apparel & Fashion</b>
+                                                <span>
+                                                    Apollo Industry: <b className="text-stone-900">Apparel &amp; Fashion</b>
                                                 </span>
                                             ) : /^(procter|p&g|pg\b|unilever|hul\b|itc\b|nestle|pepsi|coca|coke|mondelez|cadbury|loreal)/i.test(domainFilter.trim()) ? (
-                                                <span className="text-blue-800 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-medium flex items-center gap-1">
-                                                    🏢 Enterprise Brand: <b>{domainFilter.trim()}</b> (Auto-mapped to official domain & local DB)
+                                                <span>
+                                                    Enterprise Brand: <b className="text-stone-900">{domainFilter.trim()}</b> (auto-mapped domain &amp; local DB)
                                                 </span>
                                             ) : /^(retail|ecommerce|d2c|e-commerce)/i.test(domainFilter.trim()) ? (
-                                                <span className="text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-medium flex items-center gap-1">
-                                                    🛍️ Targeting Apollo Industry: <b>Retail & E-Commerce</b>
+                                                <span>
+                                                    Apollo Industry: <b className="text-stone-900">Retail &amp; E-Commerce</b>
                                                 </span>
                                             ) : /^(saas|software|tech|fintech|it)/i.test(domainFilter.trim()) ? (
-                                                <span className="text-cyan-700 bg-cyan-50 border border-cyan-200 px-1.5 py-0.5 rounded font-medium flex items-center gap-1">
-                                                    💻 Targeting Apollo Industry: <b>Software & Technology</b>
+                                                <span>
+                                                    Apollo Industry: <b className="text-stone-900">Software &amp; Technology</b>
                                                 </span>
-                                            ) : domainFilter.includes('.') ? (
-                                                <span className="text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded font-medium">
-                                                    🌐 Targeting Domain: <b>{domainFilter.trim()}</b>
+                                            ) : domainFilter.includes(".") ? (
+                                                <span>
+                                                    Target Domain: <b className="text-stone-900 font-mono">{domainFilter.trim()}</b>
                                                 </span>
                                             ) : (
-                                                <span className="text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded font-medium">
-                                                    🏢 Targeting Specific Company: <b>{domainFilter.trim()}</b>
+                                                <span>
+                                                    Target Company: <b className="text-stone-900">{domainFilter.trim()}</b>
                                                 </span>
                                             )}
                                         </div>
@@ -770,17 +842,18 @@ export default function ApolloLeadExplorerPage() {
                                 </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-xs text-stone-500 font-medium">Company Size:</span>
+                            <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-stone-100">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11.5px] text-stone-500 font-medium mr-1">Company Size:</span>
                                     {SIZE_PRESETS.map((sz) => (
                                         <button
                                             key={sz.value}
+                                            type="button"
                                             onClick={() => toggleSize(sz.value)}
-                                            className={`px-2 py-0.5 text-xs rounded font-medium border transition ${
+                                            className={`px-2.5 py-1 text-[11.5px] rounded-lg font-medium border tabular-nums transition cursor-pointer ${
                                                 selectedSizes.includes(sz.value)
-                                                    ? "bg-stone-900 border-stone-900 text-white"
-                                                    : "bg-white border-stone-200 text-stone-600 hover:bg-stone-50"
+                                                    ? "bg-[#111113] border-[#111113] text-white"
+                                                    : "bg-white border-stone-200/90 text-stone-600 hover:bg-[#FAF9F5] hover:border-stone-300"
                                             }`}
                                         >
                                             {sz.label}
@@ -788,7 +861,7 @@ export default function ApolloLeadExplorerPage() {
                                     ))}
                                 </div>
 
-                                <div className="flex items-center gap-4">
+                                <div className="flex flex-wrap items-center gap-4">
                                     <label className="flex items-center gap-2 cursor-pointer select-none">
                                         <input
                                             type="checkbox"
@@ -796,16 +869,17 @@ export default function ApolloLeadExplorerPage() {
                                             onChange={(e) => setAutoStore(e.target.checked)}
                                             className="rounded border-stone-300 text-stone-900 focus:ring-stone-500"
                                         />
-                                        <span className="text-xs font-medium text-stone-700 flex items-center gap-1">
-                                            <SparklesIcon className="w-3.5 h-3.5 text-amber-500" />
-                                            Auto-verify & store into Contacts
+                                        <span className="text-xs font-medium text-stone-700 inline-flex items-center gap-1.5">
+                                            <SparklesIcon className="w-3.5 h-3.5 text-stone-500" />
+                                            Auto-verify &amp; store into Contacts
                                         </span>
                                     </label>
 
                                     <button
+                                        type="button"
                                         onClick={() => handleSearch(1)}
                                         disabled={isSearching}
-                                        className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold rounded-md bg-stone-900 text-white hover:bg-stone-800 disabled:opacity-50 transition shadow-xs"
+                                        className="inline-flex items-center gap-2 h-9 px-4 text-xs font-semibold rounded-lg bg-[#FFE600] hover:bg-[#F2DC00] text-stone-950 border border-black/10 disabled:opacity-50 transition shadow-xs cursor-pointer"
                                     >
                                         {isSearching ? (
                                             <RefreshCwIcon className="w-3.5 h-3.5 animate-spin" />
@@ -818,10 +892,15 @@ export default function ApolloLeadExplorerPage() {
                             </div>
                         </div>
 
-                        {/* Search Results Table */}
+                        {/* Search Results Ledger */}
                         {searchResults.length > 0 && (
-                            <div className="bg-white rounded-lg border border-stone-200/80 shadow-xs overflow-hidden">
-                                <div className="px-5 py-3 border-b border-stone-200 bg-stone-50/60 flex items-center justify-between">
+                            <motion.div
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                                className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden"
+                            >
+                                <div className="px-5 py-3 border-b border-stone-200/80 bg-[#FAF9F5]/80 flex flex-wrap items-center justify-between gap-3">
                                     <div className="flex items-center gap-3">
                                         <input
                                             type="checkbox"
@@ -830,42 +909,41 @@ export default function ApolloLeadExplorerPage() {
                                                 selectedPersonIds.size === searchResults.length
                                             }
                                             onChange={selectAllOnPage}
-                                            className="rounded border-stone-300 text-stone-900 focus:ring-stone-500"
+                                            className="rounded border-stone-300 text-stone-900 focus:ring-stone-500 cursor-pointer"
                                         />
-                                        <span className="text-xs font-semibold text-stone-700">
-                                            {selectedPersonIds.size} of {searchResults.length} selected
+                                        <span className="text-xs font-medium text-stone-700 tabular-nums">
+                                            <span className="font-semibold text-stone-950">{selectedPersonIds.size}</span> of {searchResults.length} selected
                                         </span>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-3">
                                         {selectedPersonIds.size > 0 && (() => {
                                             const selectedList = searchResults.filter((p) => selectedPersonIds.has(p.id));
                                             const allSelectedInDb = selectedList.length > 0 && selectedList.every((p) => p.alreadyInDb);
                                             return (
                                                 <button
+                                                    type="button"
                                                     onClick={() => handleEnrichAndSave()}
                                                     disabled={isSaving}
-                                                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition disabled:opacity-50 text-white ${
-                                                        allSelectedInDb ? "bg-stone-900 hover:bg-black" : "bg-emerald-700 hover:bg-emerald-800"
-                                                    }`}
+                                                    className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold rounded-lg bg-[#111113] text-white hover:bg-stone-800 transition disabled:opacity-50 cursor-pointer"
                                                 >
                                                     {isSaving ? (
                                                         <RefreshCwIcon className="w-3.5 h-3.5 animate-spin" />
                                                     ) : allSelectedInDb ? (
-                                                        <DatabaseIcon className="w-3.5 h-3.5" />
+                                                        <DatabaseIcon className="w-3.5 h-3.5 text-[#FFE600]" />
                                                     ) : (
-                                                        <DownloadCloudIcon className="w-3.5 h-3.5" />
+                                                        <DownloadCloudIcon className="w-3.5 h-3.5 text-[#FFE600]" />
                                                     )}
                                                     {isSaving
                                                         ? saveProgress || "Processing..."
                                                         : allSelectedInDb
                                                         ? `Select & Review in Contacts (${selectedPersonIds.size})`
-                                                        : `Verify & Store Selected in Contacts (${selectedPersonIds.size})`}
+                                                        : `Verify & Store Selected (${selectedPersonIds.size})`}
                                                 </button>
                                             );
                                         })()}
-                                        <span className="text-xs text-stone-500">
-                                            Page {page} of {Math.ceil(totalResults / 25)}
+                                        <span className="text-xs text-stone-500 tabular-nums">
+                                            Page {page} of {Math.max(1, Math.ceil(totalResults / 25))}
                                         </span>
                                     </div>
                                 </div>
@@ -879,278 +957,319 @@ export default function ApolloLeadExplorerPage() {
                                         return (
                                             <React.Fragment key={person.id}>
                                                 {showLocalDbHeader && (
-                                                    <div className="bg-emerald-50/80 border-b border-emerald-200/80 px-4 py-2 flex items-center justify-between text-xs text-emerald-900 font-semibold">
-                                                        <div className="flex items-center gap-1.5">
-                                                            <CheckCircle2Icon className="w-4 h-4 text-emerald-600" />
-                                                            <span>Local Contacts Match ({searchResults.filter((p) => p.alreadyInDb).length} found in your 51k+ saved database • 0 Credits)</span>
+                                                    <div className="bg-[#FAF9F5] border-b border-stone-200/80 px-5 py-2 flex items-center justify-between text-[11.5px]">
+                                                        <div className="flex items-center gap-2 font-semibold text-stone-900">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                            <span>
+                                                                Local Contacts Match ·{" "}
+                                                                <span className="tabular-nums">
+                                                                    {searchResults.filter((p) => p.alreadyInDb).length}
+                                                                </span>{" "}
+                                                                found in DB
+                                                            </span>
                                                         </div>
-                                                        <span className="text-[11px] text-emerald-700 font-normal">Surfaced 1st with full un-obfuscated details</span>
+                                                        <span className="text-stone-500 tabular-nums">0 Credits · Full details</span>
                                                     </div>
                                                 )}
                                                 {showApolloHeader && (
-                                                    <div className="bg-stone-100/80 border-b border-stone-200 px-4 py-2 flex items-center justify-between text-xs text-stone-700 font-semibold">
-                                                        <div className="flex items-center gap-1.5">
-                                                            <GlobeIcon className="w-4 h-4 text-stone-500" />
-                                                            <span>Apollo Network Prospects (Auto-Stored & Cached into Database)</span>
+                                                    <div className="bg-[#FAF9F5] border-b border-stone-200/80 px-5 py-2 flex items-center justify-between text-[11.5px]">
+                                                        <div className="flex items-center gap-2 font-semibold text-stone-900">
+                                                            <GlobeIcon className="w-3.5 h-3.5 text-stone-500" />
+                                                            <span>Apollo Network Prospects</span>
                                                         </div>
-                                                        <span className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                                                            <CheckCircle2Icon className="w-3 h-3 text-emerald-600" />
-                                                            Persisted permanently to DB • 0 Credits
-                                                        </span>
+                                                        <span className="text-stone-500">Auto-cached into local DB</span>
                                                     </div>
                                                 )}
                                                 <div
-                                                    className={`p-4 flex items-center justify-between hover:bg-stone-50/70 transition ${
-                                                        isSelected ? "bg-stone-50" : ""
+                                                    className={`px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF9F5] transition-colors ${
+                                                        isSelected ? "bg-[#FAF9F5]" : ""
                                                     }`}
                                                 >
-                                                <div className="flex items-center gap-4">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isSelected}
-                                                        onChange={() => toggleSelectPerson(person.id)}
-                                                        className="rounded border-stone-300 text-stone-900 focus:ring-stone-500"
-                                                    />
+                                                    <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={isSelected}
+                                                            onChange={() => toggleSelectPerson(person.id)}
+                                                            className="mt-1 sm:mt-0 rounded border-stone-300 text-stone-900 focus:ring-stone-500 cursor-pointer"
+                                                        />
 
-                                                    <div>
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="text-sm font-semibold text-stone-900">
-                                                                {person.first_name}{" "}
-                                                                {person.last_name_obfuscated || ""}
-                                                            </span>
-                                                            {person.has_email && (
-                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200/60">
-                                                                    <MailIcon className="w-2.5 h-2.5" />
-                                                                    Email Available
+                                                        <div className="min-w-0">
+                                                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                                                <span className="text-[13.5px] font-semibold text-stone-950 tracking-tight">
+                                                                    {person.first_name}{" "}
+                                                                    {person.last_name_obfuscated || ""}
                                                                 </span>
-                                                            )}
-                                                            {person.has_direct_phone === "Yes" && (
-                                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200/60">
-                                                                    Direct Phone
-                                                                </span>
-                                                            )}
-                                                            {person.alreadyInDb && (
-                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                                                    <CheckCircle2Icon className="w-2.5 h-2.5" />
-                                                                    In Contacts
-                                                                </span>
-                                                            )}
-                                                            {person.justAutoStored && (
-                                                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                                                                    <SparklesIcon className="w-2.5 h-2.5 text-amber-600" />
-                                                                    Auto-Stored in DB
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <div className="text-xs text-stone-600 mt-0.5 flex items-center gap-3">
-                                                            <span className="font-medium text-stone-800">
-                                                                {person.title || "Unknown Title"}
-                                                            </span>
-                                                            {person.organization?.name && (
-                                                                <span className="flex items-center gap-1 text-stone-500">
-                                                                    <BuildingIcon className="w-3 h-3" />
-                                                                    {person.organization.name}
-                                                                </span>
-                                                            )}
-                                                        </div>
-
-                                                        {/* Factor 1: Last Time Contacted & Contact Status */}
-                                                        {person.alreadyInDb && (
-                                                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
-                                                                {/* Last Contacted */}
-                                                                {person.last_contacted_at ? (
-                                                                    <span className="inline-flex items-center gap-1 text-stone-600 font-medium bg-stone-100/90 px-2 py-0.5 rounded border border-stone-200/80">
-                                                                        <ClockIcon className="w-3 h-3 text-stone-500" />
-                                                                        Last Contacted:{" "}
-                                                                        <b className="text-stone-800">
-                                                                            {person.days_since_last_contact != null
-                                                                                ? `${person.days_since_last_contact}d ago`
-                                                                                : new Date(person.last_contacted_at).toLocaleDateString()}
-                                                                        </b>
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
-                                                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
-                                                                        Never Contacted (Fresh Lead)
+                                                                {person.has_email && (
+                                                                    <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 font-medium">
+                                                                        <MailIcon className="w-3 h-3 text-emerald-600" />
+                                                                        Email
                                                                     </span>
                                                                 )}
-
-                                                                {/* Status of Last Contact */}
-                                                                {person.status === "REPLIED" || person.reply_classification === "POSITIVE" ? (
-                                                                    <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
-                                                                        <CheckCircle2Icon className="w-3 h-3 text-emerald-600" />
-                                                                        Status: Replied ({person.last_outcome || "Positive"})
+                                                                {person.has_direct_phone === "Yes" && (
+                                                                    <span className="text-[11px] text-stone-600 font-medium">
+                                                                        · Direct Phone
                                                                     </span>
-                                                                ) : person.status === "BOUNCED" ? (
-                                                                    <span className="inline-flex items-center gap-1 text-rose-800 font-semibold bg-rose-100 px-2 py-0.5 rounded border border-rose-300">
-                                                                        Status: Bounced
+                                                                )}
+                                                                {person.alreadyInDb && (
+                                                                    <span className="inline-flex items-center gap-1 text-[11px] text-stone-700 font-medium">
+                                                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                                        In Contacts
                                                                     </span>
-                                                                ) : person.last_outcome === "opened" ? (
-                                                                    <span className="inline-flex items-center gap-1 text-blue-800 font-semibold bg-blue-100 px-2 py-0.5 rounded border border-blue-300">
-                                                                        Status: Opened
-                                                                    </span>
-                                                                ) : person.last_outcome === "delivered" ? (
-                                                                    <span className="inline-flex items-center gap-1 text-indigo-800 font-semibold bg-indigo-100 px-2 py-0.5 rounded border border-indigo-300">
-                                                                        Status: Delivered
-                                                                    </span>
-                                                                ) : person.outreach_state === "IN_SEQUENCE" ? (
-                                                                    <span className="inline-flex items-center gap-1 text-purple-800 font-semibold bg-purple-100 px-2 py-0.5 rounded border border-purple-300">
-                                                                        Status: In Sequence
-                                                                    </span>
-                                                                ) : person.outreach_state === "DO_NOT_CONTACT_RECENTLY" ? (
-                                                                    <span className="inline-flex items-center gap-1 text-amber-800 font-semibold bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
-                                                                        Status: Contacted Recently
-                                                                    </span>
-                                                                ) : (
-                                                                    <span className="inline-flex items-center gap-1 text-stone-600 font-medium bg-stone-100 px-2 py-0.5 rounded border border-stone-200">
-                                                                        Status: {person.status || "Active in DB"}
+                                                                )}
+                                                                {person.justAutoStored && (
+                                                                    <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 font-medium">
+                                                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                                                        Auto-Stored
                                                                     </span>
                                                                 )}
                                                             </div>
+                                                            <div className="text-xs text-stone-600 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                                                <span className="font-medium text-stone-800">
+                                                                    {person.title || "Unknown Title"}
+                                                                </span>
+                                                                {person.organization?.name && (
+                                                                    <span className="inline-flex items-center gap-1 text-stone-500">
+                                                                        <BuildingIcon className="w-3 h-3 text-stone-400" />
+                                                                        {person.organization.name}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            {/* Contact History & Status — clean hairline telemetry */}
+                                                            {person.alreadyInDb && (
+                                                                <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px]">
+                                                                    {person.last_contacted_at ? (
+                                                                        <span className="inline-flex items-center gap-1 text-stone-500 tabular-nums">
+                                                                            <ClockIcon className="w-3 h-3 text-stone-400" />
+                                                                            Last contacted{" "}
+                                                                            <span className="font-medium text-stone-800">
+                                                                                {person.days_since_last_contact != null
+                                                                                    ? `${person.days_since_last_contact}d ago`
+                                                                                    : new Date(person.last_contacted_at).toLocaleDateString()}
+                                                                            </span>
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                                            Never contacted
+                                                                        </span>
+                                                                    )}
+
+                                                                    {person.status === "REPLIED" || person.reply_classification === "POSITIVE" ? (
+                                                                        <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                                            Replied ({person.last_outcome || "Positive"})
+                                                                        </span>
+                                                                    ) : person.status === "BOUNCED" ? (
+                                                                        <span className="inline-flex items-center gap-1.5 text-rose-600 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                                                            Bounced
+                                                                        </span>
+                                                                    ) : person.last_outcome === "opened" ? (
+                                                                        <span className="inline-flex items-center gap-1.5 text-stone-700 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                                                                            Opened
+                                                                        </span>
+                                                                    ) : person.last_outcome === "delivered" ? (
+                                                                        <span className="inline-flex items-center gap-1.5 text-stone-600 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-stone-400" />
+                                                                            Delivered
+                                                                        </span>
+                                                                    ) : person.outreach_state === "IN_SEQUENCE" ? (
+                                                                        <span className="inline-flex items-center gap-1.5 text-stone-700 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-[#FFE600]" />
+                                                                            In Sequence
+                                                                        </span>
+                                                                    ) : person.outreach_state === "DO_NOT_CONTACT_RECENTLY" ? (
+                                                                        <span className="inline-flex items-center gap-1.5 text-amber-700 font-medium">
+                                                                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                                                            Contacted Recently
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="text-stone-500">
+                                                                            {person.status || "Active in DB"}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        {person.alreadyInDb ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleEnrichAndSave([person.id])}
+                                                                disabled={isSaving}
+                                                                className="inline-flex items-center gap-1.5 h-7 px-3 text-xs font-medium text-stone-800 bg-white hover:bg-[#FAF9F5] rounded-lg border border-stone-200/90 hover:border-stone-300 transition cursor-pointer"
+                                                                title="Stored in local database. Click to select and review in Contacts."
+                                                            >
+                                                                <CheckCircle2Icon className="w-3.5 h-3.5 text-emerald-600" />
+                                                                Review in Contacts
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleEnrichAndSave([person.id])}
+                                                                disabled={isSaving}
+                                                                className="inline-flex items-center gap-1.5 h-7 px-3 text-xs font-medium rounded-lg border border-stone-200/90 bg-white hover:bg-[#FAF9F5] hover:border-stone-300 text-stone-800 transition cursor-pointer"
+                                                            >
+                                                                <DownloadCloudIcon className="w-3.5 h-3.5 text-stone-500" />
+                                                                Verify &amp; Store
+                                                            </button>
                                                         )}
                                                     </div>
                                                 </div>
-
-                                                <div className="flex items-center gap-3">
-                                                    {person.alreadyInDb ? (
-                                                        <button
-                                                            onClick={() => handleEnrichAndSave([person.id])}
-                                                            disabled={isSaving}
-                                                            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded border border-emerald-300 transition shadow-2xs cursor-pointer"
-                                                            title="Stored in local database. Click to select and review in Contacts."
-                                                        >
-                                                            <CheckCircle2Icon className="w-3.5 h-3.5 text-emerald-600" />
-                                                            Synced (Review in Contacts)
-                                                        </button>
-                                                    ) : (
-                                                        <button
-                                                            onClick={() => handleEnrichAndSave([person.id])}
-                                                            disabled={isSaving}
-                                                            className="inline-flex items-center gap-1 px-3 py-1 text-xs font-medium rounded border border-stone-200 bg-white hover:bg-stone-100 text-stone-800 transition shadow-xs"
-                                                        >
-                                                            <DownloadCloudIcon className="w-3.5 h-3.5 text-stone-600" />
-                                                            Verify & Store in Contacts
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </React.Fragment>
-                                    );
-                                })}
+                                            </React.Fragment>
+                                        );
+                                    })}
                                 </div>
 
                                 {/* Pagination & Load More */}
-                                <div className="px-5 py-3 border-t border-stone-200 bg-stone-50/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+                                <div className="px-5 py-3 border-t border-stone-200/80 bg-[#FAF9F5]/80 flex flex-col sm:flex-row items-center justify-between gap-3">
                                     <div className="flex items-center gap-2">
                                         <button
+                                            type="button"
                                             onClick={() => handleSearch(Math.max(1, page - 1))}
                                             disabled={page <= 1 || isSearching}
-                                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded border border-stone-200 bg-white text-stone-700 disabled:opacity-50"
+                                            className="inline-flex items-center gap-1 h-8 px-3 text-xs font-medium rounded-lg border border-stone-200/90 bg-white hover:bg-[#FAF9F5] text-stone-700 disabled:opacity-40 transition cursor-pointer"
                                         >
                                             <ChevronLeftIcon className="w-3.5 h-3.5" />
-                                            Previous Page
+                                            Previous
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={() => handleSearch(page + 1)}
                                             disabled={page >= Math.ceil(totalResults / 25) || isSearching}
-                                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded border border-stone-200 bg-white text-stone-700 disabled:opacity-50"
+                                            className="inline-flex items-center gap-1 h-8 px-3 text-xs font-medium rounded-lg border border-stone-200/90 bg-white hover:bg-[#FAF9F5] text-stone-700 disabled:opacity-40 transition cursor-pointer"
                                         >
-                                            Next Page
+                                            Next
                                             <ChevronRightIcon className="w-3.5 h-3.5" />
                                         </button>
                                     </div>
 
-                                    {/* Load More Below Button */}
                                     {searchResults.length < totalResults && (
                                         <button
+                                            type="button"
                                             onClick={handleLoadMore}
                                             disabled={isLoadingMore}
-                                            className="inline-flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-md border border-stone-900 bg-stone-900 text-white hover:bg-stone-800 shadow-xs transition"
+                                            className="inline-flex items-center gap-2 h-8 px-4 text-xs font-semibold rounded-lg bg-[#111113] text-white hover:bg-stone-800 transition cursor-pointer"
                                         >
                                             {isLoadingMore ? (
                                                 <RefreshCwIcon className="w-3.5 h-3.5 animate-spin" />
                                             ) : (
-                                                <ChevronDownIcon className="w-3.5 h-3.5 text-amber-300" />
+                                                <ChevronDownIcon className="w-3.5 h-3.5 text-[#FFE600]" />
                                             )}
-                                            Load More Contacts Below ({searchResults.length} of {totalResults.toLocaleString()})
+                                            <span className="tabular-nums">
+                                                Load More ({searchResults.length} of {totalResults.toLocaleString()})
+                                            </span>
                                         </button>
                                     )}
 
-                                    <span className="text-xs text-stone-500">
-                                        Showing {searchResults.length} of {totalResults.toLocaleString()} leads (Page {page})
+                                    <span className="text-xs text-stone-500 tabular-nums">
+                                        Showing {searchResults.length} of {totalResults.toLocaleString()} · Page {page}
                                     </span>
                                 </div>
-                            </div>
+                            </motion.div>
                         )}
-                    </div>
+                    </motion.div>
                 ) : (
                     /* Recently Selected Contacts Tab */
-                    <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-4">
+                    <motion.div
+                        key="apollo-tab-saved"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                        className="space-y-4"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex flex-wrap items-center gap-3 flex-1">
                                 {/* Batch vs All Switcher */}
-                                <div className="flex items-center gap-1 p-0.5 rounded-md bg-stone-100 border border-stone-200 text-xs">
+                                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-white border border-stone-200/90 text-xs">
                                     {currentBatchLeads.length > 0 && (
                                         <button
+                                            type="button"
                                             onClick={() => {
                                                 setRecentlySelectedView("batch");
                                                 setSelectedSavedLeadIds(new Set(currentBatchLeads.map((b) => b.id)));
                                             }}
-                                            className={`px-3 py-1 rounded font-medium transition ${
+                                            className={`relative px-3 py-1 rounded-md transition cursor-pointer ${
                                                 recentlySelectedView === "batch"
-                                                    ? "bg-white text-stone-900 shadow-2xs font-semibold"
-                                                    : "text-stone-600 hover:text-stone-900"
+                                                    ? "text-white font-semibold"
+                                                    : "text-stone-600 hover:text-stone-950 font-medium"
                                             }`}
                                         >
-                                            Current Search Batch ({currentBatchLeads.length})
+                                            {recentlySelectedView === "batch" && (
+                                                <motion.span
+                                                    layoutId="apollo-saved-view-pill"
+                                                    className="absolute inset-0 rounded-md bg-[#111113]"
+                                                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                                />
+                                            )}
+                                            <span className="relative z-10 tabular-nums">
+                                                Current Batch ({currentBatchLeads.length})
+                                            </span>
                                         </button>
                                     )}
                                     <button
+                                        type="button"
                                         onClick={() => {
                                             setRecentlySelectedView("all");
                                             setSelectedSavedLeadIds(new Set(savedLeads.map((s) => s.id)));
                                         }}
-                                        className={`px-3 py-1 rounded font-medium transition ${
+                                        className={`relative px-3 py-1 rounded-md transition cursor-pointer ${
                                             recentlySelectedView === "all" || currentBatchLeads.length === 0
-                                                ? "bg-white text-stone-900 shadow-2xs font-semibold"
-                                                : "text-stone-600 hover:text-stone-900"
+                                                ? "text-white font-semibold"
+                                                : "text-stone-600 hover:text-stone-950 font-medium"
                                         }`}
                                     >
-                                        All Stored Contacts ({savedLeads.length})
+                                        {(recentlySelectedView === "all" || currentBatchLeads.length === 0) && (
+                                            <motion.span
+                                                layoutId="apollo-saved-view-pill"
+                                                className="absolute inset-0 rounded-md bg-[#111113]"
+                                                transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                            />
+                                        )}
+                                        <span className="relative z-10 tabular-nums">
+                                            All Stored ({savedLeads.length})
+                                        </span>
                                     </button>
                                 </div>
 
                                 <div className="relative flex-1 max-w-xs">
-                                    <SearchIcon className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <SearchIcon className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                                     <input
                                         type="text"
                                         value={savedSearchQuery}
                                         onChange={(e) => setSavedSearchQuery(e.target.value)}
                                         placeholder="Filter by name, email, company..."
-                                        className="w-full pl-9 pr-3 py-1 text-xs rounded-md border border-stone-200 bg-white focus:outline-hidden focus:ring-1 focus:ring-stone-400"
+                                        className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-stone-200/90 bg-white focus:outline-none focus:border-stone-400 transition"
                                     />
                                 </div>
                             </div>
 
                             <div className="flex items-center gap-3">
+                                <span className="text-xs text-stone-500 tabular-nums">
+                                    {displayedSavedLeads.length} showing
+                                </span>
                                 {selectedSavedLeadIds.size > 0 && (
                                     <button
+                                        type="button"
                                         onClick={handleCreateCampaign}
-                                        className="inline-flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-md bg-stone-900 text-white hover:bg-stone-800 shadow-md transition"
+                                        className="inline-flex items-center gap-1.5 h-8 px-3.5 text-xs font-semibold rounded-lg bg-[#FFE600] hover:bg-[#F2DC00] text-stone-950 border border-black/10 shadow-xs transition cursor-pointer"
                                     >
-                                        <PlusIcon className="w-3.5 h-3.5 text-amber-300" />
-                                        Create Campaign with Selected ({selectedSavedLeadIds.size})
+                                        <PlusIcon className="w-3.5 h-3.5" />
+                                        <span className="tabular-nums">
+                                            Create Campaign ({selectedSavedLeadIds.size})
+                                        </span>
                                     </button>
                                 )}
-                                <span className="text-xs text-stone-500 font-medium">
-                                    {displayedSavedLeads.length} contacts showing
-                                </span>
                             </div>
                         </div>
 
-                        <div className="bg-white rounded-lg border border-stone-200/80 shadow-xs overflow-hidden">
+                        <div className="bg-white rounded-2xl border border-stone-200/90 overflow-hidden">
                             {displayedSavedLeads.length > 0 && (
-                                <div className="px-5 py-3 border-b border-stone-200 bg-stone-50/60 flex items-center justify-between">
+                                <div className="px-5 py-3 border-b border-stone-200/80 bg-[#FAF9F5]/80 flex items-center justify-between">
                                     <div className="flex items-center gap-3">
                                         <input
                                             type="checkbox"
@@ -1161,37 +1280,30 @@ export default function ApolloLeadExplorerPage() {
                                             onChange={selectAllSavedLeads}
                                             className="rounded border-stone-300 text-stone-900 focus:ring-stone-500 cursor-pointer"
                                         />
-                                        <span className="text-xs font-semibold text-stone-700">
-                                            {selectedSavedLeadIds.size} of {displayedSavedLeads.length} contacts selected
+                                        <span className="text-xs font-medium text-stone-700 tabular-nums">
+                                            <span className="font-semibold text-stone-950">{selectedSavedLeadIds.size}</span> of {displayedSavedLeads.length} selected
                                         </span>
                                     </div>
-
-                                    {selectedSavedLeadIds.size > 0 && (
-                                        <button
-                                            onClick={handleCreateCampaign}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded bg-stone-900 text-white hover:bg-stone-800 transition shadow-xs"
-                                        >
-                                            <PlusIcon className="w-3.5 h-3.5 text-amber-300" />
-                                            Launch Campaign
-                                        </button>
-                                    )}
+                                    <span className="text-[11px] text-stone-400">
+                                        Select contacts to launch a campaign
+                                    </span>
                                 </div>
                             )}
 
                             {isLoadingSaved ? (
-                                <div className="p-8 text-center text-xs text-stone-500">
+                                <div className="p-10 text-center text-xs text-stone-500">
                                     Loading stored leads...
                                 </div>
                             ) : displayedSavedLeads.length === 0 ? (
                                 <div className="p-12 text-center">
-                                    <DatabaseIcon className="w-8 h-8 text-stone-300 mx-auto mb-2" />
-                                    <p className="text-sm font-semibold text-stone-700">
+                                    <DatabaseIcon className="w-5 h-5 text-stone-400 mx-auto mb-2.5" />
+                                    <p className="font-editorial text-[19px] text-stone-900 tracking-tight">
                                         {recentlySelectedView === "batch"
                                             ? "No contacts in this search batch yet"
                                             : "No stored contacts yet"}
                                     </p>
-                                    <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
-                                        Use the "Apollo Lead Search" tab to search decision-makers and click "Verify & Store in Contacts".
+                                    <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto leading-relaxed">
+                                        Use the Apollo Lead Search tab to discover decision-makers and verify them directly into Contacts.
                                     </p>
                                 </div>
                             ) : (
@@ -1201,11 +1313,11 @@ export default function ApolloLeadExplorerPage() {
                                         return (
                                             <div
                                                 key={lead.id}
-                                                className={`p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-stone-50/70 transition ${
-                                                    isSelected ? "bg-stone-50/90" : ""
+                                                className={`px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#FAF9F5] transition-colors ${
+                                                    isSelected ? "bg-[#FAF9F5]" : ""
                                                 }`}
                                             >
-                                                <div className="flex items-start md:items-center gap-3.5">
+                                                <div className="flex items-start md:items-center gap-3.5 min-w-0">
                                                     <input
                                                         type="checkbox"
                                                         checked={isSelected}
@@ -1213,98 +1325,103 @@ export default function ApolloLeadExplorerPage() {
                                                         className="mt-1 md:mt-0 rounded border-stone-300 text-stone-900 focus:ring-stone-500 cursor-pointer"
                                                     />
 
-                                                    <div className="space-y-1">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="text-sm font-semibold text-stone-900">
+                                                    <div className="space-y-1 min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                            <span className="text-[13.5px] font-semibold text-stone-950 tracking-tight">
                                                                 {lead.firstName} {lead.lastName}
                                                             </span>
-                                                            <span className="text-xs text-stone-500">
-                                                                ({lead.designation})
-                                                            </span>
+                                                            {lead.designation && (
+                                                                <span className="text-xs text-stone-500">
+                                                                    · {lead.designation}
+                                                                </span>
+                                                            )}
                                                             {lead.categoryKey && (
-                                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-stone-100 text-stone-700 border border-stone-200">
+                                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono text-stone-600 bg-[#FAF9F5] border border-stone-200/90">
                                                                     {lead.categoryKey}
                                                                 </span>
                                                             )}
                                                         </div>
 
-                                                        <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600">
-                                                            <span className="font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/50 flex items-center gap-1">
-                                                                <MailIcon className="w-3 h-3" />
+                                                        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-stone-600">
+                                                            <span className="font-mono text-[11.5px] text-stone-800 inline-flex items-center gap-1.5">
+                                                                <MailIcon className="w-3 h-3 text-emerald-600" />
                                                                 {lead.email}
                                                             </span>
 
-                                                            <span className="font-medium text-stone-800 flex items-center gap-1">
-                                                                <BuildingIcon className="w-3 h-3 text-stone-500" />
+                                                            <span className="font-medium text-stone-800 inline-flex items-center gap-1">
+                                                                <BuildingIcon className="w-3 h-3 text-stone-400" />
                                                                 {lead.brandName || lead.domain}
                                                             </span>
 
                                                             {lead.customData?.city && (
-                                                                <span className="text-stone-500 flex items-center gap-1">
+                                                                <span className="text-stone-500 inline-flex items-center gap-1">
                                                                     <MapPinIcon className="w-3 h-3 text-stone-400" />
                                                                     {lead.customData.city}, {lead.customData.country}
                                                                 </span>
                                                             )}
 
                                                             {lead.customData?.companyEmployees && (
-                                                                <span className="text-stone-500">
-                                                                    {lead.customData.companyEmployees} employees
+                                                                <span className="text-stone-500 tabular-nums">
+                                                                    {lead.customData.companyEmployees.toLocaleString()} employees
                                                                 </span>
                                                             )}
                                                         </div>
 
-                                                        {/* Factor 1: Last Time Contacted & Contact Status in Saved view */}
-                                                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                                                        {/* Contact History & Status — clean semantic dots */}
+                                                        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px]">
                                                             {lead.lastContactedAt ? (
-                                                                <span className="inline-flex items-center gap-1 text-stone-600 font-medium bg-stone-100/90 px-2 py-0.5 rounded border border-stone-200/80">
-                                                                    <ClockIcon className="w-3 h-3 text-stone-500" />
-                                                                    Last Contacted:{" "}
-                                                                    <b className="text-stone-800">
+                                                                <span className="inline-flex items-center gap-1 text-stone-500 tabular-nums">
+                                                                    <ClockIcon className="w-3 h-3 text-stone-400" />
+                                                                    Last contacted{" "}
+                                                                    <span className="font-medium text-stone-800">
                                                                         {lead.daysSinceLastContact != null
                                                                             ? `${lead.daysSinceLastContact}d ago`
                                                                             : new Date(lead.lastContactedAt).toLocaleDateString()}
-                                                                    </b>
+                                                                    </span>
                                                                 </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center gap-1 text-emerald-700 font-medium bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
-                                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
-                                                                    Never Contacted (Fresh Lead)
+                                                                <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                                    Never contacted
                                                                 </span>
                                                             )}
 
                                                             {lead.status === "REPLIED" || lead.replyClassification === "POSITIVE" ? (
-                                                                <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
-                                                                    <CheckCircle2Icon className="w-3 h-3 text-emerald-600" />
-                                                                    Status: Replied ({lead.lastOutcome || "Positive"})
+                                                                <span className="inline-flex items-center gap-1.5 text-emerald-700 font-medium">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                                                    Replied ({lead.lastOutcome || "Positive"})
                                                                 </span>
                                                             ) : lead.status === "BOUNCED" ? (
-                                                                <span className="inline-flex items-center gap-1 text-rose-800 font-semibold bg-rose-100 px-2 py-0.5 rounded border border-rose-300">
-                                                                    Status: Bounced
+                                                                <span className="inline-flex items-center gap-1.5 text-rose-600 font-medium">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                                                                    Bounced
                                                                 </span>
                                                             ) : lead.lastOutcome === "opened" ? (
-                                                                <span className="inline-flex items-center gap-1 text-blue-800 font-semibold bg-blue-100 px-2 py-0.5 rounded border border-blue-300">
-                                                                    Status: Opened
+                                                                <span className="inline-flex items-center gap-1.5 text-stone-700 font-medium">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                                                                    Opened
                                                                 </span>
                                                             ) : lead.lastOutcome === "delivered" ? (
-                                                                <span className="inline-flex items-center gap-1 text-indigo-800 font-semibold bg-indigo-100 px-2 py-0.5 rounded border border-indigo-300">
-                                                                    Status: Delivered
+                                                                <span className="inline-flex items-center gap-1.5 text-stone-600 font-medium">
+                                                                    <span className="w-1.5 h-1.5 rounded-full bg-stone-400" />
+                                                                    Delivered
                                                                 </span>
                                                             ) : (
-                                                                <span className="inline-flex items-center gap-1 text-stone-600 font-medium bg-stone-100 px-2 py-0.5 rounded border border-stone-200">
-                                                                    Status: {lead.status || "Active in DB"}
+                                                                <span className="text-stone-500">
+                                                                    {lead.status || "Active in DB"}
                                                                 </span>
                                                             )}
                                                         </div>
 
                                                         {lead.customData?.companyTechnologies &&
                                                             lead.customData.companyTechnologies.length > 0 && (
-                                                                <div className="flex flex-wrap gap-1 pt-1">
+                                                                <div className="flex flex-wrap gap-1 pt-0.5">
                                                                     {lead.customData.companyTechnologies
                                                                         .slice(0, 5)
                                                                         .map((tech) => (
                                                                             <span
                                                                                 key={tech}
-                                                                                className="text-[10px] bg-stone-100 text-stone-600 px-1.5 py-0.2 rounded"
+                                                                                className="text-[10px] bg-[#FAF9F5] border border-stone-200/80 text-stone-600 px-1.5 py-0.5 rounded"
                                                                             >
                                                                                 {tech}
                                                                             </span>
@@ -1314,30 +1431,31 @@ export default function ApolloLeadExplorerPage() {
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2 shrink-0">
                                                     {lead.customData?.linkedin_url && (
                                                         <a
                                                             href={lead.customData.linkedin_url}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
-                                                            className="p-1.5 text-stone-500 hover:text-blue-600 rounded border border-stone-200 hover:bg-white transition"
+                                                            className="p-1.5 text-stone-500 hover:text-stone-950 rounded-lg border border-stone-200/90 hover:bg-white transition"
                                                             title="View LinkedIn Profile"
                                                         >
-                                                            <LinkedinIcon className="w-4 h-4" />
+                                                            <LinkedinIcon className="w-3.5 h-3.5" />
                                                         </a>
                                                     )}
 
                                                     <a
                                                         href={`/app/brain/theses`}
-                                                        className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded bg-stone-900 text-white hover:bg-stone-800 transition"
+                                                        className="inline-flex items-center gap-1.5 h-7 px-3 text-xs font-medium rounded-lg bg-[#111113] text-white hover:bg-stone-800 transition"
                                                     >
-                                                        <SparklesIcon className="w-3.5 h-3.5 text-amber-300" />
+                                                        <SparklesIcon className="w-3 h-3 text-[#FFE600]" />
                                                         {lead.thesisId ? "View Thesis" : "Generate Thesis"}
                                                     </a>
 
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleDeleteLead(lead.id)}
-                                                        className="p-1.5 text-stone-400 hover:text-red-600 rounded border border-transparent hover:border-red-200 hover:bg-red-50 transition"
+                                                        className="p-1.5 text-stone-400 hover:text-rose-600 rounded-lg border border-transparent hover:border-rose-200 hover:bg-rose-50/60 transition cursor-pointer"
                                                         title="Delete contact from database"
                                                     >
                                                         <Trash2Icon className="w-3.5 h-3.5" />
@@ -1349,7 +1467,7 @@ export default function ApolloLeadExplorerPage() {
                                 </div>
                             )}
                         </div>
-                    </div>
+                    </motion.div>
                 )}
             </PageBody>
 
@@ -1362,18 +1480,24 @@ export default function ApolloLeadExplorerPage() {
 
             {/* Apollo Stored Templates & Sequences Modal */}
             {showTemplatesModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-                    <div className="bg-white rounded-xl shadow-2xl border border-stone-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-                        <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50/70">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+                    <motion.div
+                        initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        className="bg-white rounded-2xl shadow-2xl border border-stone-200/90 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+                    >
+                        <div className="px-5 py-4 border-b border-stone-200/90 flex items-center justify-between bg-[#FAF9F5]">
                             <div className="flex items-center gap-2">
-                                <FileTextIcon className="w-4 h-4 text-stone-800" />
-                                <h3 className="text-sm font-semibold text-stone-900">
-                                    Stored Apollo Templates & Sequences
+                                <FileTextIcon className="w-4 h-4 text-stone-600" />
+                                <h3 className="font-editorial text-[19px] font-normal tracking-tight text-stone-950">
+                                    Stored Apollo Templates &amp; Sequences
                                 </h3>
                             </div>
                             <button
+                                type="button"
                                 onClick={() => setShowTemplatesModal(false)}
-                                className="p-1 text-stone-400 hover:text-stone-700 rounded-md transition"
+                                className="p-1 text-stone-400 hover:text-stone-800 rounded-lg transition cursor-pointer"
                             >
                                 <XIcon className="w-4 h-4" />
                             </button>
@@ -1382,47 +1506,49 @@ export default function ApolloLeadExplorerPage() {
                         <div className="p-5 overflow-y-auto space-y-6">
                             {/* Templates */}
                             <div>
-                                <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-500 mb-3">
+                                <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500 mb-3 tabular-nums">
                                     Email Templates ({apolloTemplates.length})
                                 </h4>
-                                <div className="space-y-3">
+                                <div className="rounded-xl border border-stone-200/90 divide-y divide-stone-100 overflow-hidden">
                                     {apolloTemplates.map((t) => (
                                         <div
                                             key={t.id}
-                                            className="p-3.5 rounded-lg border border-stone-200 bg-stone-50/50 hover:bg-stone-50 transition space-y-2"
+                                            className="p-4 bg-white hover:bg-[#FAF9F5] transition-colors space-y-2"
                                         >
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-xs font-semibold text-stone-900">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-xs font-semibold text-stone-950">
                                                     {t.name}
                                                 </span>
                                                 <div className="flex items-center gap-2">
                                                     <button
+                                                        type="button"
                                                         onClick={() => copyToClipboard(t.bodyText, "template body")}
-                                                        className="inline-flex items-center gap-1 text-[11px] text-stone-500 hover:text-stone-900 px-2 py-0.5 rounded border border-stone-200 bg-white"
+                                                        className="inline-flex items-center gap-1 text-[11px] text-stone-600 hover:text-stone-950 px-2 py-0.5 rounded-md border border-stone-200/90 bg-white cursor-pointer"
                                                     >
                                                         <CopyIcon className="w-3 h-3" />
                                                         Copy
                                                     </button>
-                                                    <span className="text-[10px] text-stone-400 font-mono">
+                                                    <span className="text-[10.5px] text-stone-400 font-mono tabular-nums">
                                                         {new Date(t.createdAt).toLocaleDateString()}
                                                     </span>
                                                 </div>
                                             </div>
                                             {t.subject && (
-                                                <div className="text-xs text-stone-700 flex items-center justify-between">
+                                                <div className="text-xs text-stone-700 flex items-center justify-between gap-2">
                                                     <div>
                                                         <span className="font-medium text-stone-500">Subject: </span>
                                                         {t.subject}
                                                     </div>
                                                     <button
+                                                        type="button"
                                                         onClick={() => copyToClipboard(t.subject, "subject line")}
-                                                        className="text-[10px] text-stone-400 hover:text-stone-700"
+                                                        className="text-[10.5px] text-stone-500 hover:text-stone-900 cursor-pointer shrink-0"
                                                     >
                                                         Copy subject
                                                     </button>
                                                 </div>
                                             )}
-                                            <div className="text-xs text-stone-600 bg-white p-2.5 rounded border border-stone-100 font-mono text-[11px] whitespace-pre-wrap">
+                                            <div className="text-[11px] text-stone-600 bg-[#FAF9F5] p-3 rounded-lg border border-stone-200/70 font-mono whitespace-pre-wrap">
                                                 {t.bodyText}
                                             </div>
                                         </div>
@@ -1434,90 +1560,89 @@ export default function ApolloLeadExplorerPage() {
                             {apolloSequences.length > 0 && (
                                 <div>
                                     <div className="flex items-center justify-between mb-3">
-                                        <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-                                            Sequences & Outreach Playbooks ({apolloSequences.length})
+                                        <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-stone-500 tabular-nums">
+                                            Sequences &amp; Playbooks ({apolloSequences.length})
                                         </h4>
                                         <span className="text-[11px] text-stone-400">
-                                            Click any sequence to inspect its email copy
+                                            Click any sequence to inspect email steps
                                         </span>
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mb-4">
                                         {apolloSequences.slice(0, 10).map((s) => {
                                             const isSelected = selectedSequence?.id === s.id;
                                             return (
-                                                <div
+                                                <button
                                                     key={s.id}
+                                                    type="button"
                                                     onClick={() => handleSelectSequence(s)}
-                                                    className={`p-3 rounded-lg border cursor-pointer transition text-left ${
+                                                    className={`p-3 rounded-xl border cursor-pointer transition text-left ${
                                                         isSelected
-                                                            ? "border-stone-900 bg-stone-900 text-white shadow-sm"
-                                                            : "border-stone-200 bg-white hover:bg-stone-50 text-stone-900"
+                                                            ? "border-[#111113] bg-[#111113] text-white"
+                                                            : "border-stone-200/90 bg-white hover:bg-[#FAF9F5] text-stone-900"
                                                     }`}
                                                 >
-                                                    <span className={`text-xs font-semibold block truncate ${isSelected ? "text-white" : "text-stone-900"}`}>
+                                                    <span className={`text-xs font-semibold block truncate ${isSelected ? "text-white" : "text-stone-950"}`}>
                                                         {s.name}
                                                     </span>
                                                     <div className="flex items-center justify-between mt-1">
-                                                        <span className={`text-[11px] ${isSelected ? "text-stone-300" : "text-stone-500"}`}>
+                                                        <span className={`text-[11px] tabular-nums ${isSelected ? "text-stone-400" : "text-stone-500"}`}>
                                                             {s.numSteps} touchpoint{s.numSteps === 1 ? "" : "s"}
                                                         </span>
-                                                        <span className={`text-[10px] font-medium ${isSelected ? "text-amber-300" : "text-stone-400"}`}>
-                                                            {isSelected ? "Active View" : "View Steps →"}
+                                                        <span className={`text-[10.5px] font-medium ${isSelected ? "text-[#FFE600]" : "text-stone-400"}`}>
+                                                            {isSelected ? "Active" : "View steps →"}
                                                         </span>
                                                     </div>
-                                                </div>
+                                                </button>
                                             );
                                         })}
                                     </div>
 
-                                    {/* Selected Sequence Steps Detail */}
                                     {isLoadingSequence && (
-                                        <div className="p-6 text-center text-xs text-stone-500 bg-stone-50 rounded-lg border border-dashed border-stone-200">
+                                        <div className="p-6 text-center text-xs text-stone-500 bg-[#FAF9F5] rounded-xl border border-dashed border-stone-200">
                                             <RefreshCwIcon className="w-4 h-4 animate-spin mx-auto mb-1 text-stone-400" />
                                             Loading email touches from Apollo...
                                         </div>
                                     )}
 
                                     {selectedSequence && !isLoadingSequence && (
-                                        <div className="p-4 rounded-lg border border-stone-300 bg-stone-50/70 space-y-4">
-                                            <div className="flex items-center justify-between border-b border-stone-200 pb-2">
+                                        <div className="rounded-xl border border-stone-200/90 bg-[#FAF9F5] overflow-hidden">
+                                            <div className="px-4 py-3 flex items-center justify-between border-b border-stone-200/80">
                                                 <div>
-                                                    <h5 className="text-xs font-bold text-stone-900">
+                                                    <h5 className="text-xs font-semibold text-stone-950">
                                                         {selectedSequence.name}
                                                     </h5>
-                                                    <p className="text-[11px] text-stone-500">
+                                                    <p className="text-[11px] text-stone-500 tabular-nums">
                                                         {selectedSequence.steps?.length || 0} sequential outreach email{selectedSequence.steps?.length === 1 ? "" : "s"}
                                                     </p>
                                                 </div>
                                                 <button
+                                                    type="button"
                                                     onClick={() => setSelectedSequence(null)}
-                                                    className="text-xs text-stone-500 hover:text-stone-800"
+                                                    className="text-xs text-stone-500 hover:text-stone-900 cursor-pointer"
                                                 >
-                                                    Close sequence
+                                                    Close
                                                 </button>
                                             </div>
 
-                                            <div className="space-y-3">
+                                            <div className="divide-y divide-stone-200/70">
                                                 {selectedSequence.steps?.map((st: any) => (
-                                                    <div
-                                                        key={st.stepId}
-                                                        className="p-3.5 rounded-md bg-white border border-stone-200 shadow-2xs space-y-2"
-                                                    >
+                                                    <div key={st.stepId} className="p-4 bg-white space-y-2">
                                                         <div className="flex items-center justify-between">
                                                             <div className="flex items-center gap-2">
-                                                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-stone-900 text-white">
+                                                                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#111113] text-[#FFE600] tabular-nums">
                                                                     Step {st.stepNumber}
                                                                 </span>
-                                                                <span className="text-[11px] text-stone-500">
+                                                                <span className="text-[11px] text-stone-500 tabular-nums">
                                                                     {st.waitDays === 0
                                                                         ? "Immediate (Day 0)"
                                                                         : `Wait ${st.waitDays} days`}
                                                                 </span>
                                                             </div>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => copyToClipboard(st.bodyText, `Step ${st.stepNumber} email body`)}
-                                                                className="inline-flex items-center gap-1 text-[11px] text-stone-600 hover:text-stone-900 px-2 py-0.5 rounded border border-stone-200 bg-stone-50"
+                                                                className="inline-flex items-center gap-1 text-[11px] text-stone-600 hover:text-stone-950 px-2 py-0.5 rounded-md border border-stone-200/90 bg-[#FAF9F5] cursor-pointer"
                                                             >
                                                                 <CopyIcon className="w-3 h-3" />
                                                                 Copy Step {st.stepNumber}
@@ -1525,13 +1650,13 @@ export default function ApolloLeadExplorerPage() {
                                                         </div>
 
                                                         {st.subject && (
-                                                            <div className="text-xs font-semibold text-stone-800">
+                                                            <div className="text-xs font-medium text-stone-900">
                                                                 <span className="text-stone-500 font-normal">Subject: </span>
                                                                 {st.subject}
                                                             </div>
                                                         )}
 
-                                                        <div className="text-xs text-stone-700 bg-stone-50/80 p-2.5 rounded border border-stone-100 font-mono text-[11px] whitespace-pre-wrap">
+                                                        <div className="text-[11px] text-stone-700 bg-[#FAF9F5] p-3 rounded-lg border border-stone-200/70 font-mono whitespace-pre-wrap">
                                                             {st.bodyText || st.bodyHtml || "(No body content)"}
                                                         </div>
                                                     </div>
@@ -1543,15 +1668,16 @@ export default function ApolloLeadExplorerPage() {
                             )}
                         </div>
 
-                        <div className="px-5 py-3 border-t border-stone-200 bg-stone-50/60 flex justify-end">
+                        <div className="px-5 py-3 border-t border-stone-200/90 bg-[#FAF9F5] flex justify-end">
                             <button
+                                type="button"
                                 onClick={() => setShowTemplatesModal(false)}
-                                className="px-3.5 py-1.5 text-xs font-medium rounded-md bg-stone-900 text-white hover:bg-stone-800 transition"
+                                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#111113] text-white hover:bg-stone-800 transition cursor-pointer"
                             >
                                 Close
                             </button>
                         </div>
-                    </div>
+                    </motion.div>
                 </div>
             )}
         </Page>

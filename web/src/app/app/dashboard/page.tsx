@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import { AnimatedNumber } from "@/components/ui/motion";
 import {
     ActivityIcon,
     AlertCircleIcon,
@@ -89,6 +91,7 @@ import { cn } from "@/lib/utils";
 import DashboardInspectorModal, { type InspectorPayload } from "@/components/app/dashboard/DashboardInspectorModal";
 import RepliesHubModal, { RepliesHubView } from "@/components/app/dashboard/RepliesHubModal";
 import { CapacityScheduleTracker } from "@/components/app/dashboard/CapacityScheduleTracker";
+import { RepliesSpineDeck } from "@/components/app/dashboard/RepliesSpineDeck";
 
 type Range = "7d" | "30d" | "90d" | "custom";
 type Metric = "sent" | "opens" | "replies" | "bounces";
@@ -244,6 +247,8 @@ export default function DashboardPage() {
     const [inspectorData, setInspectorData] = useState<InspectorPayload | null>(null);
     const [isRepliesHubOpen, setIsRepliesHubOpen] = useState(false);
     const [dashboardView, setDashboardView] = useState<"overview" | "replies">("overview");
+    const [cockpitTab, setCockpitTab] = useState<"command" | "telemetry" | "fleet" | "stream">("command");
+    const [streamFilter, setStreamFilter] = useState<"all" | "replied" | "opened" | "sent" | "bounced">("all");
 
 
     // Chart telemetry controls
@@ -894,39 +899,27 @@ export default function DashboardPage() {
                     type="button"
                     onClick={handleRefreshTelemetry}
                     disabled={isRefreshing}
-                    className="inline-flex items-center gap-1.5 px-3 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                     title="Sync Webhooks & Telemetry"
                 >
                     <RefreshCwIcon className={cn("w-3.5 h-3.5 text-slate-500 shrink-0", isRefreshing && "animate-spin text-slate-900")} />
-                    <span className="whitespace-nowrap">Sync Telemetry</span>
+                    <span className="whitespace-nowrap">Sync</span>
                 </button>
                 <button
                     type="button"
                     onClick={() => setAiOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                    <SparklesIcon className="w-3.5 h-3.5 text-slate-900 shrink-0" />
+                    <SparklesIcon className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                     <span className="whitespace-nowrap">AI Assistant</span>
                 </button>
                 <button
                     type="button"
-                    onClick={() => setIsRepliesHubOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
-                    title="View Inbound Replies"
-                >
-                    <ReplyIcon className="w-3.5 h-3.5 text-slate-900 shrink-0" />
-                    <span className="whitespace-nowrap">Replies</span>
-                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FFE600] text-slate-950 border border-black/10 shrink-0">
-                        {reportData?.recent_replies?.length ?? 0}
-                    </span>
-                </button>
-                <button
-                    type="button"
                     onClick={() => setIsExportModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
-                    <CalendarIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span className="whitespace-nowrap">Export Report (CSV)</span>
+                    <DownloadIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span className="whitespace-nowrap">Export CSV</span>
                 </button>
                 <TopbarAction
                     href="/app/campaigns"
@@ -937,83 +930,107 @@ export default function DashboardPage() {
                 </TopbarAction>
             </PageTopbar>
 
-            {/* Editorial Hero Banner */}
-            <div className="px-4 sm:px-6 pt-5 pb-2">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-stone-200/90">
-                    <div>
-                        <div className="flex items-center gap-2 mb-1.5">
-                            <span className="text-[10.5px] uppercase tracking-[0.14em] text-slate-500 font-semibold">
-                                Outreach Execution Layer
-                            </span>
-                            <span className="h-1.5 w-1.5 rounded-full bg-[#FFE600] ring-2 ring-[#FFE600]/40" />
+            {/* Executive Live Briefing Header */}
+            {(() => {
+                const hr = new Date().getHours();
+                const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+                const firstName = user?.first_name || "Pratik";
+                const slotsRemaining = Math.max(0, totalDailyQuota - totalSentToday);
+                const replyCount = reportData?.recent_replies?.length ?? 0;
+                return (
+                    <div className="px-4 sm:px-6 pt-5 pb-3">
+                        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-stone-200/80">
+                            <div>
+                                <div className="flex items-center gap-2 mb-1">
+                                    <span className="relative flex h-2 w-2">
+                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                                    </span>
+                                    <span className="text-[10.5px] uppercase tracking-[0.14em] text-slate-500 font-semibold">
+                                        Mission Control · {RANGE_LABEL[chartRange]}
+                                    </span>
+                                </div>
+                                <h1 className="font-editorial text-[30px] sm:text-[36px] leading-[1.1] text-slate-950 font-normal tracking-tight">
+                                    {greet}, {firstName}
+                                </h1>
+                                <p className="text-[13px] text-slate-500 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                                    <span>
+                                        <strong className="font-semibold text-slate-900">{slotsRemaining.toLocaleString()}</strong> send slots open today
+                                    </span>
+                                    <span className="text-stone-300">·</span>
+                                    <span>
+                                        <strong className="font-semibold text-slate-900">{replyCount}</strong> inbound replies
+                                    </span>
+                                    <span className="text-stone-300">·</span>
+                                    <span>
+                                        Bounce <strong className="font-semibold text-emerald-700">{periodBounceRate}</strong>
+                                    </span>
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                {/* 4-View Animated Mission Control Cockpit Switch */}
+                                <div className="inline-flex p-0.5 rounded-xl border border-stone-200/90 bg-stone-100/90 backdrop-blur-sm">
+                                    {(
+                                        [
+                                            { id: "command", label: "Command" },
+                                            { id: "telemetry", label: "Telemetry" },
+                                            { id: "fleet", label: "Fleet" },
+                                            { id: "stream", label: "Live Stream", badge: recentActivity.length },
+                                        ] as const
+                                    ).map((tab) => {
+                                        const active = dashboardView === "overview" && cockpitTab === tab.id;
+                                        return (
+                                            <button
+                                                key={tab.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    setDashboardView("overview");
+                                                    setCockpitTab(tab.id);
+                                                }}
+                                                className={cn(
+                                                    "relative px-3 h-7 rounded-lg text-[12px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5",
+                                                    active ? "text-white font-semibold" : "text-slate-600 hover:text-slate-950"
+                                                )}
+                                            >
+                                                {active && (
+                                                    <motion.span
+                                                        layoutId="cockpitTabPill"
+                                                        transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                                                        className="absolute inset-0 rounded-lg bg-slate-950 shadow-2xs"
+                                                    />
+                                                )}
+                                                <span className="relative z-10 inline-flex items-center gap-1.5">
+                                                    <span>{tab.label}</span>
+                                                    {"badge" in tab && tab.badge > 0 && (
+                                                        <span className={cn(
+                                                            "px-1.5 py-0.2 rounded-full text-[9.5px] font-semibold tabular-nums",
+                                                            active ? "bg-[#FFE600] text-slate-950" : "bg-stone-200 text-slate-700"
+                                                        )}>
+                                                            {tab.badge}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsRepliesHubOpen(true)}
+                                    className="inline-flex items-center gap-1.5 px-3 h-8 rounded-xl border border-stone-200/90 bg-white hover:bg-stone-50 text-slate-800 hover:text-slate-950 text-[12px] font-semibold transition-colors cursor-pointer"
+                                    title="Open Full Inbound Replies Hub"
+                                >
+                                    <ReplyIcon className="w-3.5 h-3.5 text-slate-700" />
+                                    <span>Replies</span>
+                                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#FFE600] text-slate-950 tabular-nums">
+                                        {replyCount}
+                                    </span>
+                                </button>
+                            </div>
                         </div>
-                        <h1 className="font-editorial text-3xl sm:text-4xl text-slate-900 font-normal tracking-tight">
-                            Run your outreach, your way
-                        </h1>
-                        <p className="text-[13px] text-slate-600 mt-1 max-w-2xl leading-relaxed">
-                            Run your outreach and prospecting pipeline in TheBoredMonkey, or sync live data with your mailbox pool, CRM, and sequence telemetry.
-                        </p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                        {/* Dashboard View Tabs */}
-                        <div className="inline-flex p-0.5 rounded-lg border border-slate-200/90 bg-stone-100/90">
-                            <button
-                                type="button"
-                                onClick={() => setDashboardView("overview")}
-                                className={cn(
-                                    "px-3 py-1 rounded-md text-[12px] font-medium transition-all cursor-pointer",
-                                    dashboardView === "overview"
-                                        ? "bg-white text-slate-900 shadow-2xs font-semibold"
-                                        : "text-slate-600 hover:text-slate-900"
-                                )}
-                            >
-                                Overview
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setDashboardView("replies")}
-                                className={cn(
-                                    "inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium transition-all cursor-pointer",
-                                    dashboardView === "replies"
-                                        ? "bg-slate-900 text-white shadow-2xs font-semibold"
-                                        : "text-slate-600 hover:text-slate-900"
-                                )}
-                            >
-                                <ReplyIcon className="w-3 h-3" />
-                                <span>Replies</span>
-                                <span className={cn(
-                                    "px-1.5 py-0.2 rounded-full text-[10px] font-bold",
-                                    dashboardView === "replies" ? "bg-[#FFE600] text-slate-950" : "bg-stone-200 text-slate-700"
-                                )}>
-                                    {reportData?.recent_replies?.length ?? 0}
-                                </span>
-                            </button>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setIsRepliesHubOpen(true)}
-                            className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-lg border border-slate-900 bg-white hover:bg-slate-900 hover:text-white text-slate-900 text-[12px] font-medium transition-colors shadow-2xs cursor-pointer"
-                        >
-                            <ReplyIcon className="w-3.5 h-3.5" />
-                            <span>Inbound Replies</span>
-                        </button>
-                        <Link
-                            to="/app/campaigns"
-                            className="inline-flex items-center gap-2 px-3.5 h-8 rounded-lg bg-[#FFE600] hover:bg-[#F2DC00] text-slate-950 text-[12px] font-semibold border border-black/10 shadow-xs transition-colors cursor-pointer"
-                        >
-                            <PlusIcon className="w-3.5 h-3.5" />
-                            <span>Create Campaign</span>
-                        </Link>
-                        <button
-                            type="button"
-                            onClick={() => setIsExportModalOpen(true)}
-                            className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-lg border border-slate-900 bg-white hover:bg-slate-900 hover:text-white text-slate-900 text-[12px] font-medium transition-colors shadow-2xs cursor-pointer"
-                        >
-                            <span>Explore telemetry</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
+                );
+            })()}
 
             {/* Embedded Inbound Replies Section when 'replies' tab is active */}
             {dashboardView === "replies" && (
@@ -1066,344 +1083,461 @@ export default function DashboardPage() {
                 </div>
             )}
 
-            {/* HERO METRICS DECK: Refined, Calm Human-Crafted Intelligence */}
-            <div className={cn("px-4 sm:px-6 pt-3 pb-2 transition-opacity", isRangeLoading && "opacity-50 pointer-events-none")}>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-                    {/* 1. Total Contacts */}
-                    <div
-                        onClick={() =>
-                            setInspectorData({
-                                type: "metric",
-                                title: "Total Contacts & Addressable Pool",
-                                subtitle: "Aggregated contact records across all verified workspaces",
-                                badge: "Database",
-                                badgeColor: "blue",
-                                primaryMetric: {
-                                    label: "Total Contact Records",
-                                    value: formatNum(totalContactsCount),
-                                    sub: `${formatNum(lifetime?.leads_contacted || 0)} contacted · ${formatNum(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0)))} queued`,
-                                },
-                                breakdown: [
-                                    { label: "Contacted Leads", value: formatNum(lifetime?.leads_contacted || 0), pct: pctOf(lifetime?.leads_contacted, totalContactsCount), color: "#2563eb" },
-                                    { label: "Queued Uncontacted", value: formatNum(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0))), pct: pctOf(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0)), totalContactsCount), color: "#64748b" },
-                                    { label: "Distinct Companies", value: formatNum(lifetime?.brands || 0), color: "#0ea5e9" },
-                                ],
-                                insights: [],
-                                actionLabel: "View All Contacts",
-                                onAction: () => navigate("/app/contacts"),
-                            })
-                        }
-                        className="group relative rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer flex flex-col justify-between"
+            {/* ASYMMETRIC MISSION CONTROL HERO: Obsidian Fleet Stage (5 cols) + 2x2 Revenue Outcome Grid (7 cols) */}
+            <div className={cn("px-4 sm:px-6 pt-1 pb-2 space-y-3.5 transition-opacity", isRangeLoading && "opacity-50 pointer-events-none")}>
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                    {/* LEFT (5 COLS): OBSIDIAN LIVE FLEET COMMAND CARD */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                        className="xl:col-span-5 relative overflow-hidden rounded-2xl bg-[#111113] text-white p-5 sm:p-6 flex flex-col justify-between border border-white/10 shadow-sm"
                     >
-                        <div>
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-[12px] font-medium text-slate-500 dark:text-zinc-400">
-                                    Total Contacts
-                                </span>
-                                <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 flex items-center justify-center">
-                                    <UsersIcon className="w-3.5 h-3.5" />
-                                </span>
-                            </div>
-                            <div className="text-[25px] font-bold text-slate-900 dark:text-white tracking-tight leading-none my-1">
-                                {formatNum(totalContactsCount)}
-                            </div>
-                        </div>
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
-                            <span className="truncate">
-                                {formatNum(lifetime?.leads_contacted || 0)} reached · {formatNum(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0)))} queued
-                            </span>
-                            <span className="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 transition-colors ml-1 shrink-0 font-medium">
-                                ↗
-                            </span>
-                        </div>
-                    </div>
+                        {/* Subtle signature TBM yellow atmospheric glow */}
+                        <div className="pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full bg-[#FFE600]/12 blur-3xl" />
 
-                    {/* 2. Emails Sent */}
-                    <div
-                        onClick={() =>
-                            setInspectorData({
-                                type: "metric",
-                                title: `Outbound Dispatches (${RANGE_LABEL[chartRange]})`,
-                                subtitle: "Live dispatches distributed across Google Workspace & dedicated SMTP pools",
-                                badge: "Outbound",
-                                badgeColor: "blue",
-                                primaryMetric: {
-                                    label: "Period Dispatched",
-                                    value: formatNum(periodSentCount),
-                                    sub: `${totalSentToday} sent today · ${formatNum(lifetimeMailCount)} lifetime`,
-                                },
-                                breakdown: [
-                                    { label: "Today's Sends", value: formatNum(totalSentToday), pct: pctOf(totalSentToday, totalDailyQuota), color: "#2563eb" },
-                                    { label: "Lifetime Messages Tracked", value: formatNum(lifetimeMailCount), color: "#64748b" },
-                                    { label: "Daily Quota Utilization", value: `${totalSentToday} / ${totalDailyQuota}`, pct: pctOf(totalSentToday, totalDailyQuota), color: "#f59e0b" },
-                                    { label: "Delivery Success Rate", value: `${deliveryRate}%`, pct: deliveryRate, color: "#10b981" },
-                                ],
-                                insights: [],
-                                actionLabel: "Explore Campaign Outbound",
-                                onAction: () => navigate("/app/campaigns"),
-                            })
-                        }
-                        className="group relative rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer flex flex-col justify-between"
-                    >
-                        <div>
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-[12px] font-medium text-slate-500 dark:text-zinc-400">
-                                    Emails Sent
+                        <div className="relative z-10">
+                            <div className="flex items-center justify-between gap-2 mb-4">
+                                <span className="inline-flex items-center gap-2 text-[10.5px] uppercase tracking-[0.14em] text-zinc-400 font-semibold">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#FFE600]" />
+                                    Live Fleet Pulse · {teamProfiles.length} Mailboxes
                                 </span>
-                                <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 flex items-center justify-center">
-                                    <SendIcon className="w-3.5 h-3.5" />
+                                <span className={cn(
+                                    "px-2 py-0.5 rounded-full text-[10.5px] font-semibold border",
+                                    totalDailyQuota - totalSentToday >= 200
+                                        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                        : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                                )}>
+                                    {totalDailyQuota - totalSentToday >= 200 ? "Safe to Launch" : "Near Daily Cap"}
                                 </span>
                             </div>
-                            <div className="text-[25px] font-bold text-slate-900 dark:text-white tracking-tight leading-none my-1">
-                                {formatNum(periodSentCount)}
-                            </div>
-                        </div>
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
-                            <span className="truncate">
-                                {totalSentToday} today · {formatNum(lifetimeMailCount)} lifetime
-                            </span>
-                            <span className="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 transition-colors ml-1 shrink-0 font-medium">
-                                ↗
-                            </span>
-                        </div>
-                    </div>
 
-                    {/* 3. Open Rate */}
-                    <div
-                        onClick={() =>
-                            setInspectorData({
-                                type: "metric",
-                                title: "Human Engagement & Open Velocity",
-                                subtitle: "Verified human opens filtered through machine-pre-fetch suppression",
-                                badge: "Engagement",
-                                badgeColor: "emerald",
-                                primaryMetric: {
-                                    label: "Effective Open Rate",
-                                    value: periodOpenRate,
-                                    sub: `${formatNum(periodOpensCount)} opens in ${chartWindowLabel}`,
-                                },
-                                breakdown: [
-                                    { label: "Unique Opens", value: formatNum(periodOpensCount), pct: pctOf(periodOpensCount, periodSentCount), color: "#10b981" },
-                                ],
-                                insights: [],
-                            })
-                        }
-                        className="group relative rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer flex flex-col justify-between"
-                    >
-                        <div>
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-[12px] font-medium text-slate-500 dark:text-zinc-400">
-                                    Open Rate
-                                </span>
-                                <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 flex items-center justify-center">
-                                    <MailCheckIcon className="w-3.5 h-3.5" />
-                                </span>
-                            </div>
-                            <div className="flex items-baseline gap-2 my-1">
-                                <span className="text-[25px] font-bold text-slate-900 dark:text-white tracking-tight leading-none">
-                                    {periodOpenRate}
-                                </span>
-                                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                    +4.1%
-                                </span>
-                            </div>
-                        </div>
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
-                            <span className="truncate">
-                                {formatNum(periodOpensCount)} opens · {chartWindowLabel}
-                            </span>
-                            <span className="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 transition-colors ml-1 shrink-0 font-medium">
-                                ↗
-                            </span>
-                        </div>
-                    </div>
+                            {/* Giant Tabular Fleet Readout + Animated SVG Radial Capacity Gauge */}
+                            <div className="flex items-center justify-between gap-4">
+                                <div>
+                                    <div className="flex items-baseline gap-2.5">
+                                        <AnimatedNumber
+                                            value={totalSentToday}
+                                            className="font-editorial text-[46px] sm:text-[52px] leading-none tracking-tight text-white"
+                                        />
+                                        <span className="text-[14px] text-zinc-400 font-medium tabular-nums">
+                                            / {formatNum(totalDailyQuota)}
+                                        </span>
+                                    </div>
+                                    <div className="text-[12px] text-zinc-400 mt-1.5 tabular-nums">
+                                        <AnimatedNumber
+                                            value={Math.max(0, totalDailyQuota - totalSentToday)}
+                                            className="text-white font-semibold"
+                                        />{" "}
+                                        slots open before midnight
+                                    </div>
+                                </div>
 
-                    {/* 4. Reply Rate */}
-                    <div
-                        onClick={() => setIsRepliesHubOpen(true)}
-                        className="group relative rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer flex flex-col justify-between"
-                    >
-                        <div>
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-[12px] font-medium text-slate-500 dark:text-zinc-400">
-                                    Reply Rate
-                                </span>
-                                <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 flex items-center justify-center">
-                                    <ReplyIcon className="w-3.5 h-3.5" />
-                                </span>
+                                {/* Live Animated SVG Radial Ring */}
+                                {(() => {
+                                    const util = Math.min(100, Math.max(0, pctOf(totalSentToday, totalDailyQuota)));
+                                    const radius = 28;
+                                    const circumference = 2 * Math.PI * radius;
+                                    const offset = circumference * (1 - util / 100);
+                                    return (
+                                        <div className="relative w-[72px] h-[72px] shrink-0 flex items-center justify-center">
+                                            <svg className="w-full h-full -rotate-90" viewBox="0 0 72 72">
+                                                <circle cx="36" cy="36" r={radius} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="5.5" />
+                                                <motion.circle
+                                                    cx="36"
+                                                    cy="36"
+                                                    r={radius}
+                                                    fill="none"
+                                                    stroke={util >= 90 ? "#f43f5e" : "#FFE600"}
+                                                    strokeWidth="5.5"
+                                                    strokeLinecap="round"
+                                                    strokeDasharray={circumference}
+                                                    initial={{ strokeDashoffset: circumference }}
+                                                    animate={{ strokeDashoffset: offset }}
+                                                    transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                                                />
+                                            </svg>
+                                            <span className="absolute text-[12px] font-bold text-white tabular-nums">
+                                                {util}%
+                                            </span>
+                                        </div>
+                                    );
+                                })()}
                             </div>
-                            <div className="flex items-baseline gap-2 my-1">
-                                <span className="text-[25px] font-bold text-slate-900 dark:text-white tracking-tight leading-none">
-                                    {periodReplyRate}
-                                </span>
-                                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                    {formatNum(periodRepliesCount)} replies
-                                </span>
-                            </div>
-                        </div>
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
-                            <span className="truncate">
-                                View replies radar · {chartWindowLabel}
-                            </span>
-                            <span className="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 transition-colors ml-1 shrink-0 font-medium">
-                                ↗
-                            </span>
-                        </div>
-                    </div>
 
-                    {/* 5. Bounce Rate */}
-                    <div
-                        onClick={() =>
-                            setInspectorData({
-                                type: "metric",
-                                title: "Bounce Telemetry & Deliverability Risk",
-                                subtitle: "Diagnostic breakdown of hard bounces, soft bounces, and rejected recipients",
-                                badge: "Deliverability",
-                                badgeColor: "rose",
-                                primaryMetric: {
-                                    label: "Bounce Rate",
-                                    value: periodBounceRate,
-                                    sub: `${formatNum(periodBouncesCount)} bounces in ${chartWindowLabel}`,
-                                },
-                                breakdown: [
-                                    { label: "Total Bounces", value: formatNum(periodBouncesCount), color: "#ef4444" },
-                                ],
-                                insights: [],
-                                actionLabel: "Open Deliverability Health",
-                                onAction: () => navigate("/app/deliverability"),
-                            })
-                        }
-                        className="group relative rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer flex flex-col justify-between"
-                    >
-                        <div>
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-[12px] font-medium text-slate-500 dark:text-zinc-400">
-                                    Bounce Rate
-                                </span>
-                                <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 flex items-center justify-center">
-                                    <ShieldCheckIcon className="w-3.5 h-3.5" />
-                                </span>
-                            </div>
-                            <div className="flex items-baseline gap-2 my-1">
-                                <span className="text-[25px] font-bold text-slate-900 dark:text-white tracking-tight leading-none">
-                                    {periodBounceRate}
-                                </span>
-                                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                    Optimal
-                                </span>
+                            {/* Animated TBM Electric Yellow Capacity Rail */}
+                            <div className="mt-4">
+                                <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                                    <motion.div
+                                        initial={{ width: 0 }}
+                                        animate={{ width: `${Math.min(100, Math.max(totalSentToday > 0 ? 3 : 0, pctOf(totalSentToday, totalDailyQuota)))}%` }}
+                                        transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                                        className="h-full rounded-full bg-gradient-to-r from-[#FFE600] to-emerald-400"
+                                    />
+                                </div>
                             </div>
                         </div>
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
-                            <span className="truncate">
-                                {formatNum(periodBouncesCount)} bounces · {chartWindowLabel}
-                            </span>
-                            <span className="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 transition-colors ml-1 shrink-0 font-medium">
-                                ↗
-                            </span>
-                        </div>
-                    </div>
 
-                    {/* 6. Daily Quota */}
-                    <div
-                        onClick={() =>
-                            setInspectorData({
-                                type: "metric",
-                                title: "Sending Mailbox Pool Quota & Capacity",
-                                subtitle: `Active capacity distributed across ${teamProfiles.length} authenticated sending profiles`,
-                                badge: "Capacity",
-                                badgeColor: "amber",
-                                primaryMetric: {
-                                    label: "Today's Allocation",
-                                    value: `${totalSentToday} / ${totalDailyQuota}`,
-                                    sub: `${Math.max(0, totalDailyQuota - totalSentToday)} sends available today`,
-                                },
-                                breakdown: teamProfiles.slice(0, 5).map((p) => ({
-                                    label: p.email,
-                                    value: `${p.sent_today || 0} / ${p.daily_limit || (p as any).daily_quota || 50}`,
-                                    detail: `Status: ${p.status} · Warmup Active`,
-                                    pct: pctOf(p.sent_today, p.daily_limit || (p as any).daily_quota || 50),
-                                    color: p.status === "active" ? "#10b981" : "#f59e0b",
-                                })),
-                                insights: [
-                                    "Sending load is automatically re-balanced across mailboxes to maintain domain warmth.",
-                                    "No mailboxes are nearing their maximum daily burst rate limit.",
-                                ],
-                                actionLabel: "Manage Mailboxes",
-                                onAction: () => navigate("/app/emails"),
-                            })
-                        }
-                        className="group relative rounded-xl border border-slate-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-2xs hover:shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 transition-all cursor-pointer flex flex-col justify-between"
+                        {/* Secondary Pool Telemetry + 1-Click Actions */}
+                        <div className="relative z-10 mt-5 pt-4 border-t border-white/10 flex flex-col gap-3">
+                            <div className="grid grid-cols-2 gap-3 text-[11.5px] tabular-nums">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setInspectorData({
+                                            type: "metric",
+                                            title: "Total Contacts & Addressable Pool",
+                                            subtitle: "Aggregated contact records across all verified workspaces",
+                                            badge: "Database",
+                                            badgeColor: "blue",
+                                            primaryMetric: {
+                                                label: "Total Contact Records",
+                                                value: formatNum(totalContactsCount),
+                                                sub: `${formatNum(lifetime?.leads_contacted || 0)} contacted · ${formatNum(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0)))} queued`,
+                                            },
+                                            breakdown: [
+                                                { label: "Contacted Leads", value: formatNum(lifetime?.leads_contacted || 0), pct: pctOf(lifetime?.leads_contacted, totalContactsCount), color: "#2563eb" },
+                                                { label: "Queued Uncontacted", value: formatNum(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0))), pct: pctOf(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0)), totalContactsCount), color: "#64748b" },
+                                                { label: "Distinct Companies", value: formatNum(lifetime?.brands || 0), color: "#0ea5e9" },
+                                            ],
+                                            insights: [],
+                                            actionLabel: "View All Contacts",
+                                            onAction: () => navigate("/app/contacts"),
+                                        })
+                                    }
+                                    className="text-left rounded-lg bg-white/[0.04] hover:bg-white/[0.08] px-3 py-2 transition-colors cursor-pointer"
+                                >
+                                    <div className="text-[10.5px] text-zinc-400">Addressable Pool</div>
+                                    <div className="text-[15px] font-semibold text-white mt-0.5 flex items-center justify-between">
+                                        <span>{formatNum(totalContactsCount)}</span>
+                                        <ArrowUpRightIcon className="w-3.5 h-3.5 text-zinc-500" />
+                                    </div>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setInspectorData({
+                                            type: "metric",
+                                            title: "Sending Mailbox Pool Quota & Capacity",
+                                            subtitle: `Active capacity distributed across ${teamProfiles.length} authenticated sending profiles`,
+                                            badge: "Capacity",
+                                            badgeColor: "amber",
+                                            primaryMetric: {
+                                                label: "Today's Allocation",
+                                                value: `${totalSentToday} / ${totalDailyQuota}`,
+                                                sub: `${Math.max(0, totalDailyQuota - totalSentToday)} sends available today`,
+                                            },
+                                            breakdown: teamProfiles.slice(0, 5).map((p) => ({
+                                                label: p.email,
+                                                value: `${p.sent_today || 0} / ${p.daily_limit || (p as any).daily_quota || 50}`,
+                                                detail: `Status: ${p.status} · Warmup Active`,
+                                                pct: pctOf(p.sent_today, p.daily_limit || (p as any).daily_quota || 50),
+                                                color: p.status === "active" ? "#10b981" : "#f59e0b",
+                                            })),
+                                            insights: [
+                                                "Sending load is automatically re-balanced across mailboxes to maintain domain warmth.",
+                                                "No mailboxes are nearing their maximum daily burst rate limit.",
+                                            ],
+                                            actionLabel: "Manage Mailboxes",
+                                            onAction: () => navigate("/app/emails"),
+                                        })
+                                    }
+                                    className="text-left rounded-lg bg-white/[0.04] hover:bg-white/[0.08] px-3 py-2 transition-colors cursor-pointer"
+                                >
+                                    <div className="text-[10.5px] text-zinc-400">Lifetime Tracked</div>
+                                    <div className="text-[15px] font-semibold text-white mt-0.5 flex items-center justify-between">
+                                        <span>{formatNum(lifetimeMailCount)}</span>
+                                        <ArrowUpRightIcon className="w-3.5 h-3.5 text-zinc-500" />
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
+
+                    {/* RIGHT (7 COLS): 2x2 PRIMARY REVENUE OUTCOME GRID */}
+                    <motion.div
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.4, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+                        className="xl:col-span-7 rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden grid grid-cols-1 sm:grid-cols-2"
                     >
-                        <div>
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="text-[12px] font-medium text-slate-500 dark:text-zinc-400">
-                                    Daily Quota
-                                </span>
-                                <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 flex items-center justify-center">
-                                    <ZapIcon className="w-3.5 h-3.5" />
-                                </span>
+                        {/* 1. Reply Velocity (Hero Revenue Metric) */}
+                        <div
+                            onClick={() => setIsRepliesHubOpen(true)}
+                            className="group p-5 border-b sm:border-r border-stone-200/70 dark:border-zinc-800 hover:bg-[#FAF9F5]/90 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer flex flex-col justify-between gap-4"
+                        >
+                            <div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                        Reply Velocity
+                                    </span>
+                                    <ArrowUpRightIcon className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-900 transition-colors" />
+                                </div>
+                                <div className="mt-2 flex items-baseline gap-2.5">
+                                    <AnimatedNumber
+                                        value={Number(periodStats?.reply_rate || 0)}
+                                        decimals={1}
+                                        suffix="%"
+                                        className="text-[32px] font-semibold text-slate-950 dark:text-white tracking-tight leading-none"
+                                    />
+                                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-semibold tabular-nums">
+                                        <AnimatedNumber value={periodRepliesCount} /> replies
+                                    </span>
+                                </div>
                             </div>
-                            <div className="text-[25px] font-bold text-slate-900 dark:text-white tracking-tight leading-none my-1">
-                                {totalSentToday} <span className="text-[15px] font-normal text-slate-400">/ {totalDailyQuota}</span>
+                            <div className="space-y-1.5">
+                                <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                                    <div
+                                        className="h-full rounded-full bg-slate-900"
+                                        style={{ width: `${Math.min(100, Math.max(6, Number(periodStats?.reply_rate || 0) * 4))}%` }}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                    <span>Open Replies Radar</span>
+                                    <span>{chartWindowLabel}</span>
+                                </div>
                             </div>
                         </div>
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
-                            <span className="truncate">
-                                {Math.max(0, totalDailyQuota - totalSentToday)} left today
-                            </span>
-                            <span className="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 transition-colors ml-1 shrink-0 font-medium">
-                                ↗
-                            </span>
+
+                        {/* 2. Open Velocity */}
+                        <div
+                            onClick={() =>
+                                setInspectorData({
+                                    type: "metric",
+                                    title: "Human Engagement & Open Velocity",
+                                    subtitle: "Verified human opens filtered through machine-pre-fetch suppression",
+                                    badge: "Engagement",
+                                    badgeColor: "emerald",
+                                    primaryMetric: {
+                                        label: "Effective Open Rate",
+                                        value: periodOpenRate,
+                                        sub: `${formatNum(periodOpensCount)} opens in ${chartWindowLabel}`,
+                                    },
+                                    breakdown: [
+                                        { label: "Unique Opens", value: formatNum(periodOpensCount), pct: pctOf(periodOpensCount, periodSentCount), color: "#10b981" },
+                                    ],
+                                    insights: [],
+                                })
+                            }
+                            className="group p-5 border-b border-stone-200/70 dark:border-zinc-800 hover:bg-[#FAF9F5]/90 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer flex flex-col justify-between gap-4"
+                        >
+                            <div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                        Open Velocity
+                                    </span>
+                                    <ArrowUpRightIcon className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-900 transition-colors" />
+                                </div>
+                                <div className="mt-2 flex items-baseline gap-2.5">
+                                    <AnimatedNumber
+                                        value={Number(periodStats?.open_rate || 0)}
+                                        decimals={1}
+                                        suffix="%"
+                                        className="text-[32px] font-semibold text-slate-950 dark:text-white tracking-tight leading-none"
+                                    />
+                                    <span className="text-[11.5px] font-semibold text-emerald-600 tabular-nums">
+                                        +4.1%
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="space-y-1.5">
+                                <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                                    <div
+                                        className="h-full rounded-full bg-emerald-500"
+                                        style={{ width: `${Math.min(100, Math.max(5, Number(periodStats?.open_rate || 0)))}%` }}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                                    <span>{formatNum(periodOpensCount)} human opens</span>
+                                    <span>{chartWindowLabel}</span>
+                                </div>
+                            </div>
                         </div>
-                    </div>
+
+                        {/* 3. Period Dispatches */}
+                        <div
+                            onClick={() =>
+                                setInspectorData({
+                                    type: "metric",
+                                    title: `Outbound Dispatches (${RANGE_LABEL[chartRange]})`,
+                                    subtitle: "Live dispatches distributed across Google Workspace & dedicated SMTP pools",
+                                    badge: "Outbound",
+                                    badgeColor: "blue",
+                                    primaryMetric: {
+                                        label: "Period Dispatched",
+                                        value: formatNum(periodSentCount),
+                                        sub: `${totalSentToday} sent today · ${formatNum(lifetimeMailCount)} lifetime`,
+                                    },
+                                    breakdown: [
+                                        { label: "Today's Sends", value: formatNum(totalSentToday), pct: pctOf(totalSentToday, totalDailyQuota), color: "#2563eb" },
+                                        { label: "Lifetime Messages Tracked", value: formatNum(lifetimeMailCount), color: "#64748b" },
+                                        { label: "Daily Quota Utilization", value: `${totalSentToday} / ${totalDailyQuota}`, pct: pctOf(totalSentToday, totalDailyQuota), color: "#f59e0b" },
+                                        { label: "Delivery Success Rate", value: `${deliveryRate}%`, pct: deliveryRate, color: "#10b981" },
+                                    ],
+                                    insights: [],
+                                    actionLabel: "Explore Campaign Outbound",
+                                    onAction: () => navigate("/app/campaigns"),
+                                })
+                            }
+                            className="group p-5 border-b sm:border-b-0 sm:border-r border-stone-200/70 dark:border-zinc-800 hover:bg-[#FAF9F5]/90 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer flex flex-col justify-between gap-4"
+                        >
+                            <div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                        Emails Dispatched
+                                    </span>
+                                    <ArrowUpRightIcon className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-900 transition-colors" />
+                                </div>
+                                <div className="mt-2 flex items-baseline gap-2.5">
+                                    <AnimatedNumber
+                                        value={periodSentCount}
+                                        className="text-[32px] font-semibold text-slate-950 dark:text-white tracking-tight leading-none"
+                                    />
+                                    <span className="text-[11.5px] font-medium text-slate-500 tabular-nums">
+                                        {deliveryRate}% delivered
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="space-y-1.5">
+                                <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                                    <div
+                                        className="h-full rounded-full bg-[#FFE600]"
+                                        style={{ width: `${Math.min(100, Math.max(8, pctOf(lifetime?.leads_contacted, totalContactsCount)))}%` }}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                                    <span>{formatNum(lifetime?.leads_contacted || 0)} reached</span>
+                                    <span>{formatNum(Math.max(0, totalContactsCount - (lifetime?.leads_contacted || 0)))} queued</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 4. Deliverability / Bounce Health */}
+                        <div
+                            onClick={() =>
+                                setInspectorData({
+                                    type: "metric",
+                                    title: "Bounce Telemetry & Deliverability Risk",
+                                    subtitle: "Diagnostic breakdown of hard bounces, soft bounces, and rejected recipients",
+                                    badge: "Deliverability",
+                                    badgeColor: "rose",
+                                    primaryMetric: {
+                                        label: "Bounce Rate",
+                                        value: periodBounceRate,
+                                        sub: `${formatNum(periodBouncesCount)} bounces in ${chartWindowLabel}`,
+                                    },
+                                    breakdown: [
+                                        { label: "Total Bounces", value: formatNum(periodBouncesCount), color: "#ef4444" },
+                                    ],
+                                    insights: [],
+                                    actionLabel: "Open Deliverability Health",
+                                    onAction: () => navigate("/app/deliverability"),
+                                })
+                            }
+                            className="group p-5 hover:bg-[#FAF9F5]/90 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer flex flex-col justify-between gap-4"
+                        >
+                            <div>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                                        Deliverability · Bounce
+                                    </span>
+                                    <ArrowUpRightIcon className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-900 transition-colors" />
+                                </div>
+                                <div className="mt-2 flex items-baseline gap-2.5">
+                                    <AnimatedNumber
+                                        value={Number(periodStats?.bounce_rate || 0)}
+                                        decimals={1}
+                                        suffix="%"
+                                        className="text-[32px] font-semibold text-slate-950 dark:text-white tracking-tight leading-none"
+                                    />
+                                    <span className={cn(
+                                        "px-1.5 py-0.5 rounded-md text-[11px] font-semibold",
+                                        Number(periodStats?.bounce_rate || 0) <= 3
+                                            ? "bg-emerald-50 text-emerald-700"
+                                            : "bg-rose-50 text-rose-700"
+                                    )}>
+                                        {Number(periodStats?.bounce_rate || 0) <= 3 ? "Optimal" : "Watch"}
+                                    </span>
+                                </div>
+                            </div>
+                            <div className="space-y-1.5">
+                                <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                                    <div
+                                        className={cn(
+                                            "h-full rounded-full",
+                                            Number(periodStats?.bounce_rate || 0) <= 3 ? "bg-emerald-500" : "bg-rose-500"
+                                        )}
+                                        style={{ width: `${Math.min(100, Math.max(4, Number(periodStats?.bounce_rate || 0) * 10))}%` }}
+                                    />
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                                    <span>{formatNum(periodBouncesCount)} bounces</span>
+                                    <span>Target &lt; 3.0%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </motion.div>
                 </div>
+
+                {/* ABOVE-THE-FOLD INTERACTIVE VERTICAL-SPINE REPLIES DECK */}
+                {dashboardView === "overview" && Array.isArray(allRepliesData) && allRepliesData.length > 0 && (
+                    <RepliesSpineDeck
+                        replies={allRepliesData}
+                        totalCount={allRepliesData.length}
+                        teamMembers={TEAM_MEMBERS}
+                        onOpenHub={() => setIsRepliesHubOpen(true)}
+                    />
+                )}
             </div>
 
             <PageBody className="space-y-6 pb-16">
+                {/* SMART CAMPAIGN DISPATCH & DAILY CAPACITY TRACKER (Command Tab) */}
+                {cockpitTab === "command" && (
+                    <CapacityScheduleTracker
+                        tracker={dashData.data?.capacity_tracker}
+                        todaySent={fleetSentToday}
+                        dailyCapacity={dashData.data?.capacity_tracker?.daily_limit || totalDailyQuota || 3400}
+                    />
+                )}
 
-                {/* SMART CAMPAIGN DISPATCH & DAILY CAPACITY TRACKER */}
-                <CapacityScheduleTracker
-                    tracker={dashData.data?.capacity_tracker}
-                    todaySent={fleetSentToday}
-                    dailyCapacity={dashData.data?.capacity_tracker?.daily_limit || totalDailyQuota || 3400}
-                />
-
-                {/* OVERVIEW: All-time system performance */}
-                <div className="rounded-xl border border-slate-200/80 bg-white dark:bg-zinc-900/90 dark:border-zinc-800 p-5 shadow-xs space-y-4">
-                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-3">
-                        <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 flex items-center justify-center border border-slate-200/60 dark:border-zinc-700/60">
-                                <BarChart3Icon className="w-3.5 h-3.5" />
-                            </div>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h2 className="text-[14px] font-bold text-slate-900 dark:text-white tracking-tight">
-                                        {selectedMemberId !== "all" && TEAM_MEMBERS.find((m) => m.id === selectedMemberId)
-                                            ? `${TEAM_MEMBERS.find((m) => m.id === selectedMemberId)?.name} · Member Performance`
-                                            : "All-Time System Performance"}
-                                    </h2>
-                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400">
-                                        Lifetime
-                                    </span>
-                                </div>
-                                <p className="text-[12px] text-slate-500 dark:text-slate-400">
+                {/* OVERVIEW: All-time system performance (Fleet Tab) */}
+                {cockpitTab === "fleet" && (
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="rounded-2xl border border-stone-200/90 bg-white dark:bg-zinc-900/90 dark:border-zinc-800 p-5 sm:p-6 space-y-5"
+                >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 dark:border-zinc-800 pb-4">
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <span className="h-1.5 w-1.5 rounded-full bg-slate-900 dark:bg-[#FFE600]" />
+                                <h2 className="text-[15px] font-semibold text-slate-950 dark:text-white tracking-tight">
                                     {selectedMemberId !== "all" && TEAM_MEMBERS.find((m) => m.id === selectedMemberId)
-                                        ? `Scoped to ${TEAM_MEMBERS.find((m) => m.id === selectedMemberId)?.name}'s campaigns and mailboxes`
-                                        : `Aggregated from message, lead, brand and mailbox logs · first send ${formatDateOnly(lifetime?.first_send)} · last send ${formatDateOnly(lifetime?.last_send)}`}
-                                </p>
+                                        ? `${TEAM_MEMBERS.find((m) => m.id === selectedMemberId)?.name} · Member Performance`
+                                        : "All-Time System Performance"}
+                                </h2>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FAF9F5] text-slate-600 border border-stone-200/80">
+                                    Lifetime
+                                </span>
                             </div>
+                            <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                {selectedMemberId !== "all" && TEAM_MEMBERS.find((m) => m.id === selectedMemberId)
+                                    ? `Scoped to ${TEAM_MEMBERS.find((m) => m.id === selectedMemberId)?.name}'s campaigns and mailboxes`
+                                    : `First send ${formatDateOnly(lifetime?.first_send)} · Last send ${formatDateOnly(lifetime?.last_send)}`}
+                            </p>
                         </div>
                         <Link
                             to="/app/analytics"
-                            className="text-[12px] font-semibold text-slate-700 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white flex items-center gap-1 transition-colors shrink-0"
+                            className="text-[12px] font-semibold text-slate-800 hover:text-slate-950 dark:text-zinc-300 dark:hover:text-white inline-flex items-center gap-1 transition-colors shrink-0 group"
                         >
                             <span>Full Analytics</span>
-                            <ArrowUpRightIcon className="w-3.5 h-3.5" />
+                            <ArrowUpRightIcon className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                         </Link>
                     </div>
 
-                    {/* Lifetime KPIs: Clean, High-Craft Metric Tiles */}
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                    {/* Lifetime KPIs: Unified Hairline Strip */}
+                    <div className="rounded-xl border border-stone-200/80 dark:border-zinc-800 bg-[#FAF9F5]/60 dark:bg-zinc-900/60 overflow-hidden grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/70 dark:divide-zinc-800">
                         {[
                             { label: "Mails Sent", value: lifetimeMailCount, detail: "message records", icon: SendIcon },
                             { label: "Leads Contacted", value: lifetime?.leads_contacted, detail: `of ${formatNum(lifetime?.leads_total)} leads`, icon: UsersIcon },
@@ -1440,25 +1574,18 @@ export default function DashboardPage() {
                                             ],
                                         })
                                     }
-                                    className="p-3 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-slate-50/50 dark:bg-zinc-900/60 hover:bg-white dark:hover:bg-zinc-900 hover:border-slate-300 dark:hover:border-zinc-700 shadow-2xs hover:shadow-xs transition-all cursor-pointer space-y-1.5 group"
+                                    className="p-3.5 hover:bg-white dark:hover:bg-zinc-800/70 transition-colors cursor-pointer space-y-1.5 group"
                                 >
                                     <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-1.5">
-                                            <div className="w-5 h-5 rounded-md bg-slate-200/70 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 flex items-center justify-center">
-                                                <IconComponent className="w-3 h-3" />
-                                            </div>
-                                            <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
-                                                {kpi.label}
-                                            </span>
-                                        </div>
-                                        <span className="text-slate-400 group-hover:text-slate-900 dark:group-hover:text-zinc-200 transition-colors text-[11px] font-medium">
-                                            ↗
+                                        <span className="text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                                            {kpi.label}
                                         </span>
+                                        <IconComponent className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-800 transition-colors" />
                                     </div>
-                                    <div className="text-[20px] font-bold text-slate-900 dark:text-white leading-tight tracking-tight">
+                                    <div className="text-[22px] font-semibold text-slate-950 dark:text-white leading-tight tracking-tight tabular-nums">
                                         {formatNum(kpi.value)}
                                     </div>
-                                    <div className="text-[10.5px] text-slate-400 dark:text-zinc-500 truncate">{kpi.detail}</div>
+                                    <div className="text-[10.5px] text-slate-500 dark:text-zinc-500 truncate">{kpi.detail}</div>
                                 </div>
                             );
                         })}
@@ -1848,14 +1975,21 @@ export default function DashboardPage() {
                             </div>
                         </div>
                     </div>
-                </div>
+                </motion.section>
+                )}
 
-                {/* SECTION 1: Google Analytics-Grade Telemetry Graph & Performance Breakdown */}
-                <div className="rounded-xl border border-slate-200/80 bg-white overflow-hidden shadow-xs">
+                {/* SECTION 1: Outbound Telemetry Studio (Visible on BOTH Command & Telemetry Tabs!) */}
+                {(cockpitTab === "command" || cockpitTab === "telemetry") && (
+                <motion.section
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden shadow-2xs"
+                >
                     <SectionBar label="Outbound Telemetry & Performance Trends">
                         <div className="flex flex-wrap items-center justify-end gap-2">
                             {/* Metric Series Toggles */}
-                            <div className="hidden sm:inline-flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
+                            <div className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-stone-100/90 p-0.5 border border-stone-200/70">
                                 {METRICS.map((m) => {
                                     const visible = !hiddenMetrics.includes(m.key);
                                     return (
@@ -1864,34 +1998,39 @@ export default function DashboardPage() {
                                             type="button"
                                             onClick={() => toggleMetric(m.key)}
                                             className={cn(
-                                                "h-6 px-2 rounded text-[11px] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer",
+                                                "h-6 px-2.5 rounded-md text-[11px] font-medium transition-all inline-flex items-center gap-1.5 cursor-pointer",
                                                 visible
-                                                    ? "bg-white text-slate-900 shadow-xs"
-                                                    : "text-slate-400 hover:text-slate-600"
+                                                    ? "bg-white text-slate-950 shadow-2xs font-semibold"
+                                                    : "text-slate-400 hover:text-slate-700"
                                             )}
                                         >
-                                            <span className={cn("size-1.5 rounded-full", visible ? TONE_DOT[m.tone] : "bg-slate-300")} />
+                                            <span className={cn("size-1.5 rounded-full", visible ? TONE_DOT[m.tone] : "bg-stone-300")} />
                                             {m.label}
                                         </button>
                                     );
                                 })}
                             </div>
 
-                            {/* Range Selector */}
-                            <div className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5">
+                            {/* Animated Range Selector */}
+                            <div className="inline-flex items-center gap-0.5 rounded-lg bg-stone-100/90 p-0.5 border border-stone-200/70">
                                 {(["7d", "30d", "90d", "custom"] as Range[]).map((r) => (
                                     <button
                                         key={r}
                                         type="button"
                                         onClick={() => setChartRange(r)}
                                         className={cn(
-                                            "h-6 px-2 rounded text-[11px] font-medium transition-colors cursor-pointer",
-                                            chartRange === r
-                                                ? "bg-white text-slate-900 shadow-xs"
-                                                : "text-slate-500 hover:text-slate-900"
+                                            "relative h-6 px-2.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer",
+                                            chartRange === r ? "text-white font-semibold" : "text-slate-500 hover:text-slate-900"
                                         )}
                                     >
-                                        {RANGE_CHIP[r]}
+                                        {chartRange === r && (
+                                            <motion.span
+                                                layoutId="trendRangePill"
+                                                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                                className="absolute inset-0 rounded-md bg-slate-950"
+                                            />
+                                        )}
+                                        <span className="relative z-10">{RANGE_CHIP[r]}</span>
                                     </button>
                                 ))}
                             </div>
@@ -1907,117 +2046,130 @@ export default function DashboardPage() {
                         </div>
                     </SectionBar>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] divide-y lg:divide-y-0 lg:divide-x divide-slate-200/70">
+                    <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] divide-y lg:divide-y-0 lg:divide-x divide-stone-200/70">
                         {/* Interactive Graph Canvas */}
-                        <div className="p-5 flex flex-col justify-between">
-                            <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
-                                <span className="font-medium text-slate-600">Daily Dispatches &amp; Engagement Activity</span>
-                                <span className="font-mono text-[10px]">Google Workspace &amp; SMTP Live Metrics</span>
+                        <div className="p-5 sm:p-6 flex flex-col justify-between bg-gradient-to-b from-white to-[#FAF9F5]/40">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div>
+                                    <div className="text-[13px] font-semibold text-slate-900 tracking-tight">
+                                        Daily Dispatches &amp; Engagement Velocity
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                        {formatNum(periodSentCount)} sent · {formatNum(periodOpensCount)} opens ({periodOpenRate}) · {formatNum(periodRepliesCount)} replies ({periodReplyRate})
+                                    </div>
+                                </div>
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-stone-200/80 font-mono text-[10.5px] text-slate-600">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    Live Workspace &amp; SMTP
+                                </span>
                             </div>
-                            <div className="min-h-[260px] flex items-center justify-center">
+                            <div className="min-h-[290px] flex items-center justify-center">
                                 <MultiTrend
                                     labels={chartTrend.labels}
                                     series={chartTrend.series}
-                                    height={260}
+                                    height={290}
                                     emptyLabel="No activity recorded in this window"
                                 />
                             </div>
                         </div>
 
-                        {/* Breakdown Sidebar */}
-                        <div className="p-4 bg-slate-50/40 flex flex-col justify-between space-y-4">
+                        {/* Warm Paper Breakdown Sidebar */}
+                        <div className="p-5 bg-[#FAF9F5]/80 flex flex-col justify-between space-y-4">
                             <div className="space-y-3">
                                 <div className="flex items-center justify-between">
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                                        Performance Breakdown
+                                    <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                                        Window Breakdown
                                     </div>
-                                    <span className="text-[10px] font-medium text-slate-400">{chartWindowLabel}</span>
+                                    <span className="text-[10.5px] font-medium text-slate-500">{chartWindowLabel}</span>
                                 </div>
-                                <div className="divide-y divide-slate-200/60 text-[12px]">
-                                    <div className="py-2 flex items-center justify-between">
+                                <div className="divide-y divide-stone-200/70 text-[12px] tabular-nums">
+                                    <div className="py-2.5 flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-slate-700">
-                                            <span className="size-2 rounded-full bg-sky-500" />
-                                            <span>Dispatched Sends</span>
+                                            <span className="size-1.5 rounded-full bg-sky-500" />
+                                            <span>Dispatched</span>
                                         </div>
-                                        <span className="font-mono font-bold text-slate-900">{formatNum(totalSentToday)} today · {formatNum(periodSentCount)}</span>
+                                        <span className="font-semibold text-slate-950">{formatNum(totalSentToday)} today · {formatNum(periodSentCount)}</span>
                                     </div>
-                                    <div className="py-2 flex items-center justify-between">
+                                    <div className="py-2.5 flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-slate-700">
-                                            <span className="size-2 rounded-full bg-emerald-500" />
+                                            <span className="size-1.5 rounded-full bg-emerald-500" />
                                             <span>Human Opens</span>
                                         </div>
-                                        <span className="font-mono font-bold text-emerald-600">{formatNum(periodOpensCount)} · {periodOpenRate}</span>
+                                        <span className="font-semibold text-emerald-700">{formatNum(periodOpensCount)} · {periodOpenRate}</span>
                                     </div>
-                                    <div className="py-2 flex items-center justify-between">
+                                    <div className="py-2.5 flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-slate-700">
-                                            <span className="size-2 rounded-full bg-amber-500" />
-                                            <span>Prospect Replies</span>
+                                            <span className="size-1.5 rounded-full bg-amber-500" />
+                                            <span>Replies</span>
                                         </div>
-                                        <span className="font-mono font-bold text-amber-600">{formatNum(periodRepliesCount)} · {periodReplyRate}</span>
+                                        <span className="font-semibold text-slate-950">{formatNum(periodRepliesCount)} · {periodReplyRate}</span>
                                     </div>
-                                    <div className="py-2 flex items-center justify-between">
+                                    <div className="py-2.5 flex items-center justify-between">
                                         <div className="flex items-center gap-2 text-slate-700">
-                                            <span className="size-2 rounded-full bg-rose-500" />
+                                            <span className="size-1.5 rounded-full bg-rose-500" />
                                             <span>Bounces</span>
                                         </div>
-                                        <span className="font-mono font-bold text-slate-500">{formatNum(periodBouncesCount)} ({periodBounceRate})</span>
+                                        <span className="font-semibold text-slate-600">{formatNum(periodBouncesCount)} ({periodBounceRate})</span>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Account Health Pill */}
-                            <div className="p-3 rounded-lg border border-slate-200 bg-white space-y-2">
+                            {/* Obsidian Fleet Health Card */}
+                            <div className="p-3.5 rounded-xl bg-[#111113] text-white space-y-2.5 border border-white/10">
                                 <div className="flex items-center justify-between text-[11px]">
-                                    <span className="font-semibold text-slate-800">Sending Pool Health</span>
-                                    <span className="text-emerald-700 font-bold">{deliveryRate}% Delivered</span>
+                                    <span className="font-semibold text-zinc-200">Fleet Health</span>
+                                    <span className="text-[#FFE600] font-semibold tabular-nums">{deliveryRate}% Delivered</span>
                                 </div>
-                                <div className="grid grid-cols-3 gap-1.5 text-center text-[10.5px]">
-                                    <div className="p-1.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-100">
-                                        <div className="font-bold text-[12px]">
+                                <div className="grid grid-cols-3 gap-1.5 text-center text-[10.5px] tabular-nums">
+                                    <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/20">
+                                        <div className="font-semibold text-[13px]">
                                             {teamProfiles.filter((p) => p.status === "active").length}
                                         </div>
-                                        <div>Active</div>
+                                        <div className="text-[10px]">Active</div>
                                     </div>
-                                    <div className="p-1.5 rounded bg-slate-50 text-slate-500 border border-slate-100">
-                                        <div className="font-bold text-[12px]">
+                                    <div className="p-1.5 rounded-lg bg-white/[0.06] text-zinc-300">
+                                        <div className="font-semibold text-[13px]">
                                             {teamProfiles.filter((p) => p.status === "warming" || p.status === "paused").length}
                                         </div>
-                                        <div>At Risk</div>
+                                        <div className="text-[10px]">Warming</div>
                                     </div>
-                                    <div className="p-1.5 rounded bg-slate-50 text-slate-500 border border-slate-100">
-                                        <div className="font-bold text-[12px]">
+                                    <div className="p-1.5 rounded-lg bg-white/[0.06] text-zinc-300">
+                                        <div className="font-semibold text-[13px]">
                                             {teamProfiles.filter((p) => p.status !== "active" && p.status !== "warming" && p.status !== "paused").length}
                                         </div>
-                                        <div>Issues</div>
+                                        <div className="text-[10px]">Issues</div>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
+                </motion.section>
+                )}
 
-                {/* SECTION 1.5: Hourly Lead Engagement Heatmap & Smartlead Outbound Velocity Advisor */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                {/* SECTION 1.5: Hourly Lead Engagement Heatmap & Obsidian Outbound Velocity Advisor (Telemetry Tab) */}
+                {cockpitTab === "telemetry" && (
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+                >
                     {/* Left 8 Cols: Hourly Heatmap */}
-                    <div className="lg:col-span-8 rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                                    <ClockIcon className="w-4 h-4" />
+                    <div className="lg:col-span-8 rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-3.5">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <ClockIcon className="w-4 h-4 text-slate-700" />
+                                    <h2 className="text-[14.5px] font-semibold text-slate-950 tracking-tight">
+                                        Lead Engagement Heatmap
+                                    </h2>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#FAF9F5] text-slate-600 border border-stone-200/80">
+                                        Best Time to Send
+                                    </span>
                                 </div>
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <h2 className="text-[14px] font-bold text-slate-900 tracking-tight">
-                                            Lead Engagement Heatmap (Best Time to Send)
-                                        </h2>
-                                        <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-[#FFF9DB] text-slate-900 border border-amber-200/60">
-                                            Response Velocity
-                                        </span>
-                                    </div>
-                                    <p className="text-[12px] text-slate-500">
-                                        Historical open &amp; reply volume mapped across day-of-week and time-of-day
-                                    </p>
-                                </div>
+                                <p className="text-[12px] text-slate-500 mt-0.5">
+                                    Historical open &amp; reply intensity mapped across day-of-week and time-of-day
+                                </p>
                             </div>
 
                             {/* Legend */}
@@ -2169,55 +2321,54 @@ export default function DashboardPage() {
                         )}
                     </div>
 
-                    {/* Right 4 Cols: Smartlead Velocity Advisor */}
-                    <div className="lg:col-span-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
-                        <div className="space-y-3.5">
-                            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                <div className="flex items-center gap-2">
-                                    <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
-                                        <FlameIcon className="w-4 h-4" />
-                                    </div>
-                                    <div>
-                                        <h3 className="text-[13px] font-bold text-slate-900 tracking-tight">
+                    {/* Right 4 Cols: Obsidian Smartlead Velocity Advisor */}
+                    <div className="lg:col-span-4 relative overflow-hidden rounded-2xl border border-white/10 bg-[#111113] text-white p-5 sm:p-6 flex flex-col justify-between space-y-4">
+                        <div className="pointer-events-none absolute -bottom-16 -right-16 w-44 h-44 rounded-full bg-[#FFE600]/10 blur-3xl" />
+                        <div className="relative z-10 space-y-4">
+                            <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
+                                <div>
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#FFE600]" />
+                                        <h3 className="text-[13.5px] font-semibold text-white tracking-tight">
                                             Outbound Velocity Advisor
                                         </h3>
-                                        <p className="text-[11px] text-slate-500">
-                                            Smartlead Timing Recommendations
-                                        </p>
                                     </div>
+                                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                                        Timing &amp; Real-Time Engine
+                                    </p>
                                 </div>
-                                <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                                     AI Tuned
                                 </span>
                             </div>
 
                             {/* Optimal Window Card */}
-                            <div className="p-3 rounded-lg border border-amber-200/70 bg-gradient-to-br from-amber-50/60 to-orange-50/40 space-y-1.5">
-                                <div className="flex items-center gap-1.5 text-[11.5px] font-bold text-amber-900">
-                                    <ZapIcon className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
+                            <div className="p-3.5 rounded-xl border border-[#FFE600]/25 bg-white/[0.04] space-y-1.5">
+                                <div className="flex items-center gap-1.5 text-[10.5px] uppercase tracking-[0.1em] font-semibold text-[#FFE600]">
+                                    <ZapIcon className="w-3 h-3 fill-[#FFE600]" />
                                     <span>Peak Sending Sweet Spot</span>
                                 </div>
-                                <p className="text-[12px] text-amber-900 font-medium leading-relaxed">
-                                    <strong>{peakSlot && peakSlot.opens > 0 ? `${peakSlot.day}, ${peakSlot.hour}` : "No opens in this period"}</strong>
+                                <p className="font-editorial text-[20px] leading-snug text-white">
+                                    {peakSlot && peakSlot.opens > 0 ? `${peakSlot.day}, ${peakSlot.hour}` : "No opens in this period"}
                                 </p>
-                                <p className="text-[11px] text-amber-800/80 leading-snug">
+                                <p className="text-[11.5px] text-zinc-400 leading-relaxed tabular-nums">
                                     {peakSlot && peakSlot.opens > 0 ? (
                                         <>
-                                            {formatNum(peakSlot.opens)} opens &amp; {peakSlot.replies} replies landed in this window
-                                            {peakLift > 0 ? ` — ${peakLift}x the average time slot.` : "."}
+                                            <strong className="text-white">{formatNum(peakSlot.opens)}</strong> opens &amp; <strong className="text-white">{peakSlot.replies}</strong> replies
+                                            {peakLift > 0 ? ` — ${peakLift}x average velocity.` : "."}
                                         </>
                                     ) : (
-                                        "Open the heatmap on the left to pick a window once the database reports activity."
+                                        "Select any heatmap slot to inspect historical engagement."
                                     )}
                                 </p>
                             </div>
 
                             {/* Live Webhook & Dispatcher Status */}
                             <div className="space-y-2 text-[12px]">
-                                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 flex items-center justify-between">
+                                <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-zinc-400 flex items-center justify-between">
                                     <span>Smartlead Real-Time Engine</span>
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-600 font-semibold">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-emerald-400 font-semibold">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                                         SYNCED
                                     </span>
                                 </div>
@@ -2277,41 +2428,44 @@ export default function DashboardPage() {
                             </div>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800">
+                        <div className="relative z-10 pt-3 border-t border-white/10">
                             <button
                                 type="button"
                                 onClick={handleRefreshTelemetry}
                                 disabled={isRefreshing}
-                                className="w-full h-8 rounded-lg bg-gradient-to-r from-slate-900 via-zinc-800 to-slate-900 hover:from-slate-800 hover:to-zinc-700 text-white text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-[0.98] disabled:opacity-60 border border-slate-700/50"
+                                className="w-full h-9 rounded-lg bg-[#FFE600] hover:bg-[#F2DC00] text-slate-950 text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-[0.98] disabled:opacity-60"
                             >
                                 <RefreshCwIcon className={cn("w-3.5 h-3.5", isRefreshing && "animate-spin")} />
                                 <span>Force Smartlead Webhook Resync</span>
                             </button>
                         </div>
                     </div>
-                </div>
+                </motion.section>
+                )}
 
-                {/* SECTION 2: Active Campaigns Telemetry & Cross-Team Collision Shield (7 / 5 Split) */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                {/* SECTION 2: Active Campaigns Telemetry & Cross-Team Collision Shield (Command Tab) */}
+                {cockpitTab === "command" && (
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+                >
                     {/* Left 7 Columns: Active Campaigns Control Center */}
-                    <div className="relative overflow-hidden lg:col-span-7 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between space-y-4">
+                    <div className="relative overflow-hidden lg:col-span-7 rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 flex flex-col justify-between space-y-4">
                         <div className="space-y-4">
-                            <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-3">
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 flex items-center justify-center border border-slate-200/60 dark:border-zinc-700/60">
-                                        <MegaphoneIcon className="w-4 h-4" />
-                                    </div>
-                                    <div>
-                                        <h2 className="text-[14px] font-bold text-slate-900 dark:text-zinc-100 tracking-tight flex items-center gap-2">
-                                            <span>Active Campaigns Telemetry</span>
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200/70 dark:border-zinc-700">
-                                                {activeCampaignsCount} Live
-                                            </span>
-                                        </h2>
-                                        <p className="text-[12px] text-slate-500 dark:text-zinc-400">
-                                            {safeCampaigns.length} Total Sequences · Multi-touch dispatches
-                                        </p>
-                                    </div>
+                            <div className="flex items-center justify-between border-b border-stone-100 dark:border-zinc-800 pb-3.5">
+                                <div>
+                                    <h2 className="text-[14.5px] font-semibold text-slate-950 dark:text-zinc-100 tracking-tight flex items-center gap-2">
+                                        <MegaphoneIcon className="w-4 h-4 text-slate-700" />
+                                        <span>Active Campaigns Telemetry</span>
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-[#FAF9F5] dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-stone-200/80 dark:border-zinc-700">
+                                            {activeCampaignsCount} Live
+                                        </span>
+                                    </h2>
+                                    <p className="text-[12px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                                        {safeCampaigns.length} Total Sequences · Multi-touch dispatches
+                                    </p>
                                 </div>
                                 <Link
                                     to="/app/campaigns"
@@ -2361,59 +2515,54 @@ export default function DashboardPage() {
                                                     onAction: () => navigate(`/app/campaigns/${camp.id}`),
                                                 })
                                             }
-                                            className={cn(
-                                                "relative flex items-center justify-between p-3 rounded-xl border transition-all duration-300 gap-3 cursor-pointer group",
-                                                isActive
-                                                    ? "border-slate-200/80 dark:border-zinc-800 border-l-4 border-l-emerald-500 bg-gradient-to-r from-emerald-500/[0.04] via-white to-white dark:from-emerald-950/20 dark:via-zinc-950 dark:to-zinc-950 hover:border-emerald-300 dark:hover:border-emerald-700 hover:shadow-md"
-                                                    : "border-slate-200/80 dark:border-zinc-800 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-500/[0.04] via-white to-white dark:from-amber-950/20 dark:via-zinc-950 dark:to-zinc-950 hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-md"
-                                            )}
+                                            className="relative flex items-center justify-between py-3 px-2.5 rounded-lg hover:bg-[#FAF9F5] dark:hover:bg-zinc-800/60 transition-colors gap-3 cursor-pointer group border-b border-stone-100 last:border-b-0"
                                         >
                                             <div className="flex items-center gap-3 min-w-0 flex-1">
                                                 <span
                                                     className={cn(
-                                                        "w-2.5 h-2.5 rounded-full shrink-0",
-                                                        isActive ? "bg-emerald-500 shadow-sm shadow-emerald-500/50 animate-pulse" : "bg-slate-300 dark:bg-zinc-600"
+                                                        "w-2 h-2 rounded-full shrink-0",
+                                                        isActive ? "bg-emerald-500" : "bg-stone-300 dark:bg-zinc-600"
                                                     )}
                                                     title={isActive ? "Active - Running dispatches" : "Draft / Paused"}
                                                 />
                                                 <div className="min-w-0">
-                                                    <div className="text-[13px] font-bold text-slate-900 dark:text-zinc-100 truncate group-hover:text-slate-900 dark:group-hover:text-amber-500 transition-colors flex items-center gap-2">
-                                                        <span>{camp.name}</span>
+                                                    <div className="text-[13px] font-semibold text-slate-950 dark:text-zinc-100 truncate flex items-center gap-2">
+                                                        <span className="truncate">{camp.name}</span>
                                                         {camp.smartlead_id && (
-                                                            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-semibold bg-[#FFF9DB] dark:bg-[#18181B]/60 text-slate-900 dark:text-slate-900 border border-amber-200 dark:border-slate-800">
+                                                            <span className="text-[10.5px] font-mono text-slate-400 shrink-0">
                                                                 #{camp.smartlead_id}
                                                             </span>
                                                         )}
                                                     </div>
-                                                    <div className="text-[11.5px] text-slate-500 dark:text-zinc-400">
-                                                        <span className="font-semibold text-slate-700 dark:text-zinc-300">{formatNum(camp.total_leads ?? 0)}</span> leads enrolled &bull; <span className="font-semibold text-slate-700 dark:text-zinc-300">{formatNum(camp.sent_count ?? 0)}</span> dispatched
+                                                    <div className="text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums mt-0.5">
+                                                        {formatNum(camp.total_leads ?? 0)} enrolled · {formatNum(camp.sent_count ?? 0)} dispatched
                                                     </div>
                                                 </div>
                                             </div>
 
-                                            <div className="flex items-center gap-3 shrink-0">
-                                                <div className="text-right px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                                                    <div className="text-[12px] font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                                            <div className="flex items-center gap-4 shrink-0">
+                                                <div className="text-right w-12 tabular-nums">
+                                                    <div className="text-[12.5px] font-semibold text-slate-900 dark:text-white leading-none">
                                                         {openRate === null ? "—" : `${openRate}%`}
                                                     </div>
-                                                    <div className="text-[9.5px] uppercase font-semibold text-emerald-600 dark:text-emerald-500">Open</div>
+                                                    <div className="text-[9.5px] uppercase tracking-wider text-slate-400 mt-1">Open</div>
                                                 </div>
-                                                <div className="text-right px-2.5 py-1 rounded-lg bg-violet-500/10 border border-violet-500/20">
-                                                    <div className="text-[12px] font-mono font-bold text-violet-700 dark:text-violet-400">
+                                                <div className="text-right w-12 tabular-nums">
+                                                    <div className="text-[12.5px] font-semibold text-slate-900 dark:text-white leading-none">
                                                         {replyRate === null ? "—" : `${replyRate}%`}
                                                     </div>
-                                                    <div className="text-[9.5px] uppercase font-semibold text-violet-600 dark:text-violet-500">Reply</div>
+                                                    <div className="text-[9.5px] uppercase tracking-wider text-slate-400 mt-1">Reply</div>
                                                 </div>
 
-                                                <div className="flex items-center gap-1 pl-2 border-l border-slate-200 dark:border-zinc-800" onClick={(e) => e.stopPropagation()}>
+                                                <div className="flex items-center gap-1 pl-3 border-l border-stone-200/80 dark:border-zinc-800" onClick={(e) => e.stopPropagation()}>
                                                     <button
                                                         type="button"
                                                         onClick={(e) => handleToggleCampaign(e, camp)}
                                                         className={cn(
-                                                            "w-7 h-7 rounded-lg flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95",
+                                                            "w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer border",
                                                             isActive
-                                                                ? "bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 border border-amber-500/30"
-                                                                : "bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 border border-emerald-500/30"
+                                                                ? "border-stone-200/90 bg-white text-slate-700 hover:bg-slate-950 hover:text-white hover:border-slate-950"
+                                                                : "border-stone-200/90 bg-white text-emerald-700 hover:bg-emerald-600 hover:text-white hover:border-emerald-600"
                                                         )}
                                                         title={isActive ? "Pause Campaign" : "Start Campaign"}
                                                         aria-label={isActive ? "Pause Campaign" : "Start Campaign"}
@@ -2423,7 +2572,7 @@ export default function DashboardPage() {
                                                     <button
                                                         type="button"
                                                         onClick={(e) => handleDeleteCampaign(e, camp)}
-                                                        className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                                                        className="w-7 h-7 rounded-md flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                                                         title="Delete Campaign"
                                                         aria-label="Delete Campaign"
                                                     >
@@ -2439,53 +2588,49 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Right 5 Columns: Cross-Team Contact Collision Shield */}
-                    <div className="relative overflow-hidden lg:col-span-5 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between space-y-4">
+                    <div className="relative overflow-hidden lg:col-span-5 rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 flex flex-col justify-between space-y-4">
                         <div className="space-y-4">
-                            <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800 pb-3">
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 flex items-center justify-center border border-slate-200/60 dark:border-zinc-700/60">
-                                        <ShieldCheckIcon className="w-4 h-4" />
-                                    </div>
-                                    <div>
-                                        <h2 className="text-[14px] font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
-                                            Collision Shield &amp; Memory
-                                        </h2>
-                                        <p className="text-[12px] text-slate-500 dark:text-zinc-400">
-                                            {formatNum(lifetime?.messages_tracked)} messages &amp; {formatNum(lifetime?.contacts_emailed)} contacts indexed
-                                        </p>
-                                    </div>
+                            <div className="flex items-center justify-between border-b border-stone-100 dark:border-zinc-800 pb-3.5">
+                                <div>
+                                    <h2 className="text-[14.5px] font-semibold text-slate-950 dark:text-zinc-100 tracking-tight flex items-center gap-2">
+                                        <ShieldCheckIcon className="w-4 h-4 text-slate-700" />
+                                        <span>Collision Shield &amp; Memory</span>
+                                    </h2>
+                                    <p className="text-[12px] text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                                        {formatNum(lifetime?.messages_tracked)} messages &amp; {formatNum(lifetime?.contacts_emailed)} contacts indexed
+                                    </p>
                                 </div>
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 border border-slate-200/70 dark:border-zinc-700 text-[10.5px] font-medium text-slate-700 dark:text-zinc-300">
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10.5px] font-semibold text-emerald-700">
                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                     Active 100%
                                 </span>
                             </div>
 
-                            <div className="rounded-xl bg-gradient-to-br from-indigo-50/40 via-white to-white dark:from-indigo-950/20 dark:via-zinc-900 dark:to-zinc-900 border border-indigo-500/20 p-3.5 space-y-1.5">
-                                <div className="flex items-center gap-2 text-[12px] font-bold text-indigo-950 dark:text-indigo-200">
-                                    <ZapIcon className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                            <div className="rounded-xl bg-[#FAF9F5] dark:bg-zinc-800/60 border border-stone-200/80 p-3.5 space-y-1.5">
+                                <div className="flex items-center gap-2 text-[12px] font-semibold text-slate-900 dark:text-zinc-100">
+                                    <ZapIcon className="w-3.5 h-3.5 text-slate-900" />
                                     <span>Cross-Team Deduplication Guard</span>
                                 </div>
                                 <p className="text-[11.5px] text-slate-600 dark:text-zinc-400 leading-relaxed">
-                                    Fuzzy-matches <span className="font-mono text-indigo-700 dark:text-indigo-300 font-bold">email + name + company</span> against{" "}
+                                    Fuzzy-matches <span className="font-mono text-slate-900 dark:text-white font-semibold">email + name + company</span> against{" "}
                                     {formatNum(lifetime?.messages_tracked)} outbound messages, {formatNum(lifetime?.leads_total)} leads and{" "}
                                     {formatNum(lifetime?.brands)} brands across {teamProfiles.length} teammates before dispatches start.
                                 </p>
                             </div>
 
-                            {/* What the shield has indexed */}
-                            <div className="space-y-2">
-                                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 flex items-center justify-between">
+                            {/* Unified Hairline 2x2 Dedup Index */}
+                            <div className="space-y-2.5">
+                                <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-slate-400 flex items-center justify-between">
                                     <span>Dedup Realtime Index</span>
-                                    <span className="text-[10px] text-slate-400 font-normal">Click any metric to audit</span>
+                                    <span className="text-[10px] font-normal">Click any cell to audit</span>
                                 </div>
-                                <div className="grid grid-cols-2 gap-2">
+                                <div className="rounded-xl border border-stone-200/80 dark:border-zinc-800 bg-[#FAF9F5]/60 dark:bg-zinc-900 overflow-hidden grid grid-cols-2">
                                     {[
-                                        { label: "Messages Tracked", value: lifetime?.messages_tracked, tone: "text-blue-700 dark:text-blue-400", border: "border-l-blue-500", bg: "from-blue-500/[0.05]" },
-                                        { label: "Contacts Emailed", value: lifetime?.contacts_emailed, tone: "text-indigo-700 dark:text-indigo-400", border: "border-l-indigo-500", bg: "from-indigo-500/[0.05]" },
-                                        { label: "Leads Replied", value: lifetime?.leads_replied, tone: "text-emerald-700 dark:text-emerald-400", border: "border-l-emerald-500", bg: "from-emerald-500/[0.05]" },
-                                        { label: "Brands Indexed", value: lifetime?.brands, tone: "text-violet-700 dark:text-violet-400", border: "border-l-violet-500", bg: "from-violet-500/[0.05]" },
-                                    ].map((cell) => (
+                                        { label: "Messages Tracked", value: lifetime?.messages_tracked },
+                                        { label: "Contacts Emailed", value: lifetime?.contacts_emailed },
+                                        { label: "Leads Replied", value: lifetime?.leads_replied },
+                                        { label: "Brands Indexed", value: lifetime?.brands },
+                                    ].map((cell, cIdx) => (
                                         <div
                                             key={cell.label}
                                             onClick={() =>
@@ -2517,53 +2662,58 @@ export default function DashboardPage() {
                                                 })
                                             }
                                             className={cn(
-                                                "p-3 rounded-xl border border-slate-200/70 dark:border-zinc-800 bg-gradient-to-br via-white to-white dark:via-zinc-950 dark:to-zinc-950 border-l-4 space-y-0.5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-300 cursor-pointer group",
-                                                cell.border,
-                                                cell.bg
+                                                "p-3.5 hover:bg-white dark:hover:bg-zinc-800/70 transition-colors cursor-pointer group",
+                                                cIdx % 2 === 0 && "border-r border-stone-200/70 dark:border-zinc-800",
+                                                cIdx < 2 && "border-b border-stone-200/70 dark:border-zinc-800"
                                             )}
                                         >
-                                            <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                                            <div className="flex items-center justify-between text-[10.5px] font-medium text-slate-500">
                                                 <span>{cell.label}</span>
-                                                <span className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-500">↗</span>
+                                                <ArrowUpRightIcon className="w-3 h-3 text-slate-300 group-hover:text-slate-900 transition-colors" />
                                             </div>
-                                            <div className={`font-mono font-extrabold text-[16px] ${cell.tone} group-hover:scale-105 transition-transform`}>
+                                            <div className="font-semibold text-[20px] text-slate-950 dark:text-white tracking-tight tabular-nums mt-1">
                                                 {formatNum(cell.value)}
                                             </div>
                                         </div>
                                     ))}
                                 </div>
-                                <div className="p-3 rounded-xl border border-emerald-500/20 bg-emerald-50/30 dark:bg-emerald-950/20 text-[11.5px] text-emerald-900 dark:text-emerald-200 flex items-center justify-between">
-                                    <span>
-                                        <strong className="font-mono font-bold text-emerald-700 dark:text-emerald-300">{formatNum(lifetime?.reply_messages)}</strong>{" "}
-                                        reply-flagged messages halted their follow-up sequences.
+                                <div className="px-3.5 py-2.5 rounded-xl bg-[#111113] text-white text-[11.5px] flex items-center justify-between gap-2">
+                                    <span className="text-zinc-300 tabular-nums">
+                                        <strong className="font-semibold text-[#FFE600]">{formatNum(lifetime?.reply_messages)}</strong>{" "}
+                                        reply-flagged follow-ups halted
                                     </span>
-                                    <span className="text-[10px] font-semibold text-emerald-600 uppercase">Automated</span>
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400 shrink-0">
+                                        Auto-Shield
+                                    </span>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
+                </motion.section>
+                )}
 
-                {/* SECTION 3: Inbound Response Radar & Audience Intelligence (7 / 5 Split) */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                {/* SECTION 3: Inbound Response Radar & Audience Intelligence (Telemetry & Live Stream Tabs) */}
+                {(cockpitTab === "telemetry" || cockpitTab === "stream") && (
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch"
+                >
                     {/* Left 7 Columns: Inbound Response Radar */}
-                    <div className="relative overflow-hidden lg:col-span-7 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 shadow-xs hover:border-slate-300 dark:hover:border-zinc-700 transition-all space-y-4">
-                        <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-3">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/80 flex items-center justify-center">
-                                    <MessageSquareIcon className="w-4 h-4" />
-                                </div>
-                                <div>
-                                    <h2 className="text-[14px] font-bold text-slate-900 dark:text-zinc-100 tracking-tight flex items-center gap-2">
-                                        <span>High-Intent Inbound Response Radar</span>
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                            Live Inbound
-                                        </span>
-                                    </h2>
-                                    <p className="text-[12px] text-slate-500 dark:text-zinc-400">
-                                        {formatNum(lifetime?.reply_messages)} reply messages classified across {teamProfiles.length} sending profiles
-                                    </p>
-                                </div>
+                    <div className="relative overflow-hidden lg:col-span-7 rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 space-y-4">
+                        <div className="flex items-center justify-between border-b border-stone-100 dark:border-zinc-800/80 pb-3.5">
+                            <div>
+                                <h2 className="text-[14.5px] font-semibold text-slate-950 dark:text-zinc-100 tracking-tight flex items-center gap-2">
+                                    <MessageSquareIcon className="w-4 h-4 text-slate-700" />
+                                    <span>High-Intent Inbound Response Radar</span>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                                        Live Inbound
+                                    </span>
+                                </h2>
+                                <p className="text-[12px] text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                                    {formatNum(lifetime?.reply_messages)} reply messages classified across {teamProfiles.length} sending profiles
+                                </p>
                             </div>
                             <Link
                                 to="/app/unibox"
@@ -2660,21 +2810,17 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Right 5 Columns: Audience & Brand Intelligence Funnel */}
-                    <div className="relative overflow-hidden lg:col-span-5 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 shadow-xs hover:border-slate-300 dark:hover:border-zinc-700 transition-all space-y-4 flex flex-col justify-between">
+                    <div className="relative overflow-hidden lg:col-span-5 rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 space-y-4 flex flex-col justify-between">
                         <div className="space-y-4">
-                            <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-3">
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-8 h-8 rounded-lg bg-[#FFF9DB] dark:bg-[#18181B]/40 text-slate-900 dark:text-slate-900 border border-amber-200/80 dark:border-slate-800/80 flex items-center justify-center">
-                                        <Building2Icon className="w-4 h-4" />
-                                    </div>
-                                    <div>
-                                        <h2 className="text-[14px] font-bold text-slate-900 dark:text-zinc-100 tracking-tight">
-                                            Contacts &amp; Brand Intelligence
-                                        </h2>
-                                        <p className="text-[12px] text-slate-500 dark:text-zinc-400">
-                                            {formatNum(totalContactsCount)} leads in CRM · {formatNum(lifetime?.brands)} brands indexed
-                                        </p>
-                                    </div>
+                            <div className="flex items-center justify-between border-b border-stone-100 dark:border-zinc-800/80 pb-3.5">
+                                <div>
+                                    <h2 className="text-[14.5px] font-semibold text-slate-950 dark:text-zinc-100 tracking-tight flex items-center gap-2">
+                                        <Building2Icon className="w-4 h-4 text-slate-700" />
+                                        <span>Contacts &amp; Brand Intelligence</span>
+                                    </h2>
+                                    <p className="text-[12px] text-slate-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+                                        {formatNum(totalContactsCount)} leads in CRM · {formatNum(lifetime?.brands)} brands indexed
+                                    </p>
                                 </div>
                                 <Link
                                     to="/app/contacts"
@@ -2977,26 +3123,28 @@ export default function DashboardPage() {
                             </div>
                         </div>
                     </div>
-                </div>
+                </motion.section>
+                )}
 
-                {/* SECTION 4: Smartlead Distributed Sending Pool */}
-                <div className="space-y-4 pt-4 border-t border-slate-200/80 dark:border-zinc-800">
+                {/* SECTION 4: Smartlead Distributed Sending Pool (Fleet Tab) */}
+                {cockpitTab === "fleet" && (
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="space-y-4 pt-2"
+                >
                     <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 border border-slate-200/80 dark:border-zinc-700 flex items-center justify-center font-bold text-xs">
-                                {teamProfiles.length}
-                            </div>
-                            <div>
-                                <h2 className="text-[14px] font-bold text-slate-900 dark:text-zinc-100 tracking-tight flex items-center gap-2">
-                                    <span>Smartlead Distributed Profiles</span>
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                        {formatNum(totalDailyQuota)} Total Sends/Day
-                                    </span>
-                                </h2>
-                                <p className="text-[12px] text-slate-500 dark:text-zinc-400">
-                                    Rotates client outreach across {teamProfiles.length} distinct accounts to guarantee 99%+ deliverability · Click to inspect health
-                                </p>
-                            </div>
+                        <div>
+                            <h2 className="text-[15px] font-semibold text-slate-950 dark:text-zinc-100 tracking-tight flex items-center gap-2">
+                                <span>Smartlead Distributed Fleet</span>
+                                <span className="px-2 py-0.5 rounded-full text-[10.5px] font-mono font-semibold bg-[#FAF9F5] text-slate-700 border border-stone-200/80 tabular-nums">
+                                    {teamProfiles.length} Mailboxes · {formatNum(totalDailyQuota)}/day
+                                </span>
+                            </h2>
+                            <p className="text-[12px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                                Rotates client outreach across distinct accounts to protect domain reputation · Click any mailbox to inspect
+                            </p>
                         </div>
                         <Link
                             to="/app/mailboxes"
@@ -3110,32 +3258,57 @@ export default function DashboardPage() {
                             );
                         })}
                     </div>
-                </div>
+                </motion.section>
+                )}
 
-                {/* SECTION 5: Realtime Outbound & Webhook Stream */}
-                <div className="relative overflow-hidden rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 shadow-xs hover:border-slate-300 dark:hover:border-zinc-700 transition-all space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-3">
-                        <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200/80 dark:border-zinc-700 flex items-center justify-center">
-                                <ActivityIcon className="w-4 h-4" />
-                            </div>
-                            <div>
-                                <h3 className="text-[13.5px] font-bold text-slate-900 dark:text-zinc-100">
-                                    Realtime Webhook Activity Stream
-                                </h3>
-                                <p className="text-[11.5px] text-slate-500 dark:text-zinc-400">
-                                    Instant Smartlead event dispatches, opens, and replies &bull; Click any event to inspect
-                                </p>
-                            </div>
+                {/* SECTION 5: Realtime Outbound & Webhook Stream (Live Stream Tab) */}
+                {cockpitTab === "stream" && (
+                <motion.section
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="relative overflow-hidden rounded-2xl border border-stone-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5 sm:p-6 space-y-3"
+                >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-100 dark:border-zinc-800/80 pb-3.5">
+                        <div>
+                            <h3 className="text-[14.5px] font-semibold text-slate-950 dark:text-zinc-100 flex items-center gap-2">
+                                <ActivityIcon className="w-4 h-4 text-slate-700" />
+                                <span>Realtime Webhook Activity Stream</span>
+                            </h3>
+                            <p className="text-[12px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                                Instant Smartlead dispatches, opens, and replies · Click any row to inspect payload
+                            </p>
                         </div>
-                        <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                            {recentActivity.length} events · {chartWindowLabel}
-                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <div className="inline-flex p-0.5 rounded-lg border border-stone-200/80 bg-stone-100/80">
+                                {(["all", "replied", "opened", "sent", "bounced"] as const).map((ev) => (
+                                    <button
+                                        key={ev}
+                                        type="button"
+                                        onClick={() => setStreamFilter(ev)}
+                                        className={cn(
+                                            "px-2.5 h-6 rounded-md text-[11px] font-medium capitalize transition-colors cursor-pointer",
+                                            streamFilter === ev
+                                                ? "bg-slate-950 text-white font-semibold"
+                                                : "text-slate-600 hover:text-slate-950"
+                                        )}
+                                    >
+                                        {ev}
+                                    </button>
+                                ))}
+                            </div>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-700 font-semibold tabular-nums">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                {recentActivity.length} events
+                            </span>
+                        </div>
                     </div>
 
                     <div className="divide-y divide-slate-100 dark:divide-zinc-800/80 font-mono text-[11.5px] text-slate-600 dark:text-zinc-300">
-                        {recentActivity.slice(0, 6).map((activity, idx) => (
+                        {recentActivity
+                            .filter((a) => streamFilter === "all" || a.type === streamFilter)
+                            .slice(0, 15)
+                            .map((activity, idx) => (
                             <div
                                 key={`${activity.contact_email}-${activity.timestamp}-${idx}`}
                                 onClick={() =>
@@ -3202,7 +3375,8 @@ export default function DashboardPage() {
                             </div>
                         )}
                     </div>
-                </div>
+                </motion.section>
+                )}
             </PageBody>
 
             {/* CALENDAR-DRIVEN EXPORT REPORT MODAL */}

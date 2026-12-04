@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
 import {
     ActivityIcon,
     ArrowUpRightIcon,
@@ -9,7 +10,6 @@ import {
     ExternalLinkIcon,
     FilterIcon,
     GitForkIcon,
-    InboxIcon,
     LayersIcon,
     MailIcon,
     MapPinIcon,
@@ -149,6 +149,13 @@ const TEN_SAMPLE_SEEDS = [
     { handle: "cookingwithreshu_", niche: "Food Blogger", tier: "Macro 453K" },
 ];
 
+const RANGE_OPTIONS = [
+    { id: "1", label: "Today" },
+    { id: "7", label: "7 Days" },
+    { id: "30", label: "30 Days" },
+    { id: "90", label: "90 Days" },
+] as const;
+
 function fmtCompact(n?: number | null): string {
     if (!n || n <= 0) return "0";
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
@@ -256,23 +263,18 @@ export default function CreatorDashboardPage() {
         (of?.invitesSent || 0) + (of?.formOpenedTotal || 0) + (of?.formPartialTotal || 0) + (of?.formFilledTotal || 0)
     );
 
+    const formFilledInRange = rangeDays === "1" ? (of?.formFilledToday || 0) : (of?.formFilledRange ?? of?.formFilledTotal ?? 0);
+
     return (
         <Page>
-            {/* Native TBM PageTopbar — single clean header, no duplicate hero block */}
             <PageTopbar
                 eyebrow="Creator Dashboard"
                 badges={
                     <div className="flex items-center gap-1.5">
-                        <span
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
-                                isActivelyHarvesting
-                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                                    : "bg-slate-100 text-slate-600 border border-slate-200"
-                            }`}
-                        >
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border border-stone-200/90 bg-[#FAF9F5] text-slate-700">
                             <span
-                                className={`w-1.5 h-1.5 rounded-full ${
-                                    isActivelyHarvesting ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                                className={`size-1.5 rounded-full ${
+                                    isActivelyHarvesting ? "bg-emerald-500 animate-pulse" : "bg-stone-400"
                                 }`}
                             />
                             {isActivelyHarvesting ? "8K/Day Live" : "Standby"}
@@ -281,10 +283,10 @@ export default function CreatorDashboardPage() {
                             <button
                                 type="button"
                                 onClick={() => setSelectedCategory("")}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#FFF9DB] text-slate-900 border border-amber-300 cursor-pointer hover:bg-amber-100"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#18181B] text-white cursor-pointer hover:bg-slate-800 transition-colors"
                             >
                                 <span>{selectedCategory}</span>
-                                <span>×</span>
+                                <span className="text-white/60">×</span>
                             </button>
                         )}
                     </div>
@@ -292,15 +294,15 @@ export default function CreatorDashboardPage() {
             >
                 {/* Niche / Category Filter */}
                 <div className="relative inline-flex items-center shrink-0">
-                    <FilterIcon className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" />
+                    <FilterIcon className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
                     <select
                         value={selectedCategory}
                         onChange={(e) => setSelectedCategory(e.target.value)}
                         aria-label="Filter by Creator Niche"
-                        className={`h-7 pl-7 pr-6 rounded-md border text-[12px] font-medium cursor-pointer transition-colors appearance-none shadow-2xs ${
+                        className={`h-7 pl-7 pr-6 rounded-md border text-[12px] font-medium cursor-pointer transition-colors appearance-none ${
                             selectedCategory
-                                ? "border-amber-300 bg-[#FFF9DB]/80 text-slate-900 font-semibold"
-                                : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                                ? "border-stone-900 bg-[#FAF9F5] text-slate-950 font-semibold"
+                                : "border-stone-200/90 bg-white hover:border-stone-300 text-slate-700"
                         }`}
                     >
                         <option value="">All Niches ({(data?.categories || []).length || 16})</option>
@@ -312,36 +314,37 @@ export default function CreatorDashboardPage() {
                     </select>
                 </div>
 
-                {/* Date Range Segmented Filter: Today / 7d / 30d / 90d */}
-                <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200/80 bg-slate-100/90 p-0.5 shadow-2xs shrink-0">
-                    {(
-                        [
-                            { id: "1", label: "Today" },
-                            { id: "7", label: "7 Days" },
-                            { id: "30", label: "30 Days" },
-                            { id: "90", label: "90 Days" },
-                        ] as const
-                    ).map((opt) => (
-                        <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setRangeDays(opt.id)}
-                            className={`h-6 px-2.5 rounded-md text-[12px] font-medium transition-all cursor-pointer shrink-0 ${
-                                rangeDays === opt.id
-                                    ? "bg-white text-slate-900 shadow-xs font-semibold"
-                                    : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
-                            }`}
-                        >
-                            {opt.label}
-                        </button>
-                    ))}
+                {/* Date Range Segmented Filter with Framer Motion layoutId */}
+                <div className="inline-flex items-center gap-0.5 rounded-lg border border-stone-200/90 bg-[#FAF9F5] p-0.5 shrink-0">
+                    {RANGE_OPTIONS.map((opt) => {
+                        const active = rangeDays === opt.id;
+                        return (
+                            <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setRangeDays(opt.id)}
+                                className={`relative h-6 px-2.5 rounded-md text-[12px] font-medium transition-colors cursor-pointer shrink-0 ${
+                                    active ? "text-slate-950" : "text-slate-500 hover:text-slate-800"
+                                }`}
+                            >
+                                {active && (
+                                    <motion.span
+                                        layoutId="creatorDashboardRangePill"
+                                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                                        className="absolute inset-0 rounded-md bg-white border border-stone-200/80 shadow-2xs"
+                                    />
+                                )}
+                                <span className="relative z-10">{opt.label}</span>
+                            </button>
+                        );
+                    })}
                 </div>
 
                 <button
                     type="button"
                     onClick={() => fetchProgress(false)}
                     disabled={refreshing}
-                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:border-stone-300 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                     title="Sync Telemetry"
                 >
                     <RefreshCwIcon className={`w-3.5 h-3.5 text-slate-500 shrink-0 ${refreshing ? "animate-spin text-slate-900" : ""}`} />
@@ -351,7 +354,7 @@ export default function CreatorDashboardPage() {
                 <button
                     type="button"
                     onClick={handleExportCsv}
-                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:bg-stone-50 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md border border-stone-200/90 bg-white hover:border-stone-300 text-[12px] font-medium text-slate-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     title="Export Report (CSV)"
                 >
                     <CalendarIcon className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -367,478 +370,560 @@ export default function CreatorDashboardPage() {
                 </TopbarAction>
             </PageTopbar>
 
-            <PageBody className="px-6 py-5 space-y-5 bg-[#FAF9F5] dark:bg-[#121212]">
+            <PageBody className="px-6 py-5 space-y-5 bg-[#FAF9F5]">
+                {/* Row 1: Asymmetric Obsidian Command Hero — 8K/Day Harvester Progress + 2 Meta Token Status */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, ease: "easeOut" }}
+                    className="relative overflow-hidden rounded-2xl bg-[#111113] border border-white/10 text-white"
+                >
+                    <div
+                        className="pointer-events-none absolute -top-24 -left-16 h-72 w-72 rounded-full blur-3xl"
+                        style={{ background: "radial-gradient(circle, rgba(255,230,0,0.12) 0%, rgba(17,17,19,0) 72%)" }}
+                    />
 
-                {/* Row 1: 6-Card Executive KPI Strip (ALL 6 respect Today / 7d / 30d / 90d!) */}
-                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+                    <div className="relative grid grid-cols-1 xl:grid-cols-12 divide-y xl:divide-y-0 xl:divide-x divide-white/10">
+                        {/* Left 7 cols: 8K/Day Capacity & Velocity */}
+                        <div className="xl:col-span-7 p-5 md:p-6 flex flex-col justify-between gap-4">
+                            <div className="flex items-start justify-between gap-3 flex-wrap">
+                                <div>
+                                    <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.12em] text-zinc-400 font-medium">
+                                        <span className={`size-1.5 rounded-full ${isActivelyHarvesting ? "bg-[#FFE600] animate-pulse" : "bg-zinc-500"}`} />
+                                        <span>Autonomous Scouting Engine</span>
+                                    </div>
+                                    <h1 className="font-editorial text-[24px] md:text-[28px] font-normal tracking-tight text-white mt-1 leading-tight">
+                                        8K/Day Harvester Capacity
+                                    </h1>
+                                    <p className="text-[12px] text-zinc-400 mt-0.5">
+                                        Round-robin across Meta Graph tokens ($0) · YouTube API v3 · 10 Micro-to-Macro Indian seeds
+                                    </p>
+                                </div>
+
+                                <Link
+                                    to="/app/creators/harvest"
+                                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] text-[12px] font-medium text-zinc-100 transition-colors shrink-0"
+                                >
+                                    <span>Tree Harvester</span>
+                                    <ArrowUpRightIcon className="w-3.5 h-3.5 text-[#FFE600]" />
+                                </Link>
+                            </div>
+
+                            {/* Capacity Rail */}
+                            <div className="space-y-2">
+                                <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                                    <div className="flex items-baseline gap-2 tabular-nums">
+                                        <span className="text-3xl md:text-[34px] font-semibold tracking-tight text-white leading-none">
+                                            {loading ? "…" : hydrated24h.toLocaleString("en-IN")}
+                                        </span>
+                                        <span className="text-[13px] text-zinc-400 font-medium">
+                                            / {quota.toLocaleString("en-IN")} daily quota
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-[12px] tabular-nums">
+                                        <span className="text-[#FFE600] font-semibold">{quotaPct}% utilized</span>
+                                        <span className="text-zinc-500">·</span>
+                                        <span className="text-zinc-300">+{hydrated1h}/hr</span>
+                                    </div>
+                                </div>
+
+                                {/* Animated #FFE600 Capacity Rail */}
+                                <div className="relative h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                                    <motion.div
+                                        initial={{ width: 0 }}
+                                        animate={{ width: `${Math.max(2, quotaPct)}%` }}
+                                        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                                        className="h-full rounded-full bg-[#FFE600]"
+                                    />
+                                </div>
+
+                                <div className="flex items-center justify-between gap-3 flex-wrap text-[11px] text-zinc-400 tabular-nums pt-0.5">
+                                    <div className="flex items-center gap-4 flex-wrap">
+                                        <span>
+                                            New 24h <strong className="text-white font-semibold">+{(data?.new24h || 0).toLocaleString()}</strong>
+                                        </span>
+                                        <span>
+                                            Emails <strong className="text-emerald-400 font-semibold">{(data?.emails24h || 0).toLocaleString()}</strong>
+                                        </span>
+                                        <span>
+                                            YouTube <strong className="text-zinc-200 font-semibold">{(data?.yt24h || 0).toLocaleString()}</strong>
+                                        </span>
+                                        <span>
+                                            Queue <strong className="text-zinc-200 font-semibold">{(data?.queue.pending || 0).toLocaleString()}</strong>
+                                        </span>
+                                    </div>
+                                    <span className="text-zinc-400">
+                                        {Math.max(0, quota - hydrated24h).toLocaleString()} free calls remaining
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Right 5 cols: 2 Meta Token Status Indicators */}
+                        <div className="xl:col-span-5 p-5 md:p-6 flex flex-col justify-between gap-3.5 bg-white/[0.02]">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] uppercase tracking-[0.12em] text-zinc-400 font-medium">
+                                    Meta Graph Token Pool
+                                </span>
+                                <span className="text-[11px] text-zinc-400 tabular-nums">
+                                    {(data?.metaTokens || []).length || 2} active channels · $0/call
+                                </span>
+                            </div>
+
+                            {data?.metaTokens && data.metaTokens.length > 0 ? (
+                                <div className="space-y-2.5">
+                                    {data.metaTokens.map((tok, idx) => {
+                                        const poolCount = data.metaTokens.length || 1;
+                                        const estHr = Math.min(tok.hourlyLimit, Math.max(tok.callsLastHour, Math.round(hydrated1h / poolCount)));
+                                        const est24h = Math.max(tok.callsLast24h, Math.round(hydrated24h / poolCount));
+                                        const dailyPct = Math.min(100, Math.round((est24h / Math.max(1, tok.dailyLimit)) * 100));
+                                        const dotClass =
+                                            tok.status === "expired"
+                                                ? "bg-rose-400"
+                                                : tok.status === "cooldown"
+                                                  ? "bg-amber-400 animate-pulse"
+                                                  : "bg-emerald-400";
+                                        const statusLabel =
+                                            tok.status === "expired"
+                                                ? "Expired"
+                                                : tok.status === "cooldown"
+                                                  ? `Cooldown ${Math.ceil(tok.cooldownRemainingSec / 60)}m`
+                                                  : tok.daysRemaining !== null
+                                                    ? `${tok.daysRemaining}d left`
+                                                    : "Active";
+
+                                        return (
+                                            <div
+                                                key={tok.label}
+                                                className="p-3 rounded-xl border border-white/10 bg-white/[0.03] space-y-2"
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className={`size-2 rounded-full shrink-0 ${dotClass}`} />
+                                                        <span className="text-[12.5px] font-medium text-white truncate">
+                                                            Token {idx + 1} · {tok.igUsername ? `@${tok.igUsername}` : tok.label}
+                                                        </span>
+                                                    </div>
+                                                    <span
+                                                        className={`text-[11px] font-medium shrink-0 tabular-nums ${
+                                                            tok.status === "expired"
+                                                                ? "text-rose-400"
+                                                                : tok.status === "cooldown"
+                                                                  ? "text-amber-300"
+                                                                  : "text-emerald-400"
+                                                        }`}
+                                                    >
+                                                        {statusLabel}
+                                                    </span>
+                                                </div>
+
+                                                <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                                                    <motion.div
+                                                        initial={{ width: 0 }}
+                                                        animate={{ width: `${Math.max(4, dailyPct)}%` }}
+                                                        transition={{ duration: 0.6, delay: idx * 0.08 }}
+                                                        className={`h-full rounded-full ${
+                                                            dailyPct >= 90 ? "bg-amber-400" : "bg-[#FFE600]"
+                                                        }`}
+                                                    />
+                                                </div>
+
+                                                <div className="flex items-center justify-between text-[11px] text-zinc-400 tabular-nums">
+                                                    <span>
+                                                        {est24h.toLocaleString()}/{tok.dailyLimit.toLocaleString()} (24h · {dailyPct}%)
+                                                    </span>
+                                                    <span>{estHr}/{tok.hourlyLimit}/hr</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="p-4 rounded-xl border border-white/10 bg-white/[0.03] text-[12px] text-zinc-400">
+                                    Connecting to Meta Graph token telemetry…
+                                </div>
+                            )}
+
+                            <div className="flex items-center justify-between text-[11px] text-zinc-400 pt-0.5 tabular-nums">
+                                <span>Verified Indian (24h): <strong className="text-white">{(data?.india24h || 0).toLocaleString()}</strong></span>
+                                <span>Provider: {(data?.queue.lookalikeProvider || "socialcrawl").toUpperCase()}</span>
+                            </div>
+                        </div>
+                    </div>
+                </motion.section>
+
+                {/* Row 2: Unified Hairline 6-KPI Strip */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.05, ease: "easeOut" }}
+                    className="rounded-2xl border border-stone-200/90 bg-white overflow-hidden grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-stone-200/70"
+                >
                     <button
                         type="button"
                         onClick={() => navigate("/app/creators")}
-                        className="text-left p-4 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 transition-all shadow-2xs cursor-pointer flex flex-col justify-between"
+                        className="group text-left p-4 hover:bg-[#FAF9F5] transition-colors cursor-pointer flex flex-col justify-between gap-2"
                     >
-                        <div className="flex items-center justify-between text-slate-400 mb-2">
-                            <span className="text-[11px] font-medium text-slate-500">New Indian ({rangeLabel})</span>
-                            <UsersIcon className="w-3.5 h-3.5" />
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span className="text-[11.5px] font-medium">New Indian ({rangeLabel})</span>
+                            <UsersIcon className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </div>
-                        <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+                        <div className="text-[22px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none">
                             {loading ? "…" : `+${(rangeDays === "1" ? (data?.indiaNewToday || 0) : (data?.indiaNewRange || 0)).toLocaleString()}`}
                         </div>
-                        <div className="text-[10.5px] text-slate-500 mt-2 flex items-center justify-between">
+                        <div className="text-[11px] text-slate-500 flex items-center justify-between tabular-nums">
                             <span className="truncate">{(data?.dbTotals.verifiedIndian || 0).toLocaleString()} total in DB</span>
-                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400" />
+                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-slate-900" />
                         </div>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => navigate("/app/creators/harvest")}
-                        className="text-left p-4 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 transition-all shadow-2xs cursor-pointer flex flex-col justify-between"
+                        className="group text-left p-4 hover:bg-[#FAF9F5] transition-colors cursor-pointer flex flex-col justify-between gap-2"
                     >
-                        <div className="flex items-center justify-between text-slate-400 mb-2">
-                            <span className="text-[11px] font-medium text-slate-500">Scouted Today (IST)</span>
-                            <ZapIcon className="w-3.5 h-3.5 text-amber-500" />
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span className="text-[11.5px] font-medium">Scouted Today</span>
+                            <ZapIcon className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </div>
-                        <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+                        <div className="text-[22px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none">
                             {hydrated24h.toLocaleString()}{" "}
-                            <span className="text-xs font-medium text-slate-400">/ {quota.toLocaleString()}</span>
+                            <span className="text-[12px] font-medium text-slate-400">/ {fmtCompact(quota)}</span>
                         </div>
-                        <div className="text-[10.5px] text-emerald-700 dark:text-emerald-400 font-medium mt-2 flex items-center justify-between">
-                            <span>+{data?.new24h || 0} new · +{hydrated1h}/hr ({quotaPct}%)</span>
-                            <ArrowUpRightIcon className="w-3 h-3 shrink-0" />
+                        <div className="text-[11px] text-emerald-700 font-medium flex items-center justify-between tabular-nums">
+                            <span className="truncate">+{data?.new24h || 0} new · {quotaPct}%</span>
+                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-slate-900" />
                         </div>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => navigate("/app/creators/campaigns")}
-                        className="text-left p-4 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 transition-all shadow-2xs cursor-pointer flex flex-col justify-between"
+                        className="group text-left p-4 hover:bg-[#FAF9F5] transition-colors cursor-pointer flex flex-col justify-between gap-2"
                     >
-                        <div className="flex items-center justify-between text-slate-400 mb-2">
-                            <span className="text-[11px] font-medium text-slate-500">Emails Sent ({rangeLabel})</span>
-                            <SendIcon className="w-3.5 h-3.5" />
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span className="text-[11.5px] font-medium">Emails Sent ({rangeLabel})</span>
+                            <SendIcon className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </div>
-                        <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+                        <div className="text-[22px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none">
                             {sentCount.toLocaleString()}
                         </div>
-                        <div className="text-[10.5px] text-slate-500 mt-2 flex items-center justify-between">
+                        <div className="text-[11px] text-slate-500 flex items-center justify-between tabular-nums">
                             <span className="truncate">{(of?.sentToday || 0).toLocaleString()} today · {fmtCompact(of?.sentLifetime)} all</span>
-                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400" />
+                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-slate-900" />
                         </div>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => navigate("/app/creators/campaigns")}
-                        className="text-left p-4 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 transition-all shadow-2xs cursor-pointer flex flex-col justify-between"
+                        className="group text-left p-4 hover:bg-[#FAF9F5] transition-colors cursor-pointer flex flex-col justify-between gap-2"
                     >
-                        <div className="flex items-center justify-between text-slate-400 mb-2">
-                            <span className="text-[11px] font-medium text-slate-500">Open Rate ({rangeLabel})</span>
-                            <MailIcon className="w-3.5 h-3.5 text-blue-600" />
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span className="text-[11.5px] font-medium">Open Rate ({rangeLabel})</span>
+                            <MailIcon className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </div>
-                        <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+                        <div className="text-[22px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none">
                             {openRate.toFixed(1)}%
                         </div>
-                        <div className="text-[10.5px] text-slate-500 mt-2 flex items-center justify-between">
-                            <span>{rangeDays === "1" ? `${openedCount.toLocaleString()} unique opens today` : `${(of?.openedToday || 0).toLocaleString()} today · ${openedCount.toLocaleString()} in ${rangeLabel}`}</span>
-                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400" />
+                        <div className="text-[11px] text-slate-500 flex items-center justify-between tabular-nums">
+                            <span className="truncate">
+                                {rangeDays === "1"
+                                    ? `${openedCount.toLocaleString()} opens today`
+                                    : `${(of?.openedToday || 0).toLocaleString()} today · ${openedCount.toLocaleString()} in ${rangeLabel}`}
+                            </span>
+                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-slate-900" />
                         </div>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => navigate("/app/creators/inbox")}
-                        className="text-left p-4 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 transition-all shadow-2xs cursor-pointer flex flex-col justify-between"
+                        className="group text-left p-4 hover:bg-[#FAF9F5] transition-colors cursor-pointer flex flex-col justify-between gap-2"
                     >
-                        <div className="flex items-center justify-between text-slate-400 mb-2">
-                            <span className="text-[11px] font-medium text-slate-500">Replies &amp; Bounce</span>
-                            <ReplyIcon className="w-3.5 h-3.5 text-emerald-600" />
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span className="text-[11.5px] font-medium">Replies ({rangeLabel})</span>
+                            <ReplyIcon className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </div>
-                        <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+                        <div className="text-[22px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none">
                             {repliesCount.toLocaleString()}{" "}
-                            <span className="text-xs font-semibold text-emerald-700">({replyRate.toFixed(1)}%)</span>
+                            <span className="text-[12px] font-semibold text-emerald-600">{replyRate.toFixed(1)}%</span>
                         </div>
-                        <div className={`text-[10.5px] font-medium mt-2 flex items-center justify-between ${bounceRate > 5 ? "text-rose-600" : "text-emerald-700"}`}>
-                            <span>Bounce: {bounceRate.toFixed(1)}% ({bouncedCount} {rangeLabel})</span>
-                            <ArrowUpRightIcon className="w-3 h-3 shrink-0" />
+                        <div className={`text-[11px] font-medium flex items-center justify-between tabular-nums ${bounceRate > 5 ? "text-rose-600" : "text-slate-500"}`}>
+                            <span className="truncate">Bounce {bounceRate.toFixed(1)}% ({bouncedCount})</span>
+                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-slate-900" />
                         </div>
                     </button>
 
                     <button
                         type="button"
                         onClick={() => navigate("/app/creators")}
-                        className="text-left p-4 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 transition-all shadow-2xs cursor-pointer flex flex-col justify-between"
+                        className="group text-left p-4 hover:bg-[#FAF9F5] transition-colors cursor-pointer flex flex-col justify-between gap-2"
                     >
-                        <div className="flex items-center justify-between text-slate-400 mb-2">
-                            <span className="text-[11px] font-medium text-slate-500">Intake Forms ({rangeLabel})</span>
-                            <CheckCircle2Icon className="w-3.5 h-3.5 text-[#5E43EC]" />
+                        <div className="flex items-center justify-between text-slate-500">
+                            <span className="text-[11.5px] font-medium">Intake Forms ({rangeLabel})</span>
+                            <CheckCircle2Icon className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </div>
-                        <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums leading-none">
-                            {(rangeDays === "1" ? (of?.formFilledToday || 0) : (of?.formFilledRange ?? of?.formFilledTotal ?? 0)).toLocaleString()}{" "}
-                            <span className="text-xs font-semibold text-[#5E43EC]">filled</span>
+                        <div className="text-[22px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none">
+                            {formFilledInRange.toLocaleString()}{" "}
+                            <span className="text-[12px] font-medium text-slate-500">filled</span>
                         </div>
-                        <div className="text-[10.5px] text-slate-500 mt-2 flex items-center justify-between">
-                            <span>{(of?.formFilledTotal || 0).toLocaleString()} all-time · {of?.formConversionPct || 0}% conv</span>
-                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400" />
+                        <div className="text-[11px] text-slate-500 flex items-center justify-between tabular-nums">
+                            <span className="truncate">{(of?.formFilledTotal || 0).toLocaleString()} all-time · {of?.formConversionPct || 0}% conv</span>
+                            <ArrowUpRightIcon className="w-3 h-3 shrink-0 text-slate-400 group-hover:text-slate-900" />
                         </div>
                     </button>
-                </div>
+                </motion.section>
 
-                {/* Row 1b: Two Clear Side-by-Side Panels — Email Outreach (Left) + Creator Intake Form Funnel (Right) */}
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                    {/* Left Panel (7 cols): Troops Email Outreach — consistent timeframe across all 4 metrics */}
-                    <div className="xl:col-span-7 p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs flex flex-col justify-between gap-4">
+                {/* Row 3: Troops Email Outreach + Creator Intake Form Funnel */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.09, ease: "easeOut" }}
+                    className="grid grid-cols-1 xl:grid-cols-12 gap-4"
+                >
+                    {/* Left (7 cols): Troops Email Outreach */}
+                    <div className="xl:col-span-7 p-5 rounded-2xl bg-white border border-stone-200/90 flex flex-col justify-between gap-4">
                         <div className="flex items-start justify-between flex-wrap gap-2">
                             <div>
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                                    <span>Troops Email Outreach</span>
-                                    <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF9DB] border border-amber-200 text-slate-900">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight">
+                                        Troops Email Outreach
+                                    </h2>
+                                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-stone-200/90 text-slate-600">
                                         tbmtroop.com
                                     </span>
-                                    <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-slate-200 text-slate-600">
-                                        {rangeDays === "1" ? "Today (24h)" : `Last ${rangeDays} Days`}
+                                    <span className="text-[11px] text-slate-400">
+                                        {rangeDays === "1" ? "Last 24h" : `Last ${rangeDays} days`}
                                     </span>
-                                </h2>
-                                <p className="text-[11.5px] text-slate-500 mt-0.5">
-                                    All big numbers reflect {rangeDays === "1" ? "the last 24 hours" : `the last ${rangeDays} days`} — with today&apos;s delta shown below
+                                </div>
+                                <p className="text-[12px] text-slate-500 mt-0.5">
+                                    Volume and deliverability for {rangeDays === "1" ? "the last 24 hours" : `the last ${rangeDays} days`} with today&apos;s delta
                                 </p>
                             </div>
-                            <span className="text-xs text-slate-500">
-                                All-time sent: <strong className="text-slate-900 dark:text-white tabular-nums">{(of?.sentLifetime || 0).toLocaleString()}</strong>
+                            <span className="text-[12px] text-slate-500 tabular-nums">
+                                All-time sent <strong className="text-slate-950 font-semibold">{(of?.sentLifetime || 0).toLocaleString()}</strong>
                             </span>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div className="rounded-xl border border-stone-200/80 bg-[#FAF9F5]/60 overflow-hidden grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-stone-200/70">
                             {[
                                 {
                                     label: "Sent",
                                     value: sentCount,
                                     sub: rangeDays === "1" ? `${(of?.sentLifetime || 0).toLocaleString()} all-time` : `+${(of?.sentToday || 0).toLocaleString()} today`,
-                                    tone: "text-slate-900 dark:text-white",
-                                    accent: "bg-slate-900",
-                                    badge: rangeLabel,
+                                    tone: "text-slate-950",
+                                    meta: rangeLabel,
+                                    dot: "bg-slate-900",
                                 },
                                 {
                                     label: "Opened",
                                     value: openedCount,
                                     sub: rangeDays === "1" ? "incl. prior sends" : `+${(of?.openedToday || 0).toLocaleString()} today`,
-                                    tone: "text-blue-700 dark:text-blue-400",
-                                    accent: "bg-blue-600",
-                                    badge: `${openRate.toFixed(1)}%`,
+                                    tone: "text-slate-950",
+                                    meta: `${openRate.toFixed(1)}%`,
+                                    dot: "bg-slate-500",
                                 },
                                 {
                                     label: "Replied",
                                     value: repliesCount,
                                     sub: rangeDays === "1" ? "inbound today" : `+${(of?.repliedToday || 0).toLocaleString()} today`,
-                                    tone: "text-emerald-700 dark:text-emerald-400",
-                                    accent: "bg-emerald-600",
-                                    badge: `${replyRate.toFixed(1)}%`,
+                                    tone: "text-emerald-700",
+                                    meta: `${replyRate.toFixed(1)}%`,
+                                    dot: "bg-emerald-500",
                                 },
                                 {
                                     label: "Bounced",
                                     value: bouncedCount,
-                                    sub: rangeDays === "1" ? "0–3% is optimal" : `+${(of?.bouncedToday || 0).toLocaleString()} today`,
-                                    tone: bounceRate > 5 ? "text-rose-600" : "text-slate-700 dark:text-zinc-300",
-                                    accent: bounceRate > 5 ? "bg-rose-500" : "bg-slate-400",
-                                    badge: bounceRate <= 3 ? "Optimal" : `${bounceRate.toFixed(1)}%`,
+                                    sub: rangeDays === "1" ? "0–3% optimal" : `+${(of?.bouncedToday || 0).toLocaleString()} today`,
+                                    tone: bounceRate > 5 ? "text-rose-600" : "text-slate-700",
+                                    meta: bounceRate <= 3 ? "Optimal" : `${bounceRate.toFixed(1)}%`,
+                                    dot: bounceRate > 5 ? "bg-rose-500" : "bg-stone-400",
                                 },
                             ].map((m) => (
-                                <div
-                                    key={m.label}
-                                    className="relative overflow-hidden p-3.5 rounded-xl bg-[#FAF9F5] dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800 space-y-1.5"
-                                >
-                                    <div className={`absolute top-0 left-0 right-0 h-0.5 ${m.accent}`} />
+                                <div key={m.label} className="p-3.5 space-y-1.5">
                                     <div className="flex items-center justify-between gap-1">
-                                        <span className="text-[11px] font-medium text-slate-500">{m.label}</span>
-                                        <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-zinc-800 border border-slate-200/70 text-slate-600 dark:text-zinc-300 shrink-0 tabular-nums">
-                                            {m.badge}
+                                        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500">
+                                            <span className={`size-1.5 rounded-full ${m.dot}`} />
+                                            {m.label}
+                                        </span>
+                                        <span className="text-[11px] font-medium text-slate-600 tabular-nums">
+                                            {m.meta}
                                         </span>
                                     </div>
-                                    <div className={`text-2xl font-bold tabular-nums leading-none ${m.tone}`}>
+                                    <div className={`text-[22px] font-semibold tracking-tight tabular-nums leading-none ${m.tone}`}>
                                         {m.value.toLocaleString("en-IN")}
                                     </div>
-                                    <div className="text-[10.5px] text-slate-500 truncate tabular-nums">{m.sub}</div>
+                                    <div className="text-[11px] text-slate-500 truncate tabular-nums">{m.sub}</div>
                                 </div>
                             ))}
                         </div>
                     </div>
 
-                    {/* Right Panel (5 cols): Creator Intake Form Funnel — separate, clear conversion flow */}
-                    <div className="xl:col-span-5 p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs flex flex-col justify-between gap-4">
+                    {/* Right (5 cols): Creator Intake Form Funnel */}
+                    <div className="xl:col-span-5 p-5 rounded-2xl bg-white border border-stone-200/90 flex flex-col justify-between gap-4">
                         <div className="flex items-start justify-between flex-wrap gap-2">
                             <div>
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                                    <span>Creator Intake Form Funnel</span>
-                                    <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-slate-200 text-slate-600">
-                                        {rangeDays === "1" ? "Today (24h)" : `Last ${rangeDays} Days`}
+                                <div className="flex items-center gap-2">
+                                    <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight">
+                                        Intake Form Funnel
+                                    </h2>
+                                    <span className="text-[11px] text-slate-400">
+                                        {rangeDays === "1" ? "Last 24h" : `Last ${rangeDays} days`}
                                     </span>
-                                </h2>
-                                <p className="text-[11.5px] text-slate-500 mt-0.5">
+                                </div>
+                                <p className="text-[12px] text-slate-500 mt-0.5">
                                     Creators opening &amp; completing their rate-card intake form
                                 </p>
                             </div>
-                            <span className="text-xs text-slate-500">
-                                Conversion: <strong className="text-emerald-700 dark:text-emerald-400 tabular-nums">{of?.formConversionPct || 0}%</strong>
+                            <span className="text-[12px] text-slate-500 tabular-nums">
+                                Conv <strong className="text-emerald-700 font-semibold">{of?.formConversionPct || 0}%</strong>
                             </span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2.5">
+                        <div className="rounded-xl border border-stone-200/80 bg-[#FAF9F5]/60 overflow-hidden grid grid-cols-3 divide-x divide-stone-200/70">
                             {[
                                 {
-                                    label: "Form Opened",
+                                    label: "Opened",
                                     value: rangeDays === "1" ? (of?.formOpenedToday || 0) : (of?.formOpenedRange ?? of?.formOpenedTotal ?? 0),
-                                    sub: `${(of?.formOpenedTotal || 0).toLocaleString()} all-time`,
-                                    tone: "text-amber-700 dark:text-amber-400",
-                                    accent: "bg-amber-500",
-                                    badge: `+${of?.formOpenedToday || 0} 24h`,
+                                    sub: `${(of?.formOpenedTotal || 0).toLocaleString()} all`,
+                                    delta: `+${of?.formOpenedToday || 0}`,
+                                    tone: "text-slate-950",
+                                    dot: "bg-amber-500",
                                 },
                                 {
                                     label: "Partial",
                                     value: rangeDays === "1" ? (of?.formPartialToday || 0) : (of?.formPartialRange ?? of?.formPartialTotal ?? 0),
-                                    sub: `${(of?.formPartialTotal || 0).toLocaleString()} all-time`,
-                                    tone: "text-blue-700 dark:text-blue-400",
-                                    accent: "bg-blue-500",
-                                    badge: `+${of?.formPartialToday || 0} 24h`,
+                                    sub: `${(of?.formPartialTotal || 0).toLocaleString()} all`,
+                                    delta: `+${of?.formPartialToday || 0}`,
+                                    tone: "text-slate-950",
+                                    dot: "bg-slate-400",
                                 },
                                 {
                                     label: "100% Filled",
-                                    value: rangeDays === "1" ? (of?.formFilledToday || 0) : (of?.formFilledRange ?? of?.formFilledTotal ?? 0),
-                                    sub: `${(of?.formFilledTotal || 0).toLocaleString()} all-time`,
-                                    tone: "text-[#5E43EC] dark:text-violet-400",
-                                    accent: "bg-[#5E43EC]",
-                                    badge: `+${of?.formFilledToday || 0} 24h`,
+                                    value: formFilledInRange,
+                                    sub: `${(of?.formFilledTotal || 0).toLocaleString()} all`,
+                                    delta: `+${of?.formFilledToday || 0}`,
+                                    tone: "text-emerald-700",
+                                    dot: "bg-emerald-500",
                                 },
                             ].map((m) => (
-                                <div
-                                    key={m.label}
-                                    className="relative overflow-hidden p-3.5 rounded-xl bg-[#FAF9F5] dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800 space-y-1.5"
-                                >
-                                    <div className={`absolute top-0 left-0 right-0 h-0.5 ${m.accent}`} />
+                                <div key={m.label} className="p-3.5 space-y-1.5">
                                     <div className="flex items-center justify-between gap-1">
-                                        <span className="text-[11px] font-medium text-slate-500 truncate">{m.label}</span>
-                                        <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-white dark:bg-zinc-800 border border-slate-200/70 text-slate-600 dark:text-zinc-300 shrink-0 tabular-nums">
-                                            {m.badge}
+                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 truncate">
+                                            <span className={`size-1.5 rounded-full shrink-0 ${m.dot}`} />
+                                            {m.label}
+                                        </span>
+                                        <span className="text-[10.5px] font-medium text-slate-400 tabular-nums shrink-0">
+                                            {m.delta}
                                         </span>
                                     </div>
-                                    <div className={`text-2xl font-bold tabular-nums leading-none ${m.tone}`}>
+                                    <div className={`text-[22px] font-semibold tracking-tight tabular-nums leading-none ${m.tone}`}>
                                         {m.value.toLocaleString("en-IN")}
                                     </div>
-                                    <div className="text-[10.5px] text-slate-500 truncate tabular-nums">{m.sub}</div>
+                                    <div className="text-[11px] text-slate-500 truncate tabular-nums">{m.sub}</div>
                                 </div>
                             ))}
                         </div>
 
                         {/* All-time Funnel Conversion Bar */}
-                        <div className="pt-1 space-y-1">
-                            <div className="flex items-center justify-between text-[10.5px] text-slate-500 tabular-nums">
-                                <span>All-time funnel: <strong>{(of?.formOpenedTotal || 0).toLocaleString()}</strong> opened → <strong>{(of?.formPartialTotal || 0).toLocaleString()}</strong> partial → <strong className="text-[#5E43EC]">{(of?.formFilledTotal || 0).toLocaleString()}</strong> filled</span>
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                                <span>
+                                    All-time: <strong className="text-slate-900">{(of?.formOpenedTotal || 0).toLocaleString()}</strong> opened →{" "}
+                                    <strong className="text-slate-900">{(of?.formPartialTotal || 0).toLocaleString()}</strong> partial →{" "}
+                                    <strong className="text-emerald-700">{(of?.formFilledTotal || 0).toLocaleString()}</strong> filled
+                                </span>
                             </div>
-                            <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden flex">
-                                <div className="h-full bg-amber-500" style={{ width: `${Math.round(((of?.formOpenedTotal || 0) / formTotalEngaged) * 100)}%` }} />
-                                <div className="h-full bg-blue-500" style={{ width: `${Math.max(4, Math.round(((of?.formPartialTotal || 0) / formTotalEngaged) * 100))}%` }} />
-                                <div className="h-full bg-[#5E43EC]" style={{ width: `${Math.max(6, Math.round(((of?.formFilledTotal || 0) / formTotalEngaged) * 100))}%` }} />
+                            <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden flex">
+                                <div className="h-full bg-amber-500/80" style={{ width: `${Math.round(((of?.formOpenedTotal || 0) / formTotalEngaged) * 100)}%` }} />
+                                <div className="h-full bg-slate-400" style={{ width: `${Math.max(4, Math.round(((of?.formPartialTotal || 0) / formTotalEngaged) * 100))}%` }} />
+                                <div className="h-full bg-emerald-600" style={{ width: `${Math.max(6, Math.round(((of?.formFilledTotal || 0) / formTotalEngaged) * 100))}%` }} />
                             </div>
                         </div>
                     </div>
-                </div>
+                </motion.section>
 
-                {/* Row 2: Native White Card — 8K/Day Autonomous Harvest Progress & 2-Token Meta Pool */}
-                <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs space-y-4">
-                    <div className="flex items-center justify-between flex-wrap gap-3">
-                        <div className="flex items-center gap-2.5">
-                            <div className="size-8 rounded-lg bg-[#FFE600] text-slate-950 flex items-center justify-center border border-black/10">
-                                <ZapIcon className="w-4 h-4" />
-                            </div>
-                            <div>
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                                    <span>Daily 8K Creator Harvest Progress</span>
-                                    <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF9F5] dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 tabular-nums">
-                                        {hydrated24h.toLocaleString()} / {quota.toLocaleString()} ({quotaPct}%)
-                                    </span>
-                                </h2>
-                                <p className="text-[11.5px] text-slate-500">
-                                    Round-robin across 2 Meta Graph tokens ($0) + YouTube API v3 + 10 Micro-to-Macro Indian niche seeds
-                                </p>
-                            </div>
+                {/* Row 4: 10 Diverse Micro-to-Macro Indian Niche Seeds */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.12, ease: "easeOut" }}
+                    className="rounded-2xl bg-white border border-stone-200/90 overflow-hidden"
+                >
+                    <div className="px-5 py-3.5 border-b border-stone-200/70 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-950">
+                            <GitForkIcon className="w-3.5 h-3.5 text-slate-500" />
+                            <span>10 Niche Rotation Seeds</span>
+                            <span className="text-[11.5px] font-normal text-slate-500">Micro 28K → Macro 453K</span>
                         </div>
-
-                        <div className="flex items-center gap-4 text-xs flex-wrap">
-                            <div>
-                                <span className="text-slate-400 text-[10.5px] block">New (24h)</span>
-                                <span className="font-bold text-slate-900 dark:text-white tabular-nums">
-                                    +{(data?.new24h || 0).toLocaleString()}
-                                </span>
-                            </div>
-                            <div>
-                                <span className="text-slate-400 text-[10.5px] block">Emails (24h)</span>
-                                <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                                    {(data?.emails24h || 0).toLocaleString()}
-                                </span>
-                            </div>
-                            <div>
-                                <span className="text-slate-400 text-[10.5px] block">YouTube (24h)</span>
-                                <span className="font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                                    {(data?.yt24h || 0).toLocaleString()}
-                                </span>
-                            </div>
-                            <div>
-                                <span className="text-slate-400 text-[10.5px] block">Queue Pending</span>
-                                <span className="font-bold text-[#5E43EC] tabular-nums">
-                                    {(data?.queue.pending || 0).toLocaleString()}
-                                </span>
-                            </div>
-                            <Link
-                                to="/app/creators/harvest"
-                                className="text-xs font-semibold text-slate-800 dark:text-zinc-200 hover:underline inline-flex items-center gap-0.5"
-                            >
-                                <span>Tree Harvester</span>
-                                <ArrowUpRightIcon className="w-3.5 h-3.5" />
-                            </Link>
-                        </div>
+                        <Link
+                            to="/app/creators/harvest"
+                            className="text-[12px] font-medium text-slate-600 hover:text-slate-950 inline-flex items-center gap-0.5 transition-colors"
+                        >
+                            <span>Open Harvester</span>
+                            <ArrowUpRightIcon className="w-3.5 h-3.5" />
+                        </Link>
                     </div>
 
-                    {/* Progress Bar */}
-                    <div className="space-y-1">
-                        <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
-                            <div
-                                className="h-full rounded-full bg-slate-900 dark:bg-[#FFE600] transition-all duration-700"
-                                style={{ width: `${Math.max(2, quotaPct)}%` }}
-                            />
-                        </div>
-                        <div className="flex items-center justify-between text-[11px] text-slate-500">
-                            <span>
-                                Velocity: <strong className="text-slate-800 dark:text-zinc-200">+{hydrated1h} creators/hr</strong> · Verified Indian (24h):{" "}
-                                <strong className="text-emerald-700 dark:text-emerald-400">{(data?.india24h || 0).toLocaleString()}</strong>
-                            </span>
-                            <span className="tabular-nums">
-                                {Math.max(0, quota - hydrated24h).toLocaleString()} free Meta calls remaining today
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* 2-Token Meta Pool Row (Uses real DB split when daemon runs in separate process) */}
-                    {data?.metaTokens && data.metaTokens.length > 0 && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                            {data.metaTokens.map((tok, idx) => {
-                                const poolCount = data.metaTokens.length || 1;
-                                const estHr = Math.min(tok.hourlyLimit, Math.max(tok.callsLastHour, Math.round(hydrated1h / poolCount)));
-                                const est24h = Math.max(tok.callsLast24h, Math.round(hydrated24h / poolCount));
-                                const dailyPct = Math.min(100, Math.round((est24h / Math.max(1, tok.dailyLimit)) * 100));
-                                return (
-                                    <div
-                                        key={tok.label}
-                                        className="px-3.5 py-2.5 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-950/60 flex items-center justify-between gap-3"
-                                    >
-                                        <div className="flex items-center gap-2.5 min-w-0">
-                                            <span
-                                                className={`w-2 h-2 rounded-full shrink-0 ${
-                                                    tok.status === "expired"
-                                                        ? "bg-rose-500"
-                                                        : tok.status === "cooldown"
-                                                          ? "bg-amber-500 animate-pulse"
-                                                          : "bg-emerald-500"
-                                                }`}
-                                            />
-                                            <div className="min-w-0">
-                                                <div className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                                                    Token {idx + 1} · {tok.igUsername ? `@${tok.igUsername}` : tok.label}
-                                                </div>
-                                                <div className="text-[10.5px] text-slate-500 tabular-nums">
-                                                    ~{est24h.toLocaleString()}/{tok.dailyLimit.toLocaleString()} (24h · {dailyPct}%) · ~{estHr}/{tok.hourlyLimit}/hr
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-2 shrink-0">
-                                            <div className="w-20 h-1.5 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
-                                                <div
-                                                    className={`h-full rounded-full ${dailyPct >= 90 ? "bg-amber-500" : "bg-emerald-600 dark:bg-[#FFE600]"}`}
-                                                    style={{ width: `${Math.max(4, dailyPct)}%` }}
-                                                />
-                                            </div>
-                                            <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70">
-                                                {tok.status === "cooldown"
-                                                    ? `Cooldown ${Math.ceil(tok.cooldownRemainingSec / 60)}m`
-                                                    : tok.daysRemaining !== null
-                                                      ? `${tok.daysRemaining}d left`
-                                                      : "Active"}
-                                            </span>
-                                        </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 divide-x divide-y divide-stone-100">
+                        {TEN_SAMPLE_SEEDS.map((seed) => {
+                            const live = seedByHandle.get(seed.handle.toLowerCase());
+                            const pct = live ? Math.min(100, Math.round((live.completed / Math.max(1, live.total)) * 100)) : 0;
+                            return (
+                                <Link
+                                    key={seed.handle}
+                                    to="/app/creators/harvest"
+                                    className="p-3.5 hover:bg-[#FAF9F5] transition-colors space-y-1.5"
+                                >
+                                    <div className="flex items-center justify-between gap-1 text-[10.5px]">
+                                        <span className="font-semibold text-slate-700 truncate">{seed.niche}</span>
+                                        <span className="text-slate-400 shrink-0 tabular-nums">{seed.tier}</span>
                                     </div>
-                                );
-                            })}
-                        </div>
-                    )}
-
-                    {/* 10 Diverse Micro-to-Macro Indian Niche Seeds Strip */}
-                    <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-2">
-                        <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
-                                <GitForkIcon className="w-3.5 h-3.5 text-[#5E43EC]" />
-                                <span>10 Diverse Niche Sample Seeds (Micro 28K → Macro 453K)</span>
-                            </span>
-                            <span className="text-slate-400">
-                                Provider: {(data?.queue.lookalikeProvider || "socialcrawl").toUpperCase()}
-                            </span>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-                            {TEN_SAMPLE_SEEDS.map((seed) => {
-                                const live = seedByHandle.get(seed.handle.toLowerCase());
-                                const pct = live ? Math.min(100, Math.round((live.completed / Math.max(1, live.total)) * 100)) : 0;
-                                return (
-                                    <Link
-                                        key={seed.handle}
-                                        to="/app/creators/harvest"
-                                        className="p-2.5 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-950/50 hover:border-slate-400 transition-colors space-y-1"
-                                    >
-                                        <div className="flex items-center justify-between gap-1">
-                                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-white dark:bg-zinc-800 border border-slate-200/80 text-slate-700 dark:text-zinc-300 truncate">
-                                                {seed.niche}
-                                            </span>
-                                            <span className="text-[9.5px] font-medium text-slate-400 shrink-0">
-                                                {seed.tier}
-                                            </span>
-                                        </div>
-                                        <div className="text-[11px] font-semibold text-slate-900 dark:text-white truncate">
-                                            @{seed.handle}
-                                        </div>
-                                        <div className="w-full h-1 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
-                                            <div
-                                                className={`h-full rounded-full ${live ? "bg-emerald-500" : "bg-slate-300"}`}
-                                                style={{ width: `${live ? Math.max(8, pct) : 0}%` }}
-                                            />
-                                        </div>
-                                        <div className="text-[9.5px] text-slate-400 tabular-nums">
-                                            {live ? `${live.completed}/${live.total} hydrated` : "Queued in rotation"}
-                                        </div>
-                                    </Link>
-                                );
-                            })}
-                        </div>
+                                    <div className="text-[12px] font-medium text-slate-950 truncate">@{seed.handle}</div>
+                                    <div className="w-full h-1 rounded-full bg-stone-100 overflow-hidden">
+                                        <div
+                                            className={`h-full rounded-full ${live ? "bg-[#18181B]" : "bg-stone-200"}`}
+                                            style={{ width: `${live ? Math.max(8, pct) : 0}%` }}
+                                        />
+                                    </div>
+                                    <div className="text-[10.5px] text-slate-400 tabular-nums">
+                                        {live ? `${live.completed}/${live.total} hydrated` : "Queued in rotation"}
+                                    </div>
+                                </Link>
+                            );
+                        })}
                     </div>
-                </div>
+                </motion.section>
 
-                {/* Row 3: 2-Column Live Operations Grid (Hourly Velocity + All-Time Roster | Live Harvest Feed) */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                    <div className="lg:col-span-7 space-y-5">
-                        {/* Fixed Hourly Hydration Velocity Chart (explicit pixel heights!) */}
-                        <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs space-y-3">
+                {/* Row 5: Hourly Velocity + All-Time Roster Health | Live Harvest Feed */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.15, ease: "easeOut" }}
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-4"
+                >
+                    <div className="lg:col-span-7 space-y-4">
+                        {/* Hourly Hydration Velocity Chart */}
+                        <div className="p-5 rounded-2xl bg-white border border-stone-200/90 space-y-3">
                             <div className="flex items-center justify-between gap-2">
                                 <div>
-                                    <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                        <TrendingUpIcon className="w-4 h-4 text-[#5E43EC]" />
-                                        <span>Hourly Hydration Velocity (Last 18 Hours)</span>
+                                    <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight flex items-center gap-1.5">
+                                        <TrendingUpIcon className="w-3.5 h-3.5 text-slate-500" />
+                                        <span>Hourly Hydration Velocity</span>
                                     </h2>
-                                    <p className="text-[11px] text-slate-500">
-                                        Creators hydrated &amp; enriched in PostgreSQL per hour
+                                    <p className="text-[11.5px] text-slate-500">
+                                        Creators hydrated &amp; enriched in PostgreSQL over the last 18 hours
                                     </p>
                                 </div>
-                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-slate-200 text-slate-700 tabular-nums">
-                                    Peak: {peakHour.toLocaleString()}/hr
+                                <span className="text-[11.5px] font-medium px-2.5 py-0.5 rounded-full bg-[#FAF9F5] border border-stone-200/90 text-slate-700 tabular-nums">
+                                    Peak {peakHour.toLocaleString()}/hr
                                 </span>
                             </div>
 
                             {hourlySeries.length > 0 ? (
                                 <div className="flex items-end gap-2 pt-3" style={{ height: "168px" }}>
-                                    {hourlySeries.map((pt) => {
+                                    {hourlySeries.map((pt, i) => {
                                         const barPx = Math.max(10, Math.min(124, Math.round((pt.count / visualCap) * 124)));
                                         return (
                                             <div
@@ -846,12 +931,14 @@ export default function CreatorDashboardPage() {
                                                 className="flex-1 flex flex-col items-center justify-end gap-1 min-w-0 group"
                                                 title={`${pt.hour_label}: ${pt.count.toLocaleString()} creators`}
                                             >
-                                                <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                                                <span className="text-[10px] font-medium text-slate-500 tabular-nums">
                                                     {pt.count >= 1000 ? `${(pt.count / 1000).toFixed(1)}K` : pt.count}
                                                 </span>
-                                                <div
-                                                    className="w-full max-w-[34px] rounded-t-md bg-slate-900 dark:bg-[#FFE600] group-hover:bg-[#5E43EC] transition-colors"
-                                                    style={{ height: `${barPx}px` }}
+                                                <motion.div
+                                                    initial={{ height: 4 }}
+                                                    animate={{ height: barPx }}
+                                                    transition={{ duration: 0.45, delay: Math.min(0.3, i * 0.02) }}
+                                                    className="w-full max-w-[32px] rounded-t-sm bg-[#18181B] group-hover:bg-[#FFE600] transition-colors"
                                                 />
                                                 <span className="text-[10px] font-mono text-slate-400">
                                                     {pt.hour_label.slice(0, 2)}h
@@ -861,28 +948,28 @@ export default function CreatorDashboardPage() {
                                     })}
                                 </div>
                             ) : (
-                                <div className="h-36 flex items-center justify-center text-xs text-slate-400">
+                                <div className="h-36 flex items-center justify-center text-[12px] text-slate-400">
                                     Collecting hourly velocity data…
                                 </div>
                             )}
                         </div>
 
-                        {/* All-Time System Performance (Matching Original TBM Card) */}
-                        <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs space-y-3">
-                            <div className="flex items-center justify-between">
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                    <ShieldCheckIcon className="w-4 h-4 text-emerald-600" />
+                        {/* All-Time Creator Roster Health — Unified Hairline Grid */}
+                        <div className="rounded-2xl bg-white border border-stone-200/90 overflow-hidden">
+                            <div className="px-5 py-3.5 border-b border-stone-200/70 flex items-center justify-between">
+                                <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight flex items-center gap-1.5">
+                                    <ShieldCheckIcon className="w-3.5 h-3.5 text-slate-500" />
                                     <span>All-Time Creator Roster Health</span>
                                 </h2>
                                 <Link
                                     to="/app/creators"
-                                    className="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-0.5"
+                                    className="text-[12px] font-medium text-slate-600 hover:text-slate-950 inline-flex items-center gap-0.5 transition-colors"
                                 >
                                     <span>All Creators</span>
                                     <ArrowUpRightIcon className="w-3.5 h-3.5" />
                                 </Link>
                             </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-y divide-stone-100">
                                 {[
                                     { label: "Total Scouted DB", value: data?.dbTotals.totalAll || 0, icon: UsersIcon },
                                     { label: "Verified Indian", value: data?.dbTotals.verifiedIndian || 0, icon: CheckCircle2Icon },
@@ -891,15 +978,12 @@ export default function CreatorDashboardPage() {
                                     { label: "YouTube API v3", value: data?.dbTotals.ytApiV3 || 0, icon: VideoIcon },
                                     { label: "100% Enriched", value: data?.dbTotals.enriched100 || 0, icon: SparklesIcon },
                                 ].map((item) => (
-                                    <div
-                                        key={item.label}
-                                        className="p-3 rounded-lg bg-[#FAF9F5] dark:bg-zinc-950/60 border border-slate-200/70 dark:border-zinc-800"
-                                    >
-                                        <div className="flex items-center justify-between text-[10.5px] text-slate-500">
+                                    <div key={item.label} className="p-4 hover:bg-[#FAF9F5] transition-colors">
+                                        <div className="flex items-center justify-between text-[11px] text-slate-500">
                                             <span>{item.label}</span>
-                                            <item.icon className="w-3 h-3 text-slate-400" />
+                                            <item.icon className="w-3.5 h-3.5 text-slate-400" />
                                         </div>
-                                        <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums mt-1">
+                                        <div className="text-[20px] font-semibold tracking-tight text-slate-950 tabular-nums mt-1.5 leading-none">
                                             {item.value.toLocaleString("en-IN")}
                                         </div>
                                     </div>
@@ -908,92 +992,87 @@ export default function CreatorDashboardPage() {
                         </div>
                     </div>
 
-                    {/* RIGHT 5 COLS: Live Harvest Feed */}
-                    <div className="lg:col-span-5 p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs flex flex-col max-h-[540px]">
-                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-zinc-800 shrink-0">
+                    {/* Right 5 cols: Live Harvest Feed Ledger */}
+                    <div className="lg:col-span-5 rounded-2xl bg-white border border-stone-200/90 flex flex-col max-h-[540px] overflow-hidden">
+                        <div className="px-5 py-3.5 border-b border-stone-200/70 flex items-center justify-between gap-2 shrink-0">
                             <div>
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                    <ActivityIcon className="w-4 h-4 text-emerald-600" />
+                                <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight flex items-center gap-1.5">
+                                    <ActivityIcon className="w-3.5 h-3.5 text-emerald-600" />
                                     <span>Live Harvest Feed</span>
                                 </h2>
-                                <p className="text-[11px] text-slate-500">
-                                    Newest creators synced to PostgreSQL (auto-updates every 15s)
+                                <p className="text-[11.5px] text-slate-500">
+                                    Newest creators synced to PostgreSQL · refreshes every 15s
                                 </p>
                             </div>
-                            <span className="text-[10px] font-mono text-slate-400 flex items-center gap-1">
+                            <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1 tabular-nums">
                                 <ClockIcon className="w-3 h-3" />
                                 {data?.generatedAt ? timeAgo(data.generatedAt) : "live"}
                             </span>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-zinc-800/70 mt-1">
+                        <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
                             {(data?.recentCreators || []).map((c) => (
                                 <div
                                     key={c.id}
-                                    className="py-2.5 flex items-center justify-between gap-2.5 hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 px-1.5 rounded-lg transition-colors"
+                                    className="px-5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-[#FAF9F5] transition-colors"
                                 >
                                     <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="size-8 rounded-full bg-gradient-to-tr from-amber-500 via-rose-500 to-[#5E43EC] p-0.5 shrink-0">
-                                            <div className="size-full rounded-full bg-white dark:bg-zinc-900 flex items-center justify-center font-bold text-xs text-slate-900 dark:text-white overflow-hidden relative">
-                                                <span>{(c.fullName || c.handle).replace(/^@/, "")[0]?.toUpperCase() || "C"}</span>
-                                                {c.avatarUrl && (
-                                                    <img
-                                                        src={c.avatarUrl}
-                                                        alt=""
-                                                        loading="lazy"
-                                                        referrerPolicy="no-referrer"
-                                                        className="size-full object-cover absolute inset-0"
-                                                        onError={(e) => {
-                                                            (e.currentTarget as HTMLImageElement).style.display = "none";
-                                                        }}
-                                                    />
-                                                )}
-                                            </div>
+                                        <div className="size-8 rounded-full border border-stone-200/90 bg-stone-100 flex items-center justify-center font-semibold text-[11px] text-slate-700 overflow-hidden relative shrink-0">
+                                            <span>{(c.fullName || c.handle).replace(/^@/, "")[0]?.toUpperCase() || "C"}</span>
+                                            {c.avatarUrl && (
+                                                <img
+                                                    src={c.avatarUrl}
+                                                    alt=""
+                                                    loading="lazy"
+                                                    referrerPolicy="no-referrer"
+                                                    className="size-full object-cover absolute inset-0"
+                                                    onError={(e) => {
+                                                        (e.currentTarget as HTMLImageElement).style.display = "none";
+                                                    }}
+                                                />
+                                            )}
                                         </div>
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
-                                                <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                                                <span className="text-[12.5px] font-medium text-slate-950 truncate">
                                                     {c.fullName || c.handle}
                                                 </span>
                                                 <a
                                                     href={c.profileUrl}
                                                     target="_blank"
                                                     rel="noreferrer"
-                                                    className="text-[10.5px] text-[#5E43EC] hover:underline inline-flex items-center gap-0.5 truncate"
+                                                    className="text-[11px] text-slate-500 hover:text-slate-950 hover:underline inline-flex items-center gap-0.5 truncate"
                                                 >
                                                     <span>{c.handle}</span>
                                                     <ExternalLinkIcon className="w-2.5 h-2.5 shrink-0" />
                                                 </a>
                                             </div>
-                                            <div className="flex items-center flex-wrap gap-1.5 mt-0.5 text-[10px]">
-                                                <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 font-medium text-slate-700 dark:text-zinc-300">
-                                                    {c.category}
-                                                </span>
+                                            <div className="flex items-center flex-wrap gap-2 mt-0.5 text-[10.5px] text-slate-500">
+                                                <span className="font-medium text-slate-700">{c.category}</span>
                                                 {c.city && (
-                                                    <span className="inline-flex items-center gap-0.5 text-slate-500">
-                                                        <MapPinIcon className="w-2.5 h-2.5" />
+                                                    <span className="inline-flex items-center gap-0.5">
+                                                        <MapPinIcon className="w-2.5 h-2.5 text-slate-400" />
                                                         {c.city}
                                                     </span>
                                                 )}
                                                 {c.primaryEmail && (
-                                                    <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                                                        ✓ Email
+                                                    <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                                                        <span className="size-1.5 rounded-full bg-emerald-500" />
+                                                        Email
                                                     </span>
                                                 )}
                                                 {c.youtubeUrl && (
-                                                    <span className="px-1 py-0.2 rounded bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-semibold">
-                                                        YT
-                                                    </span>
+                                                    <span className="font-medium text-slate-600">YT</span>
                                                 )}
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div className="text-right shrink-0">
-                                        <div className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                                    <div className="text-right shrink-0 tabular-nums">
+                                        <div className="text-[12.5px] font-semibold text-slate-950">
                                             {c.followersRaw || fmtCompact(c.followersCount)}
                                         </div>
-                                        <div className="text-[10px] text-slate-400 tabular-nums">
+                                        <div className="text-[10.5px] text-slate-400">
                                             {timeAgo(c.updatedAt)}
                                         </div>
                                     </div>
@@ -1001,38 +1080,43 @@ export default function CreatorDashboardPage() {
                             ))}
                         </div>
                     </div>
-                </div>
+                </motion.section>
 
-                {/* Row 4: Refined 3-Column Audience & Roster Intelligence (Follower Tiers · Top Indian Cities · Languages & Agencies) */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {/* Row 6: 3-Column Audience & Roster Intelligence */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.18, ease: "easeOut" }}
+                    className="grid grid-cols-1 lg:grid-cols-3 gap-4"
+                >
                     {/* 1. Follower Tier Distribution */}
-                    <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs space-y-3">
+                    <div className="p-5 rounded-2xl bg-white border border-stone-200/90 space-y-3.5">
                         <div className="flex items-center justify-between">
                             <div>
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Follower Tier Mix</h2>
-                                <p className="text-[11px] text-slate-500">Verified Indian roster by creator size</p>
+                                <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight">Follower Tier Mix</h2>
+                                <p className="text-[11.5px] text-slate-500">Verified Indian roster by creator size</p>
                             </div>
-                            <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-slate-200 text-slate-600">
-                                {(data?.dbTotals.verifiedIndian || 0).toLocaleString()} total
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-stone-200/90 text-slate-600 tabular-nums">
+                                {(data?.dbTotals.verifiedIndian || 0).toLocaleString()}
                             </span>
                         </div>
-                        <div className="space-y-2.5 pt-1">
+                        <div className="space-y-3 pt-0.5">
                             {(data?.tiers || []).map((t) => {
                                 const share = data?.dbTotals.verifiedIndian
                                     ? Math.round((t.count / data.dbTotals.verifiedIndian) * 100)
                                     : 0;
                                 const emailShare = t.count > 0 ? Math.round((t.email_ready / t.count) * 100) : 0;
                                 return (
-                                    <div key={t.tier} className="space-y-1">
-                                        <div className="flex items-center justify-between text-xs">
-                                            <span className="font-semibold text-slate-800 dark:text-zinc-200">{t.tier}</span>
-                                            <span className="text-[11px] text-slate-500 tabular-nums">
-                                                <strong className="text-slate-900 dark:text-white">{t.count.toLocaleString()}</strong> ({share}%) · {emailShare}% 📧
+                                    <div key={t.tier} className="space-y-1.5">
+                                        <div className="flex items-center justify-between text-[12px]">
+                                            <span className="font-medium text-slate-800">{t.tier}</span>
+                                            <span className="text-[11.5px] text-slate-500 tabular-nums">
+                                                <strong className="text-slate-950 font-semibold">{t.count.toLocaleString()}</strong> ({share}%) · {emailShare}% email
                                             </span>
                                         </div>
-                                        <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                                        <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
                                             <div
-                                                className="h-full rounded-full bg-slate-900 dark:bg-[#FFE600]"
+                                                className="h-full rounded-full bg-[#18181B]"
                                                 style={{ width: `${Math.max(3, share)}%` }}
                                             />
                                         </div>
@@ -1042,63 +1126,58 @@ export default function CreatorDashboardPage() {
                         </div>
                     </div>
 
-                    {/* 2. Top Indian Cities */}
-                    <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs space-y-3">
-                        <div className="flex items-center justify-between">
+                    {/* 2. Top Indian Cities Ledger */}
+                    <div className="rounded-2xl bg-white border border-stone-200/90 overflow-hidden flex flex-col">
+                        <div className="px-5 py-4 border-b border-stone-200/70 flex items-center justify-between">
                             <div>
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Top Indian Cities</h2>
-                                <p className="text-[11px] text-slate-500">Geo-verified creator density across metros</p>
+                                <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight">Top Indian Cities</h2>
+                                <p className="text-[11.5px] text-slate-500">Geo-verified creator density across metros</p>
                             </div>
-                            <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
-                                {(data?.dbTotals.withCity || 0).toLocaleString()} geo-tagged
+                            <span className="text-[11px] font-medium text-emerald-700 tabular-nums">
+                                {(data?.dbTotals.withCity || 0).toLocaleString()} tagged
                             </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 pt-0.5">
-                            {(data?.cities || []).slice(0, 8).map((ct) => (
+                        <div className="divide-y divide-stone-100 flex-1">
+                            {(data?.cities || []).slice(0, 7).map((ct) => (
                                 <button
                                     key={ct.city}
                                     type="button"
                                     onClick={() => navigate("/app/creators")}
-                                    className="text-left p-2.5 rounded-lg border border-slate-200/75 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-950/50 hover:border-slate-400 transition-colors cursor-pointer"
+                                    className="w-full px-5 py-2.5 text-left hover:bg-[#FAF9F5] transition-colors cursor-pointer flex items-center justify-between gap-2"
                                 >
-                                    <div className="flex items-center justify-between gap-1">
-                                        <span className="text-xs font-semibold text-slate-900 dark:text-white truncate flex items-center gap-1">
-                                            <MapPinIcon className="w-3 h-3 text-emerald-600 shrink-0" />
-                                            <span className="truncate">{ct.city}</span>
-                                        </span>
-                                        <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
-                                            {ct.count}
-                                        </span>
-                                    </div>
-                                    <div className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
-                                        {ct.email_ready} email-ready
+                                    <span className="text-[12.5px] font-medium text-slate-900 truncate flex items-center gap-1.5">
+                                        <MapPinIcon className="w-3 h-3 text-slate-400 shrink-0" />
+                                        <span className="truncate">{ct.city}</span>
+                                    </span>
+                                    <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                                        <span className="text-[11px] text-slate-400">{ct.email_ready} email</span>
+                                        <span className="text-[12.5px] font-semibold text-slate-950 w-10 text-right">{ct.count}</span>
                                     </div>
                                 </button>
                             ))}
                         </div>
                     </div>
 
-                    {/* 3. Languages, Agencies & Data Quality Scorecard */}
-                    <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs space-y-3.5">
+                    {/* 3. Languages, Agencies & Data Quality */}
+                    <div className="p-5 rounded-2xl bg-white border border-stone-200/90 space-y-4">
                         <div>
-                            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Languages &amp; Data Quality</h2>
-                            <p className="text-[11px] text-slate-500">Regional coverage &amp; Part 2 AI completeness</p>
+                            <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight">Languages &amp; Data Quality</h2>
+                            <p className="text-[11.5px] text-slate-500">Regional coverage &amp; enrichment completeness</p>
                         </div>
 
                         <div className="flex flex-wrap gap-1.5">
                             {(data?.languages || []).slice(0, 10).map((l) => (
                                 <span
                                     key={l.language}
-                                    className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 text-[11px] font-medium text-amber-900 dark:text-amber-300 tabular-nums"
+                                    className="px-2 py-0.5 rounded-md bg-[#FAF9F5] border border-stone-200/90 text-[11px] font-medium text-slate-700 tabular-nums"
                                 >
-                                    {l.language} <span className="opacity-70">({l.count})</span>
+                                    {l.language} <span className="text-slate-400">{l.count}</span>
                                 </span>
                             ))}
                         </div>
 
-                        {/* Data Quality Mini-Scorecard */}
-                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800 space-y-2">
-                            <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 block">
+                        <div className="pt-3 border-t border-stone-100 space-y-2.5">
+                            <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 block">
                                 Enrichment Coverage
                             </span>
                             {[
@@ -1122,64 +1201,69 @@ export default function CreatorDashboardPage() {
                                 },
                             ].map((m) => (
                                 <div key={m.label} className="space-y-1">
-                                    <div className="flex items-center justify-between text-[11px]">
-                                        <span className="text-slate-600 dark:text-zinc-300">{m.label}</span>
-                                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">{m.pct}%</span>
+                                    <div className="flex items-center justify-between text-[11.5px]">
+                                        <span className="text-slate-600">{m.label}</span>
+                                        <span className="font-semibold text-slate-950 tabular-nums">{m.pct}%</span>
                                     </div>
-                                    <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
-                                        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${m.pct}%` }} />
+                                    <div className="w-full h-1.5 rounded-full bg-stone-100 overflow-hidden">
+                                        <div className="h-full rounded-full bg-emerald-600" style={{ width: `${m.pct}%` }} />
                                     </div>
                                 </div>
                             ))}
                         </div>
 
                         {data?.agencies && data.agencies.length > 0 && (
-                            <div className="pt-2 border-t border-slate-100 dark:border-zinc-800">
-                                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 block mb-1.5">
+                            <div className="pt-3 border-t border-stone-100">
+                                <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400 block mb-1.5">
                                     Top Talent Agencies
                                 </span>
                                 <div className="flex flex-wrap gap-1.5">
                                     {data.agencies.slice(0, 6).map((a) => (
                                         <span
                                             key={a.agency}
-                                            className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 border border-purple-200/70 text-[10.5px] font-medium text-purple-800 dark:text-purple-300"
+                                            className="px-2 py-0.5 rounded-md bg-[#FAF9F5] border border-stone-200/90 text-[11px] font-medium text-slate-700 tabular-nums"
                                         >
-                                            {a.agency} ({a.count})
+                                            {a.agency} <span className="text-slate-400">{a.count}</span>
                                         </span>
                                     ))}
                                 </div>
                             </div>
                         )}
                     </div>
-                </div>
+                </motion.section>
 
-                {/* Row 5: Outreach & Roster by Creator Category (Native Horizontal Cards) */}
-                <div className="p-5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs space-y-3.5">
-                    <div className="flex items-center justify-between gap-2">
+                {/* Row 7: Outreach & Roster by Creator Category — Hairline Grid */}
+                <motion.section
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.28, delay: 0.21, ease: "easeOut" }}
+                    className="rounded-2xl bg-white border border-stone-200/90 overflow-hidden"
+                >
+                    <div className="px-5 py-4 border-b border-stone-200/70 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                            <LayersIcon className="w-4 h-4 text-slate-700 dark:text-zinc-300" />
+                            <LayersIcon className="w-3.5 h-3.5 text-slate-500" />
                             <div>
-                                <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                                    <span>Outreach by Creator Category</span>
-                                    <span className="text-[10.5px] font-semibold px-2 py-0.2 rounded-full bg-[#FFE600]/40 text-slate-900">
-                                        {(data?.categories || []).length} Top Verticals
+                                <h2 className="text-[14px] font-semibold text-slate-950 tracking-tight flex items-center gap-2">
+                                    <span>Roster by Creator Category</span>
+                                    <span className="text-[11px] font-medium text-slate-400 tabular-nums">
+                                        {(data?.categories || []).length} verticals
                                     </span>
                                 </h2>
-                                <p className="text-[11px] text-slate-500">
+                                <p className="text-[11.5px] text-slate-500">
                                     Verified Indian creators per vertical, email-ready coverage &amp; YouTube API v3 linkage
                                 </p>
                             </div>
                         </div>
                         <Link
                             to="/app/creators"
-                            className="text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:underline inline-flex items-center gap-0.5"
+                            className="text-[12px] font-medium text-slate-600 hover:text-slate-950 inline-flex items-center gap-0.5 transition-colors"
                         >
                             <span>All Creators</span>
                             <ArrowUpRightIcon className="w-3.5 h-3.5" />
                         </Link>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 divide-x divide-y divide-stone-100">
                         {(data?.categories || []).map((cat) => {
                             const emailPct = cat.count > 0 ? Math.round((cat.email_ready / cat.count) * 100) : 0;
                             return (
@@ -1187,35 +1271,35 @@ export default function CreatorDashboardPage() {
                                     key={cat.category}
                                     type="button"
                                     onClick={() => navigate("/app/creators")}
-                                    className="text-left p-3 rounded-xl border border-slate-200/80 dark:border-zinc-800 bg-[#FAF9F5] dark:bg-zinc-950/50 hover:border-slate-400 transition-all cursor-pointer space-y-1.5"
+                                    className="text-left p-4 hover:bg-[#FAF9F5] transition-colors cursor-pointer space-y-2"
                                 >
                                     <div className="flex items-center justify-between gap-1">
-                                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                        <span className="text-[12px] font-semibold text-slate-900 truncate">
                                             {cat.category}
                                         </span>
-                                        <span className="text-[10px] font-semibold text-slate-500 shrink-0">
-                                            {emailPct}% email
+                                        <span className="text-[10.5px] font-medium text-slate-500 shrink-0 tabular-nums">
+                                            {emailPct}%
                                         </span>
                                     </div>
-                                    <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+                                    <div className="text-[18px] font-semibold tracking-tight text-slate-950 tabular-nums leading-none">
                                         {cat.count.toLocaleString()}{" "}
                                         <span className="text-[10.5px] font-normal text-slate-400">creators</span>
                                     </div>
-                                    <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                                    <div className="w-full h-1 rounded-full bg-stone-100 overflow-hidden">
                                         <div
-                                            className="h-full rounded-full bg-slate-900 dark:bg-[#FFE600]"
+                                            className="h-full rounded-full bg-[#18181B]"
                                             style={{ width: `${emailPct}%` }}
                                         />
                                     </div>
-                                    <div className="flex items-center justify-between text-[10px] text-slate-400">
-                                        <span>{cat.email_ready} email-ready</span>
+                                    <div className="flex items-center justify-between text-[10.5px] text-slate-400 tabular-nums">
+                                        <span>{cat.email_ready} email</span>
                                         <span>{cat.yt_linked} YT</span>
                                     </div>
                                 </button>
                             );
                         })}
                     </div>
-                </div>
+                </motion.section>
             </PageBody>
         </Page>
     );
