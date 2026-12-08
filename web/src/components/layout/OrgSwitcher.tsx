@@ -59,7 +59,12 @@ export function OrgSwitcher() {
         try {
             await switchOrgMutation.mutateAsync(orgId);
             const next = organizations.find((o) => o.id === orgId);
-            if (next) setCurrentOrganization(next);
+            if (next) {
+                setCurrentOrganization(next);
+                toast.success(`Switched to ${next.name}`);
+                // Reload so tenant-scoped creator pages immediately re-fetch under the new X-Workspace-Id
+                setTimeout(() => window.location.reload(), 120);
+            }
         } catch (e) {
             toast.error(buildError(e as AppError));
         }

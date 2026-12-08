@@ -76,6 +76,11 @@ export interface InstagramInsightsPayload {
     isVerified?: boolean;
     igConnected?: boolean;
     source: "graph_oauth" | "business_discovery" | "public_metadata" | "database";
+    /**
+     * Explicit lookup diagnostic so downstream queue workers never misclassify
+     * a temporary Meta rate limit as a personal/0-follower account.
+     */
+    lookupStatus?: "ok" | "not_business_or_not_found" | "rate_limited";
     engagementRatePct?: number;
     avgLikes?: number;
     avgComments?: number;
@@ -321,11 +326,19 @@ export async function getMetaTokenPoolTelemetry(): Promise<MetaTokenTelemetry[]>
  * 1. Fetch via Official Meta Instagram Graph API Business Discovery (with Multi-Token Round-Robin & 429 Failover)
  * Requires IG_ACCESS_TOKEN and IG_BUSINESS_ACCOUNT_ID in environment.
  */
-async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<InstagramInsightsPayload | null> {
+interface BusinessDiscoveryOutcome {
+    data: InstagramInsightsPayload | null;
+    reason: "ok" | "not_business_or_not_found" | "rate_limited" | "no_tokens";
+}
+
+async function fetchViaBusinessDiscoveryDetailed(cleanHandle: string): Promise<BusinessDiscoveryOutcome> {
     const pool = getMetaTokenPool();
-    if (pool.length === 0) return null;
+    if (pool.length === 0) return { data: null, reason: "no_tokens" };
 
     const fields = `business_discovery.username(${cleanHandle}){id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count,media.limit(35){id,caption,media_type,media_product_type,like_count,comments_count,timestamp,permalink}}`;
+    const now = Date.now();
+    const cutoff1h = now - 3600 * 1000;
+    let triedAnyToken = false;
 
     for (let attempt = 0; attempt < pool.length; attempt++) {
         const entry = pool[(metaTokenRoundRobinIdx + attempt) % pool.length];
@@ -335,40 +348,76 @@ async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<Instagram
         if (cooldown > Date.now()) {
             continue;
         }
+        // Proactive hourly cap guard (Meta enforces 200 calls/hr per token)
+        const recentCalls = (tokenCallHistory.get(entry.accessToken) || []).filter((ts) => ts >= cutoff1h);
+        if (recentCalls.length >= 192) {
+            tokenCooldownUntil.set(entry.accessToken, Date.now() + 5 * 60 * 1000);
+            console.warn(`[InstagramGraph] Token ${entry.label} reached proactive hourly cap (${recentCalls.length}/200) — pausing 5m`);
+            continue;
+        }
+        triedAnyToken = true;
 
         try {
             recordTokenCall(entry.accessToken);
             let igIdToUse = resolvedTokenIgIdCache.get(entry.accessToken) || entry.igBusinessId;
             let url = `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(igIdToUse)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(entry.accessToken)}`;
             let res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+            let lastErrBody = "";
             if (!res.ok) {
-                const errBody = await res.text().catch(() => "");
+                lastErrBody = await res.text().catch(() => "");
                 // If this token belongs to a different Facebook/IG Business account (#10 or #100 permission error),
                 // automatically discover its own instagram_business_account.id and retry once!
-                if ((res.status === 400 || res.status === 403) && (errBody.includes('"code":10') || errBody.includes('"code":100') || errBody.includes("permission"))) {
+                if ((res.status === 400 || res.status === 403) && (lastErrBody.includes('"code":10') || lastErrBody.includes('"code":100') || lastErrBody.includes("permission"))) {
                     const discoveredId = await autoDiscoverIgBusinessIdForToken(entry.accessToken);
                     if (discoveredId && discoveredId !== igIdToUse) {
                         igIdToUse = discoveredId;
                         entry.igBusinessId = discoveredId;
                         url = `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(igIdToUse)}?fields=${encodeURIComponent(fields)}&access_token=${encodeURIComponent(entry.accessToken)}`;
                         res = await fetch(url, { signal: AbortSignal.timeout(9000) });
+                        if (!res.ok) {
+                            lastErrBody = await res.text().catch(() => "");
+                        }
                     }
                 }
             }
             if (!res.ok) {
-                const errBody = await res.text().catch(() => "");
-                // Rate limit / token error -> cooldown 15 mins & rotate to next token in pool
-                if (res.status === 429 || res.status === 401 || res.status === 403 || errBody.includes("Application request limit reached") || errBody.includes("User request limit reached")) {
-                    tokenCooldownUntil.set(entry.accessToken, Date.now() + 15 * 60 * 1000);
-                    console.warn(`[InstagramGraph] Token ${entry.label} rate-limited/expired (HTTP ${res.status}), cooling down 15m & rotating...`);
+                const errBody = lastErrBody || (await res.text().catch(() => ""));
+                const isBrokenToken =
+                    errBody.includes('"error_subcode":33') ||
+                    errBody.includes('"error_subcode":5258005') ||
+                    errBody.includes("API access blocked") ||
+                    errBody.includes("GraphMethodException") ||
+                    errBody.includes('"code":190') ||
+                    errBody.includes("Unsupported get request");
+                // Rate limit / token permission error -> cooldown & immediately rotate to next healthy token in pool!
+                if (
+                    isBrokenToken ||
+                    res.status === 429 ||
+                    res.status === 401 ||
+                    res.status === 403 ||
+                    errBody.includes("Application request limit reached") ||
+                    errBody.includes("User request limit reached")
+                ) {
+                    const cooldownMs = isBrokenToken ? 60 * 60 * 1000 : 15 * 60 * 1000;
+                    tokenCooldownUntil.set(entry.accessToken, Date.now() + cooldownMs);
+                    console.warn(
+                        `[InstagramGraph] Token ${entry.label} ${isBrokenToken ? "permission/ID error (60m cooldown)" : `rate-limited/expired (HTTP ${res.status}, 15m cooldown)`} — rotating to next healthy token...`
+                    );
                     continue;
                 }
+                const isNotBusinessOrMissing =
+                    errBody.includes('"error_subcode":2207013') ||
+                    errBody.includes("Invalid user id") ||
+                    errBody.includes("Cannot find user");
                 console.warn(`[InstagramGraph] Business discovery HTTP ${res.status} for @${cleanHandle}: ${errBody.slice(0, 240)}`);
-                return null;
+                return {
+                    data: null,
+                    reason: isNotBusinessOrMissing ? "not_business_or_not_found" : "rate_limited",
+                };
             }
             const json = (await res.json()) as any;
             const bd = json?.business_discovery;
-            if (!bd) return null;
+            if (!bd) return { data: null, reason: "not_business_or_not_found" };
 
             const mediaItems: any[] = Array.isArray(bd.media?.data) ? bd.media.data : [];
             let totalLikes = 0;
@@ -423,28 +472,32 @@ async function fetchViaBusinessDiscovery(cleanHandle: string): Promise<Instagram
             }
 
             return {
-                handle: bd.username || cleanHandle,
-                fullName: bd.name || undefined,
-                biography: bd.biography || undefined,
-                website: bd.website || undefined,
-                profilePictureUrl: bd.profile_picture_url || undefined,
-                followersCount,
-                followersRaw: formatFollowersRaw(followersCount),
-                followingCount: Number(bd.follows_count || 0),
-                postsCount: Number(bd.media_count || 0),
-                source: "business_discovery",
-                engagementRatePct,
-                avgLikes,
-                avgComments,
-                recentMedia: curatedMedia,
-                syncedAt: new Date().toISOString(),
+                data: {
+                    handle: bd.username || cleanHandle,
+                    fullName: bd.name || undefined,
+                    biography: bd.biography || undefined,
+                    website: bd.website || undefined,
+                    profilePictureUrl: bd.profile_picture_url || undefined,
+                    followersCount,
+                    followersRaw: formatFollowersRaw(followersCount),
+                    followingCount: Number(bd.follows_count || 0),
+                    postsCount: Number(bd.media_count || 0),
+                    source: "business_discovery",
+                    lookupStatus: "ok",
+                    engagementRatePct,
+                    avgLikes,
+                    avgComments,
+                    recentMedia: curatedMedia,
+                    syncedAt: new Date().toISOString(),
+                },
+                reason: "ok",
             };
         } catch (e) {
             console.warn(`[InstagramGraph] Business discovery lookup failed (${entry.label}):`, e);
             continue;
         }
     }
-    return null;
+    return { data: null, reason: triedAnyToken ? "rate_limited" : "rate_limited" };
 }
 
 /**
@@ -578,6 +631,7 @@ async function persistCreatorInsights(
         insights: InstagramInsightsPayload;
         igUserId?: string | null;
         isOAuth?: boolean;
+        workspaceId?: string;
     }
 ): Promise<void> {
     const { existingId, token, cleanHandle, insights, igUserId, isOAuth } = opts;
@@ -674,6 +728,7 @@ async function persistCreatorInsights(
         const genToken = `tok_${crypto.randomBytes(10).toString("hex")}`;
         const normalizedAtHandle = `@${cleanHandle}`;
         const avatarUrl = insights.profilePictureUrl || null;
+        const targetWorkspaceId = String(opts.workspaceId || "org_troops_outreach").trim() || "org_troops_outreach";
         await query(
             `INSERT INTO "Creator" (
                 "id", "workspaceId", "handle", "platform", "fullName", "profileUrl", "avatarUrl",
@@ -682,7 +737,7 @@ async function persistCreatorInsights(
                 "instagramInsights", "igConnected", "igUserId", "igLastSyncedAt",
                 "createdAt", "updatedAt"
             ) VALUES (
-                $1, 'org_troops_outreach', $2, 'instagram', $3, $4, $14,
+                $1, $15, $2, 'instagram', $3, $4, $14,
                 'Creator', $5, 'SCRAPED_BASELINE', 30,
                 $6, $7, $8, $9, $10,
                 $11::jsonb, $12, NULLIF($13, ''), NOW(),
@@ -716,6 +771,7 @@ async function persistCreatorInsights(
                 Boolean(isOAuth),
                 igUserId || "",
                 avatarUrl,
+                targetWorkspaceId,
             ]
         );
     } catch (e) {
@@ -729,7 +785,7 @@ async function persistCreatorInsights(
  */
 export async function lookupAndSyncInstagramProfile(
     query: QueryFn = pgQuery,
-    params: { token?: string; handle?: string; markConnected?: boolean }
+    params: { token?: string; handle?: string; markConnected?: boolean; workspaceId?: string }
 ): Promise<InstagramInsightsPayload | null> {
     await ensureInstagramColumns(query);
 
@@ -792,11 +848,12 @@ export async function lookupAndSyncInstagramProfile(
         return { ...(existingInsights as InstagramInsightsPayload), igConnected: true };
     }
 
-    // 4. Try Official Meta Graph Business Discovery API
-    const graphData = await fetchViaBusinessDiscovery(cleanHandle);
+    // 4. Try Official Meta Graph Business Discovery API (with explicit rate-limit vs personal-account distinction)
+    const graphOutcome = await fetchViaBusinessDiscoveryDetailed(cleanHandle);
+    const graphData = graphOutcome.data;
 
-    // 5. Fallback to Multi-Agent Public Metadata Scraper
-    const publicData = !graphData ? await fetchViaPublicMetadata(cleanHandle) : null;
+    // 5. Fallback to Multi-Agent Public Metadata Scraper (skip if Meta confirmed rate limit and we're avoiding junk stubs)
+    const publicData = !graphData && graphOutcome.reason !== "rate_limited" ? await fetchViaPublicMetadata(cleanHandle) : null;
 
     // If neither returned data, use targetCreator (matching handle) stats as fallback.
     // NEVER fall back to tokenCreator if handles do not match!
@@ -843,9 +900,15 @@ export async function lookupAndSyncInstagramProfile(
         followersRaw,
         followingCount: followingCount || undefined,
         postsCount: postsCount || undefined,
-        isVerified: Boolean(targetCreator?.isVerified || graphData),
+        isVerified: Boolean(targetCreator?.isVerified || graphData?.isVerified),
         igConnected: isConnected,
         source: graphData ? "business_discovery" : publicData ? "public_metadata" : "database",
+        lookupStatus:
+            graphData || publicData || followersCount > 0
+                ? "ok"
+                : graphOutcome.reason === "not_business_or_not_found"
+                  ? "not_business_or_not_found"
+                  : "rate_limited",
         engagementRatePct,
         avgLikes,
         avgComments,
@@ -862,6 +925,7 @@ export async function lookupAndSyncInstagramProfile(
             cleanHandle,
             insights: mergedPayload,
             isOAuth: isConnected,
+            workspaceId: params.workspaceId,
         });
     }
 

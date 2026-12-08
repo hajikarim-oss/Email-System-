@@ -25,11 +25,16 @@ import {
     SendIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { authHeaders } from "@/lib/api/standaloneMock";
+import { useAppStore } from "@/stores";
 import CreatorDetailDrawer from "./CreatorDetailDrawer";
 
 export default function CreatorsTable() {
+    const { pathname } = useLocation();
+    const currentOrganization = useAppStore((s) => s.currentOrganization);
+    const isNoddMenWorkspace =
+        currentOrganization?.id === "org_nodd_men" || pathname.startsWith("/app/nodd-men");
     const [creators, setCreators] = useState<any[]>([]);
     const [total, setTotal] = useState(0);
     const [page, setPage] = useState(1);
@@ -51,6 +56,8 @@ export default function CreatorsTable() {
     const [intakeStatus, setIntakeStatus] = useState<string>(searchParams.get("intakeStatus") || "all");
     const [channel, setChannel] = useState<string>(searchParams.get("channel") || "all");
     const [source, setSource] = useState<string>(searchParams.get("source") || "all");
+    const [discoveryChannel, setDiscoveryChannel] = useState<string>(searchParams.get("discoveryChannel") || "all");
+    const [emailSource, setEmailSource] = useState<string>(searchParams.get("emailSource") || "all");
     const [sortBy, setSortBy] = useState<string>("default");
     const [reverse, setReverse] = useState(false);
     const [verifiedIndianOnly, setVerifiedIndianOnly] = useState<boolean>(true);
@@ -127,6 +134,8 @@ export default function CreatorsTable() {
                 intakeStatus: intakeStatus === "all" ? "" : intakeStatus,
                 channel: channel === "all" ? "" : channel,
                 source: source === "all" ? "" : source,
+                discoveryChannel: discoveryChannel === "all" ? "" : discoveryChannel,
+                emailSource: emailSource === "all" ? "" : emailSource,
                 sortBy,
                 reverse: reverse ? "true" : "false",
                 verifiedIndianOnly: verifiedIndianOnly ? "true" : "false",
@@ -147,7 +156,7 @@ export default function CreatorsTable() {
         } finally {
             setLoading(false);
         }
-    }, [debouncedSearch, category, subGenre, languageFilter, cityFilter, agencyFilter, brandFilter, tier, intakeStatus, channel, source, sortBy, reverse, verifiedIndianOnly, page, limit]);
+    }, [debouncedSearch, category, subGenre, languageFilter, cityFilter, agencyFilter, brandFilter, tier, intakeStatus, channel, source, discoveryChannel, emailSource, sortBy, reverse, verifiedIndianOnly, page, limit]);
 
     // Fetch Live Brand Suggestions from Contacts DB (15,117+ brands) + Creator DB
     useEffect(() => {
@@ -662,6 +671,30 @@ export default function CreatorsTable() {
                     )}
                 </AnimatePresence>
 
+                {/* Dedicated NODD MEN Isolated Workspace Banner (RLS Enforced) */}
+                {isNoddMenWorkspace && (
+                    <div className="rounded-2xl bg-[#111113] text-white px-5 py-3.5 border border-white/10 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <span className="inline-flex items-center justify-center px-2.5 h-6 rounded-md bg-[#FFE600] text-[#111113] text-[10.5px] font-bold uppercase tracking-wider shrink-0">
+                                NODD MEN
+                            </span>
+                            <div className="min-w-0">
+                                <div className="text-[13px] font-semibold tracking-tight truncate">
+                                    Isolated Skincare &amp; Lifestyle Creator Roster
+                                </div>
+                                <div className="text-[11px] text-zinc-400 truncate">
+                                    PostgreSQL RLS enforced (<code className="text-[#FFE600]">org_nodd_men</code>) · Provenance-tracked original emails · Zero cross-workspace leakage
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] shrink-0">
+                            <span className="px-2.5 py-1 rounded-full bg-white/10 text-zinc-200 font-medium tabular-nums">
+                                {total.toLocaleString()} creators in workspace
+                            </span>
+                        </div>
+                    </div>
+                )}
+
                 {/* Unified Hairline 5-KPI Strip */}
                 <motion.section
                     initial={{ opacity: 0, y: 8 }}
@@ -918,6 +951,38 @@ export default function CreatorsTable() {
                                     );
                                 })}
                             </div>
+
+                            {/* Provenance Filters: Discovery Channel & Original Email Source */}
+                            <select
+                                value={discoveryChannel}
+                                onChange={(e) => {
+                                    setDiscoveryChannel(e.target.value);
+                                    setPage(1);
+                                }}
+                                aria-label="Filter by discovery channel"
+                                className="h-7 px-2 rounded-lg border border-stone-200/90 bg-white text-[11.5px] font-medium text-slate-700 focus:outline-none focus:border-stone-400 cursor-pointer"
+                            >
+                                <option value="all">All Discovery Channels</option>
+                                <option value="brand_tagged">Brand Tagged</option>
+                                <option value="hashtag">Hashtag Reels</option>
+                                <option value="youtube_crosslink">YouTube Cross-Link</option>
+                            </select>
+
+                            <select
+                                value={emailSource}
+                                onChange={(e) => {
+                                    setEmailSource(e.target.value);
+                                    setPage(1);
+                                }}
+                                aria-label="Filter by email source"
+                                className="h-7 px-2 rounded-lg border border-stone-200/90 bg-white text-[11.5px] font-medium text-slate-700 focus:outline-none focus:border-stone-400 cursor-pointer"
+                            >
+                                <option value="all">All Email Sources</option>
+                                <option value="bio_regex">Bio / Captions</option>
+                                <option value="external_link_crawl">Link-in-Bio Crawl</option>
+                                <option value="agency_desk">Agency Desk</option>
+                                <option value="youtube_about">YouTube About</option>
+                            </select>
 
                             <select
                                 value={channel}

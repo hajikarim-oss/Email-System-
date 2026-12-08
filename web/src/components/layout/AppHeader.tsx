@@ -26,6 +26,7 @@ import { OrgSwitcher } from "./OrgSwitcher";
 import { PlanPill } from "./PlanPill";
 import { VersionPill } from "./VersionPill";
 import { CreditsMeter } from "./CreditsMeter";
+import { FinanceSidePanel } from "@/components/app/finance/FinanceSidePanel";
 
 // Pretty labels for path segments. Anything missing falls back to the
 // raw segment with its first letter capitalised.
@@ -37,6 +38,7 @@ const labelMap: Record<string, string> = {
     segments: "Segments",
     categories: "Categories",
     campaigns: "Campaigns",
+    "nodd-men": "NODD MEN",
     analytics: "Analytics",
     crm: "CRM",
     pipelines: "Pipelines",
@@ -165,6 +167,7 @@ export function AppHeader({ onMenu }: { onMenu?: () => void }) {
                 <div className="hidden sm:block h-4 w-px bg-stone-200/90 mx-0.5" />
 
                 <OutboxIndicator />
+                <FinanceSidePanel />
                 <PresenceAvatars />
                 <ConnectionIndicator />
                 <NotificationBell />

@@ -72,6 +72,7 @@ import { handleTallyApi } from "../server/tally/apiHandler";
 import { reconcileSmartleadMailboxes } from "../server/smartleadSync";
 import { syncSentEvents } from "../server/sentEventsSync";
 import creatorsHandler from "./creators";
+import partnerCreatorsHandler from "./v1/partner-creators";
 import brainHandler from "./brain";
 import { handleMcpHttp } from "../server/mcp";
 
@@ -233,6 +234,7 @@ const prefixes: [string, Handler][] = [
     ["/api/v1/campaigns", intelligenceCampaigns],
     ["/campaigns", intelligenceCampaigns],
     ["/v1/campaigns", intelligenceCampaigns],
+    ["/api/v1/external/creators", partnerCreatorsHandler],
     ["/api/creators", creatorsHandler],
     ["/api/v1/creators", creatorsHandler],
     ["/api/creator/intake", creatorsHandler],

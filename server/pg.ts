@@ -108,3 +108,36 @@ export const pgQuery: QueryFn = async <T = Record<string, any>>(sql: string, par
     return clusterQuery<T>(sql, params);
 };
 
+/**
+ * Runs a callback inside a dedicated PostgreSQL transaction with transaction-local
+ * Row-Level Security context (`SET LOCAL app.workspace_id = $1`).
+ * Safe with transaction-level connection pooling because `set_config(..., true)`
+ * is strictly scoped to this transaction and never leaks across pooled clients.
+ */
+export async function withTenantTransaction<T>(
+    workspaceId: string,
+    fn: (txQuery: QueryFn) => Promise<T>
+): Promise<T> {
+    const cleanWs = String(workspaceId || "").trim();
+    if (!cleanWs) {
+        throw new Error("withTenantTransaction requires a non-empty workspaceId");
+    }
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN");
+        await client.query(`SELECT set_config('app.workspace_id', $1, true)`, [cleanWs]);
+        const txQuery: QueryFn = async <R = Record<string, any>>(sql: string, params: unknown[] = []): Promise<R[]> => {
+            const res = await client.query(sql, params);
+            return (res.rows || []) as R[];
+        };
+        const result = await fn(txQuery);
+        await client.query("COMMIT");
+        return result;
+    } catch (err) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+

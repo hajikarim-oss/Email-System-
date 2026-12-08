@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolveToken } from "../../server/auth";
-import { pgQuery } from "../../server/pg";
+import { pgQuery, withTenantTransaction } from "../../server/pg";
 import {
     searchCreators,
     getCreatorFacets,
@@ -49,9 +49,23 @@ function sendJson(res: ServerResponse, status: number, data: any) {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Workspace-Id, X-Organization-Id",
     });
     res.end(JSON.stringify(data));
+}
+
+function resolveRequestWorkspaceId(req: IncomingMessage, url: URL, body?: any): string {
+    const raw = String(
+        req.headers["x-workspace-id"] ||
+        req.headers["x-organization-id"] ||
+        body?.workspaceId ||
+        url.searchParams.get("workspaceId") ||
+        "org_troops_outreach"
+    ).trim();
+    if (!raw || raw === "org_tbm_main" || raw === "team_tbm_main" || raw === "team_troops_outreach") {
+        return "org_troops_outreach";
+    }
+    return raw.startsWith("team_") ? raw.replace(/^team_/, "org_") : raw;
 }
 
 function escapeHtml(str: string): string {
@@ -82,7 +96,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
         res.writeHead(204, {
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization",
+            "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Workspace-Id, X-Organization-Id",
         });
         res.end();
         return;
@@ -207,16 +221,26 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
 
         // 0c. BFS Tree Harvest Queue Endpoints (/api/creators/harvest/status | /daily-progress | /tree | /seed | /expand-next | /tick | /reset)
         if (pathname === "/api/creators/harvest/status" || pathname === "/api/v1/creators/harvest/status") {
-            const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
-            const status = await getHarvestQueueStatus(workspaceId);
+            const workspaceId = resolveRequestWorkspaceId(req, url);
+            const status = await withTenantTransaction(workspaceId, (txQuery) =>
+                getHarvestQueueStatus(workspaceId, txQuery)
+            );
             return sendJson(res, 200, status);
         }
 
         if (pathname === "/api/creators/harvest/daily-progress" || pathname === "/api/v1/creators/harvest/daily-progress") {
-            const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const workspaceId = resolveRequestWorkspaceId(req, url);
             const rangeDays = Math.min(Math.max(Number(url.searchParams.get("days")) || 7, 1), 90);
             const categoryFilter = (url.searchParams.get("category") || "").trim();
             const catParam = [categoryFilter];
+            const isNoddMen = workspaceId === "org_nodd_men";
+            const emailDomainSql = isNoddMen
+                ? `LOWER(COALESCE("senderEmail", '')) LIKE '%nodd%'`
+                : `(LOWER(COALESCE("senderEmail", '')) LIKE '%tbmtroop%' OR LOWER(COALESCE("senderEmail", '')) LIKE '%troop%')`;
+            const eventDomainSql = isNoddMen
+                ? `LOWER(COALESCE("fromEmail", '')) LIKE '%nodd%'`
+                : `(LOWER(COALESCE("fromEmail", '')) LIKE '%tbmtroop%' OR LOWER(COALESCE("fromEmail", '')) LIKE '%troop%')`;
+
             const [
                 status,
                 todayStatsRes,
@@ -232,9 +256,9 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                 emailMsgRes,
                 emailEventRes,
                 formFunnelRes,
-            ] = await Promise.all([
-                getHarvestQueueStatus(workspaceId),
-                pgQuery<any>(`
+            ] = await withTenantTransaction(workspaceId, async (txQuery) => Promise.all([
+                getHarvestQueueStatus(workspaceId, txQuery),
+                txQuery<any>(`
                     SELECT
                         COUNT(*) FILTER (WHERE NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata'))::int AS hydrated_24h,
                         COUNT(*) FILTER (WHERE "createdAt" AT TIME ZONE 'Asia/Kolkata' >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Kolkata'))::int AS new_24h,
@@ -248,7 +272,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     FROM "Creator"
                     WHERE ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
                 `, [categoryFilter, String(rangeDays)]),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         to_char(date_trunc('hour', NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz), 'HH24:00') AS hour_label,
                         date_trunc('hour', NULLIF("instagramInsights"->>'syncedAt', '')::timestamptz) AS hour_ts,
@@ -260,7 +284,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     GROUP BY 1, 2
                     ORDER BY 2 ASC
                 `, catParam),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         COALESCE(NULLIF(TRIM("category"), ''), 'Lifestyle') AS category,
                         COUNT(*)::int AS count,
@@ -272,7 +296,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     ORDER BY 2 DESC
                     LIMIT 16
                 `),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         "id", "handle", "fullName", "avatarUrl", "profileUrl",
                         "followersCount", "followersRaw", "category", "city",
@@ -286,7 +310,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     ORDER BY "updatedAt" DESC NULLS LAST
                     LIMIT 14
                 `, catParam),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         "seedHandle",
                         COUNT(*)::int AS total,
@@ -300,7 +324,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     ORDER BY MAX("updatedAt") DESC
                     LIMIT 12
                 `).catch(() => []),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         COUNT(*)::int AS total_all,
                         COUNT(*) FILTER (WHERE "indiaSignal" = true)::int AS verified_indian,
@@ -316,7 +340,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     FROM "Creator"
                     WHERE ($1 = '' OR LOWER(COALESCE("category", '')) = LOWER($1))
                 `, catParam),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         CASE
                             WHEN "followersCount" >= 1000000 THEN 'Mega (1M+)'
@@ -333,7 +357,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     GROUP BY 1
                     ORDER BY MIN("followersCount") ASC
                 `, catParam).catch(() => []),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         TRIM("city") AS city,
                         COUNT(*)::int AS count,
@@ -345,7 +369,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     ORDER BY 2 DESC
                     LIMIT 10
                 `, catParam).catch(() => []),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         TRIM(lang) AS language,
                         COUNT(*)::int AS count
@@ -355,7 +379,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     ORDER BY 2 DESC
                     LIMIT 10
                 `).catch(() => []),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         TRIM("agencyName") AS agency,
                         COUNT(*)::int AS count
@@ -365,7 +389,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     ORDER BY 2 DESC
                     LIMIT 8
                 `).catch(() => []),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         COUNT(*) FILTER (WHERE LOWER(COALESCE("direction", 'outbound')) IN ('outbound', 'sent') AND "createdAt" >= NOW() - INTERVAL '24 hours')::int AS sent_24h,
                         COUNT(*) FILTER (WHERE LOWER(COALESCE("direction", 'outbound')) IN ('outbound', 'sent') AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS sent_range,
@@ -375,10 +399,9 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                         COUNT(*) FILTER (WHERE "replied" = true AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS replied_range,
                         COUNT(*) FILTER (WHERE LOWER(COALESCE("direction", 'outbound')) IN ('outbound', 'sent'))::int AS sent_lifetime
                     FROM "EmailMessage"
-                    WHERE LOWER(COALESCE("senderEmail", '')) LIKE '%tbmtroop%'
-                       OR LOWER(COALESCE("senderEmail", '')) LIKE '%troop%'
+                    WHERE ${emailDomainSql}
                 `, [String(rangeDays)]).catch(() => []),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) = 'sent' AND ("createdAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS ev_sent_24h,
                         COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) = 'sent' AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS ev_sent_range,
@@ -390,10 +413,9 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                         COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%repl%' AND ("createdAt" AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int AS ev_replied_24h,
                         COUNT(DISTINCT COALESCE("leadId", "id")) FILTER (WHERE LOWER(COALESCE("eventType", '')) LIKE '%repl%' AND "createdAt" >= NOW() - ($1 || ' days')::interval)::int AS ev_replied_range
                     FROM "EmailEvent"
-                    WHERE LOWER(COALESCE("fromEmail", '')) LIKE '%tbmtroop%'
-                       OR LOWER(COALESCE("fromEmail", '')) LIKE '%troop%'
+                    WHERE ${eventDomainSql}
                 `, [String(rangeDays)]).catch(() => []),
-                pgQuery<any>(`
+                txQuery<any>(`
                     SELECT
                         COUNT(*) FILTER (WHERE "status" = 'INVITATION_SENT')::int AS invites_sent,
                         COUNT(*) FILTER (WHERE "status" IN ('FORM_OPENED', 'PARTIALLY_FILLED', 'COMPLETED') OR "openedAt" IS NOT NULL)::int AS form_opened,
@@ -408,7 +430,7 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                     FROM "CreatorCampaignEnrollment"
                     WHERE COALESCE("workspaceId", 'org_troops_outreach') = $2
                 `, [String(rangeDays), workspaceId]).catch(() => []),
-            ]);
+            ]));
 
             const t = (Array.isArray(todayStatsRes) ? todayStatsRes[0] : (todayStatsRes as any)?.rows?.[0]) || {};
             const dbt = (Array.isArray(dbTotalsRes) ? dbTotalsRes[0] : (dbTotalsRes as any)?.rows?.[0]) || {};
@@ -503,62 +525,76 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
         }
 
         if (pathname === "/api/creators/harvest/tree" || pathname === "/api/v1/creators/harvest/tree") {
-            const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const workspaceId = resolveRequestWorkspaceId(req, url);
             const seedHandle = url.searchParams.get("seedHandle") || undefined;
             const limit = Math.min(Math.max(Number(url.searchParams.get("limit")) || 500, 1), 2000);
             const proto = (req.headers["x-forwarded-proto"] as string) || (req.headers.host?.includes("localhost") ? "http" : "https");
             const appOrigin = `${proto}://${req.headers.host || "tbmoutreach.tech"}`;
-            const tree = await getHarvestTreeView({ workspaceId, seedHandle, limit, appOrigin });
+            const tree = await withTenantTransaction(workspaceId, (txQuery) =>
+                getHarvestTreeView({ workspaceId, seedHandle, limit, appOrigin, query: txQuery })
+            );
             return sendJson(res, 200, tree);
         }
 
         if ((pathname === "/api/creators/harvest/seed" || pathname === "/api/v1/creators/harvest/seed") && method === "POST") {
             const body = await parseBody(req);
-            const workspaceId = body.workspaceId || url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const workspaceId = resolveRequestWorkspaceId(req, url, body);
             const seedInput = String(body.seed || body.handle || body.url || "").trim();
             if (!seedInput) {
                 return sendJson(res, 400, { error: "seed_required", message: "Provide an Instagram @handle or Profile URL to seed the tree." });
             }
-            const resSeed = await enqueueSeedAndLookalikes(seedInput, {
-                workspaceId,
-                targetCategory: body.category && body.category !== "all" ? body.category : undefined,
-                depth: typeof body.depth === "number" ? body.depth : 1,
-                limit: Number(body.limit) || 55,
+            const { resSeed, status } = await withTenantTransaction(workspaceId, async (txQuery) => {
+                const resSeed = await enqueueSeedAndLookalikes(seedInput, {
+                    workspaceId,
+                    targetCategory: body.category && body.category !== "all" ? body.category : undefined,
+                    depth: typeof body.depth === "number" ? body.depth : 1,
+                    limit: Number(body.limit) || 55,
+                    query: txQuery,
+                });
+                const status = await getHarvestQueueStatus(workspaceId, txQuery);
+                return { resSeed, status };
             });
-            const status = await getHarvestQueueStatus(workspaceId);
             return sendJson(res, 200, { status: "ok", ...resSeed, queue: status });
         }
 
         if ((pathname === "/api/creators/harvest/expand-next" || pathname === "/api/v1/creators/harvest/expand-next") && method === "POST") {
             const body = await parseBody(req);
-            const workspaceId = body.workspaceId || url.searchParams.get("workspaceId") || "org_troops_outreach";
-            const expRes = await autoExpandNextSeedInTree({
-                workspaceId,
-                category: body.category && body.category !== "all" ? body.category : undefined,
+            const workspaceId = resolveRequestWorkspaceId(req, url, body);
+            const { expRes, status } = await withTenantTransaction(workspaceId, async (txQuery) => {
+                const expRes = await autoExpandNextSeedInTree({
+                    workspaceId,
+                    category: body.category && body.category !== "all" ? body.category : undefined,
+                    query: txQuery,
+                });
+                const status = await getHarvestQueueStatus(workspaceId, txQuery);
+                return { expRes, status };
             });
-            const status = await getHarvestQueueStatus(workspaceId);
             return sendJson(res, 200, { status: "ok", ...expRes, queue: status });
         }
 
         if ((pathname === "/api/creators/harvest/tick" || pathname === "/api/v1/creators/harvest/tick") && method === "POST") {
             const body = await parseBody(req);
-            const workspaceId = body.workspaceId || url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const workspaceId = resolveRequestWorkspaceId(req, url, body);
             const proto = (req.headers["x-forwarded-proto"] as string) || (req.headers.host?.includes("localhost") ? "http" : "https");
             const appOrigin = `${proto}://${req.headers.host || "tbmoutreach.tech"}`;
-            const tickRes = await processHarvestQueueBatch({
-                workspaceId,
-                batchSize: Math.min(Math.max(Number(body.batchSize) || 4, 1), 6),
-                seedHandle: body.seedHandle ? String(body.seedHandle) : undefined,
-                appOrigin,
+            const { tickRes, status } = await withTenantTransaction(workspaceId, async (txQuery) => {
+                const tickRes = await processHarvestQueueBatch({
+                    workspaceId,
+                    batchSize: Math.min(Math.max(Number(body.batchSize) || 4, 1), 6),
+                    seedHandle: body.seedHandle ? String(body.seedHandle) : undefined,
+                    appOrigin,
+                    query: txQuery,
+                });
+                const status = await getHarvestQueueStatus(workspaceId, txQuery);
+                return { tickRes, status };
             });
-            const status = await getHarvestQueueStatus(workspaceId);
             return sendJson(res, 200, { status: "ok", ...tickRes, queue: status });
         }
 
         if ((pathname === "/api/creators/harvest/reset" || pathname === "/api/v1/creators/harvest/reset") && method === "POST") {
             const body = await parseBody(req);
-            const workspaceId = body.workspaceId || url.searchParams.get("workspaceId") || "org_troops_outreach";
-            const status = await resetHarvestQueue(workspaceId);
+            const workspaceId = resolveRequestWorkspaceId(req, url, body);
+            const status = await withTenantTransaction(workspaceId, (txQuery) => resetHarvestQueue(workspaceId, txQuery));
             return sendJson(res, 200, { status: "ok", queue: status });
         }
 
@@ -570,45 +606,58 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
             return sendJson(res, 200, { status: "ok", queue: status });
         }
 
-        // 1. Facets Endpoint
+        // 1. Facets Endpoint (RLS-scoped transaction)
         if (pathname === "/api/creators/facets" || pathname === "/api/v1/creators/facets") {
-            const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
-            const facets = await getCreatorFacets(undefined, workspaceId);
+            const workspaceId = resolveRequestWorkspaceId(req, url);
+            const facets = await withTenantTransaction(workspaceId, (txQuery) =>
+                getCreatorFacets(txQuery, workspaceId)
+            );
             return sendJson(res, 200, facets);
         }
 
-        // 2. Templates Endpoints
+        // 2. Templates Endpoints (RLS-scoped transaction)
         if (pathname === "/api/creators/templates" || pathname === "/api/v1/creators/templates") {
-            const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const workspaceId = resolveRequestWorkspaceId(req, url);
             if (method === "GET") {
-                const templates = await getCreatorTemplates(undefined, workspaceId);
+                const templates = await withTenantTransaction(workspaceId, (txQuery) =>
+                    getCreatorTemplates(txQuery, workspaceId)
+                );
                 return sendJson(res, 200, templates);
             }
             if (method === "POST") {
                 const body = await parseBody(req);
-                const saved = await saveCreatorTemplate(undefined, { ...body, workspaceId });
+                const ws = resolveRequestWorkspaceId(req, url, body);
+                const saved = await withTenantTransaction(ws, (txQuery) =>
+                    saveCreatorTemplate(txQuery, { ...body, workspaceId: ws })
+                );
                 return sendJson(res, 200, saved);
             }
         }
 
         if ((pathname.startsWith("/api/creators/templates/") || pathname.startsWith("/api/v1/creators/templates/")) && method === "DELETE") {
             const id = pathname.split("/").pop();
+            const workspaceId = resolveRequestWorkspaceId(req, url);
             if (id) {
-                await deleteCreatorTemplate(undefined, id);
+                await withTenantTransaction(workspaceId, (txQuery) => deleteCreatorTemplate(txQuery, id));
                 return sendJson(res, 200, { success: true });
             }
         }
 
-        // 2b. Native Creator Campaigns Endpoints (/api/creators/campaigns)
+        // 2b. Native Creator Campaigns Endpoints (/api/creators/campaigns, RLS-scoped)
         if (pathname === "/api/creators/campaigns" || pathname === "/api/v1/creators/campaigns") {
-            const workspaceId = url.searchParams.get("workspaceId") || "org_troops_outreach";
+            const workspaceId = resolveRequestWorkspaceId(req, url);
             if (method === "GET") {
-                const campaigns = await listCreatorCampaigns(undefined, workspaceId);
+                const campaigns = await withTenantTransaction(workspaceId, (txQuery) =>
+                    listCreatorCampaigns(txQuery, workspaceId)
+                );
                 return sendJson(res, 200, campaigns);
             }
             if (method === "POST") {
                 const body = await parseBody(req);
-                const campaign = await createCreatorCampaign(undefined, { ...body, workspaceId });
+                const ws = resolveRequestWorkspaceId(req, url, body);
+                const campaign = await withTenantTransaction(ws, (txQuery) =>
+                    createCreatorCampaign(txQuery, { ...body, workspaceId: ws })
+                );
                 return sendJson(res, 201, campaign);
             }
         }
@@ -989,17 +1038,21 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
 
         if ((pathname.startsWith("/api/creators/") || pathname.startsWith("/api/v1/creators/")) && pathname.split("/").length === 4) {
             const id = pathname.split("/").pop();
+            const workspaceId = resolveRequestWorkspaceId(req, url);
             if (id && id !== "facets" && id !== "templates" && id !== "scout") {
-                const creator = await getCreatorById(undefined, id);
+                const creator = await withTenantTransaction(workspaceId, (txQuery) =>
+                    getCreatorById(txQuery, id)
+                );
                 if (!creator) return sendJson(res, 404, { error: "Creator not found" });
                 return sendJson(res, 200, creator);
             }
         }
 
-        // 5. Search / List Creators
+        // 5. Search / List Creators (RLS-scoped transaction)
         if (pathname === "/api/creators" || pathname === "/api/v1/creators") {
+            const workspaceId = resolveRequestWorkspaceId(req, url);
             const params = {
-                workspaceId: url.searchParams.get("workspaceId") || "org_troops_outreach",
+                workspaceId,
                 search: url.searchParams.get("search") || url.searchParams.get("query") || "",
                 category: url.searchParams.get("category") || "",
                 subGenre: url.searchParams.get("subGenre") || "",
@@ -1017,9 +1070,13 @@ export default async function creatorsHandler(req: IncomingMessage, res: ServerR
                 offset: parseInt(url.searchParams.get("offset") || "0", 10),
                 autoScoutIfEmpty: url.searchParams.get("autoScout") !== "false",
                 verifiedIndianOnly: url.searchParams.get("verifiedIndianOnly") === "true",
+                discoveryChannel: url.searchParams.get("discoveryChannel") || "",
+                emailSource: url.searchParams.get("emailSource") || "",
             };
 
-            const result = await searchCreators(undefined, params);
+            const result = await withTenantTransaction(workspaceId, (txQuery) =>
+                searchCreators(txQuery, params)
+            );
             return sendJson(res, 200, result);
         }
 

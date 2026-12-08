@@ -160,6 +160,7 @@ const sections: NavSection[] = [
             { title: "Campaigns", requires: "subscription", url: "/app/campaigns", icon: MegaphoneIcon, indicator: "campaigns", advisorSurface: "campaigns", permission: "VIEW_CAMPAIGNS", permissionLabel: "View campaigns" },
             { title: "Apollo Contacts", requires: "subscription", url: "/app/contacts", icon: UsersIcon, indicator: "contacts", advisorSurface: "contacts", permission: "VIEW_CONTACTS", permissionLabel: "View contacts" },
             { title: "Creators", requires: "subscription", url: "/app/creators", icon: SparklesIcon, indicator: "contacts", permission: "VIEW_CONTACTS", permissionLabel: "View creators", rolesAllowed: "troops_master" },
+            { title: "NODD MEN", requires: "subscription", url: "/app/nodd-men", icon: ShieldCheckIcon, permission: "VIEW_CONTACTS", permissionLabel: "View NODD MEN creators", rolesAllowed: "troops_master" },
             { title: "Forms", requires: "subscription", url: "/app/forms", icon: ClipboardListIcon, permission: "VIEW_CONTACTS", permissionLabel: "View contacts", rolesAllowed: "manage" },
             { title: "Analytics", requires: "subscription", url: "/app/analytics", icon: BarChart3Icon, indicator: "analytics", permission: "VIEW_ANALYTICS", permissionLabel: "View analytics" },
             { title: "Deliverability", requires: "subscription", url: "/app/deliverability", icon: ShieldCheckIcon, advisorSurface: "deliverability", permission: "VIEW_ANALYTICS", permissionLabel: "View analytics", rolesAllowed: "manage" },

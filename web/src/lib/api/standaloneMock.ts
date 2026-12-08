@@ -2,12 +2,29 @@ import type { AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } fr
 import { buildCategories, buildSegments, type CategoryCount } from "../../../../server/segments";
 import getToken from "../helper/getToken";
 
-// Helper to attach real bearer authorization to server queries
+// Helper to attach real bearer authorization + active workspace tenant header to server queries
 export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
     const token = getToken();
     const headers: Record<string, string> = { ...extra };
     if (token?.access_token) {
         headers["Authorization"] = `Bearer ${token.access_token}`;
+    }
+    if (!headers["X-Workspace-Id"] && typeof window !== "undefined") {
+        // Dedicated /app/nodd-men section always routes strictly to org_nodd_men (PostgreSQL RLS isolated)
+        if (window.location?.pathname?.startsWith("/app/nodd-men")) {
+            headers["X-Workspace-Id"] = "org_nodd_men";
+        } else {
+            try {
+                const raw = window.localStorage.getItem("warmbly-storage");
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const orgId = parsed?.state?.currentOrganization?.id;
+                    if (typeof orgId === "string" && orgId.trim()) {
+                        headers["X-Workspace-Id"] = orgId.trim();
+                    }
+                }
+            } catch {}
+        }
     }
     return headers;
 }

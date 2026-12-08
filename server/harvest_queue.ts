@@ -17,6 +17,13 @@ let queueSchemaReady = false;
 export async function ensureHarvestQueueSchema(query: QueryFn = pgQuery): Promise<void> {
     if (queueSchemaReady) return;
     try {
+        // Fast path: if tables already exist, skip DDL (avoids "permission denied for schema public" on restricted DB roles)
+        const exists = await query(`SELECT 1 FROM "CreatorHarvestQueue" LIMIT 1`).then(() => true).catch(() => false);
+        if (exists) {
+            queueSchemaReady = true;
+            return;
+        }
+
         await query(`CREATE EXTENSION IF NOT EXISTS pg_trgm;`).catch(() => {});
 
         await query(`
@@ -207,7 +214,7 @@ export async function autoExpandNextSeedInTree(
          FROM "Creator"
          WHERE "workspaceId" = $1
            AND "indiaSignal" = true
-           AND "followersCount" BETWEEN 50000 AND 3000000
+           AND "followersCount" BETWEEN 10000 AND 3000000
            ${catClause}
            AND NOT EXISTS (
                SELECT 1 FROM "CreatorExpandedSeed" s
@@ -317,23 +324,54 @@ export async function processHarvestQueueBatch(
                     return { outcome: "failed" as const };
                 }
 
-                const ig = res.instagramInsights || {};
-                const followers = Number(res.followersCount || 0);
-                const isBrandOrForeign = Boolean(ig.isBrandOrStoreAccount || ig.isIndianCreator === false);
-                const outOfFollowerRange = followers > 0 && (followers < minFollowers || followers > maxFollowers);
-
-                if (isBrandOrForeign) {
+                // Rate-limited Meta lookup: NEVER falsely skip — return row to PENDING so it retries cleanly once quota resets!
+                if (res.intakeStatus === "RATE_LIMITED_RETRY") {
                     await query(
-                        `UPDATE "CreatorHarvestQueue" SET "status" = 'SKIPPED_BRAND_OR_FOREIGN', "followersCount" = $2, "updatedAt" = NOW() WHERE "id" = $1`,
-                        [item.id, followers]
+                        `UPDATE "CreatorHarvestQueue"
+                         SET "status" = 'PENDING', "errorMsg" = 'meta_rate_limited_retry', "updatedAt" = NOW()
+                         WHERE "id" = $1`,
+                        [item.id]
+                    ).catch(() => {});
+                    return { outcome: "failed" as const };
+                }
+
+                // Confirmed Personal / Private / Non-Business IG account (Meta subcode 2207013): tag distinctly!
+                if (res.intakeStatus === "SKIPPED_PERSONAL_OR_PRIVATE") {
+                    await query(
+                        `UPDATE "CreatorHarvestQueue"
+                         SET "status" = 'SKIPPED_PERSONAL_OR_PRIVATE', "followersCount" = 0, "updatedAt" = NOW()
+                         WHERE "id" = $1`,
+                        [item.id]
                     ).catch(() => {});
                     return { outcome: "skipped" as const };
                 }
 
-                if (outOfFollowerRange) {
+                const ig = res.instagramInsights || {};
+                const followers = Number(res.followersCount || 0);
+                const isBrandOrForeign = Boolean(
+                    ig.isBrandOrStoreAccount ||
+                    ig.isIndianCreator === false ||
+                    res.indiaSignal === false
+                );
+                // Strictly reject out-of-range accounts (personal/private & rate-limited already handled cleanly above!)
+                const outOfFollowerRange = followers < minFollowers || followers > maxFollowers;
+
+                if (isBrandOrForeign || outOfFollowerRange) {
+                    const skipStatus = isBrandOrForeign ? "SKIPPED_BRAND_OR_FOREIGN" : "SKIPPED_FOLLOWER_GATE";
+                    // Purge freshly auto-stored junk row from "Creator" so DB stays 100% pure verified Indian creators
+                    // (keeps SKIPPED row in CreatorHarvestQueue so we never waste a Meta call on this handle again!)
+                    if (res.id) {
+                        await query(
+                            `DELETE FROM "Creator"
+                             WHERE "id" = $1
+                               AND "intakeStatus" = 'SCRAPED_BASELINE'
+                               AND "createdAt" > NOW() - INTERVAL '5 minutes'`,
+                            [res.id]
+                        ).catch(() => {});
+                    }
                     await query(
-                        `UPDATE "CreatorHarvestQueue" SET "status" = 'SKIPPED_FOLLOWER_GATE', "followersCount" = $2, "updatedAt" = NOW() WHERE "id" = $1`,
-                        [item.id, followers]
+                        `UPDATE "CreatorHarvestQueue" SET "status" = $2, "followersCount" = $3, "updatedAt" = NOW() WHERE "id" = $1`,
+                        [item.id, skipStatus, followers]
                     ).catch(() => {});
                     return { outcome: "skipped" as const };
                 }

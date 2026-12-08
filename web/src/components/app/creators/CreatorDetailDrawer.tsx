@@ -206,7 +206,21 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                                 </a>
                                 <span>•</span>
                                 <span className="font-semibold text-slate-800 dark:text-zinc-200">
-                                    {igData?.followersRaw || creator.followersRaw || (creator.followersCount ? `${(creator.followersCount / 1000).toFixed(1)}K` : "–")} followers
+                                    {(() => {
+                                        const isYt = creator.platform === "youtube" || (creator.profileUrl || "").includes("youtube.com");
+                                        const rawCount = Number(creator.followersCount || 0);
+                                        const formatted =
+                                            (!isYt && igData?.followersRaw) ||
+                                            creator.followersRaw ||
+                                            (rawCount >= 1_000_000
+                                                ? `${(rawCount / 1_000_000).toFixed(1)}M`
+                                                : rawCount >= 1_000
+                                                  ? `${(rawCount / 1_000).toFixed(1)}K`
+                                                  : rawCount > 0
+                                                    ? String(rawCount)
+                                                    : "–");
+                                        return `${formatted} ${isYt ? "subscribers" : "followers"}`;
+                                    })()}
                                 </span>
                             </div>
                         </div>
@@ -322,15 +336,24 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                                                 Instagram Graph Intelligence
                                             </span>
                                             <span className="text-[10px] text-slate-500 dark:text-zinc-400">
-                                                {isLinked ? "Verified via Creator OAuth Token" : "Fetched via Meta Graph & Profile Discovery"}
+                                                {creator.platform === "youtube" || (creator.profileUrl || "").includes("youtube.com")
+                                                    ? "YouTube-discovered creator — no Instagram handle linked"
+                                                    : isLinked
+                                                      ? "Verified via Creator OAuth Token"
+                                                      : "Fetched via Meta Graph & Profile Discovery"}
                                             </span>
                                         </div>
                                     </div>
                                     <button
                                         type="button"
                                         onClick={handleSyncIg}
-                                        disabled={syncingIg}
-                                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-black text-white dark:bg-white dark:text-slate-900 font-semibold text-[11px] transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 shadow-xs"
+                                        disabled={syncingIg || creator.platform === "youtube" || (creator.profileUrl || "").includes("youtube.com")}
+                                        title={
+                                            creator.platform === "youtube" || (creator.profileUrl || "").includes("youtube.com")
+                                                ? "Instagram sync disabled for YouTube-only creators without a linked Instagram handle"
+                                                : "Re-sync Instagram Graph stats"
+                                        }
+                                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-black text-white dark:bg-white dark:text-slate-900 font-semibold text-[11px] transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5 shadow-xs"
                                     >
                                         <RefreshCwIcon className={`w-3 h-3 ${syncingIg ? "animate-spin" : ""}`} />
                                         <span>{syncingIg ? "Refreshing…" : "Re-sync"}</span>
@@ -1022,7 +1045,11 @@ export default function CreatorDetailDrawer({ creator, onClose, onUpdate }: Crea
                             className="h-9 px-4 rounded-lg bg-slate-900 hover:bg-black text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer"
                         >
                             <ExternalLinkIcon className="w-3.5 h-3.5" />
-                            <span>Open Instagram Profile</span>
+                            <span>
+                                {creator.platform === "youtube" || (creator.profileUrl || "").includes("youtube.com")
+                                    ? "Open YouTube Channel"
+                                    : "Open Instagram Profile"}
+                            </span>
                         </a>
                     )}
                 </div>

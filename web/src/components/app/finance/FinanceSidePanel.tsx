@@ -106,38 +106,38 @@ export function FinanceSidePanel() {
 
     return (
         <>
-            {/* Ambient Floating Tally Status Pill (Right Edge) */}
-            <div className="fixed bottom-5 right-5 z-40 flex items-center gap-2">
-                <button
-                    onClick={() => setIsOpen(!isOpen)}
-                    title="Open Tally Prime Sync Inspector"
-                    className="flex items-center gap-2 px-3 py-1.5 bg-[#18181B] hover:bg-stone-900 text-white rounded-full text-[12px] font-medium shadow-lg border border-slate-700/80 transition-all hover:scale-[1.02] cursor-pointer"
-                >
-                    <span className="relative flex h-2 w-2">
-                        {isHealthy ? (
-                            <>
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                            </>
-                        ) : isDegraded ? (
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-                        ) : (
-                            <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
-                        )}
-                    </span>
-                    <span className="text-slate-200">
-                        {isHealthy ? "Tally Synced" : isDegraded ? "Tally Degraded" : "Tally Offline"}
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                        {statusData.minutesSinceLastSync === 0 ? "just now" : `${statusData.minutesSinceLastSync}m ago`}
-                    </span>
-                    {statusData.backlog.unreconciledDiscrepancies > 0 && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-semibold border border-amber-500/40">
-                            {statusData.backlog.unreconciledDiscrepancies}
-                        </span>
+            {/* Inline Top-Bar Tally Status Pill (moved out of bottom-right so it never blocks table pagination) */}
+            <button
+                type="button"
+                onClick={() => setIsOpen(!isOpen)}
+                title={`Open Tally Prime Sync Inspector (${
+                    statusData.minutesSinceLastSync === 0
+                        ? "synced just now"
+                        : `last sync ${statusData.minutesSinceLastSync}m ago`
+                })`}
+                className="hidden xl:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-stone-200/90 bg-white hover:bg-[#FAF9F5] hover:border-stone-300 text-slate-700 text-[11.5px] font-medium transition-colors cursor-pointer shrink-0"
+            >
+                <span className="relative flex h-2 w-2 shrink-0">
+                    {isHealthy ? (
+                        <>
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                        </>
+                    ) : isDegraded ? (
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                    ) : (
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
                     )}
-                </button>
-            </div>
+                </span>
+                <span className="whitespace-nowrap">
+                    {isHealthy ? "Tally Synced" : isDegraded ? "Tally Degraded" : "Tally Offline"}
+                </span>
+                {statusData.backlog.unreconciledDiscrepancies > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                        {statusData.backlog.unreconciledDiscrepancies}
+                    </span>
+                )}
+            </button>
 
             {/* Slide-over Drawer Panel */}
             {isOpen && (

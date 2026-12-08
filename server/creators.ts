@@ -22,6 +22,8 @@ export interface CreatorSearchParams {
     offset?: number;
     autoScoutIfEmpty?: boolean;
     verifiedIndianOnly?: boolean;
+    discoveryChannel?: string;
+    emailSource?: string;
 }
 
 export async function searchCreators(query: QueryFn = pgQuery, params: CreatorSearchParams) {
@@ -30,9 +32,21 @@ export async function searchCreators(query: QueryFn = pgQuery, params: CreatorSe
     const limit = Math.min(Math.max(params.limit || 50, 1), 200);
     const offset = Math.max(params.offset || 0, 0);
 
-    const conditions: string[] = [`"workspaceId" = $1`];
+    const conditions: string[] = [`"workspaceId" = $1`, `"archivedAt" IS NULL`];
     const values: any[] = [workspaceId];
     let pIdx = 2;
+
+    if (params.discoveryChannel && params.discoveryChannel !== "all" && params.discoveryChannel.trim() !== "") {
+        conditions.push(`"discoveryChannel" = $${pIdx}`);
+        values.push(params.discoveryChannel.trim());
+        pIdx++;
+    }
+
+    if (params.emailSource && params.emailSource !== "all" && params.emailSource.trim() !== "") {
+        conditions.push(`"emailSource" = $${pIdx}`);
+        values.push(params.emailSource.trim());
+        pIdx++;
+    }
 
     if (params.search && params.search.trim()) {
         const rawSearch = params.search.trim();
@@ -317,7 +331,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
                 count(*) FILTER (WHERE "intakeStatus" = 'COMPLETED' OR "intakeCompletionPct" >= 80)::int as "enriched",
                 count(*) FILTER (WHERE "lastContactedAt" IS NOT NULL OR "activeCampaignId" IS NOT NULL OR "intakeStatus" IN ('INVITATION_SENT', 'SENT', 'FORM_OPENED', 'VIEWED', 'PARTIALLY_FILLED', 'COMPLETED'))::int as "contacted"
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true
             GROUP BY 1
             ORDER BY count DESC
         `, [workspaceId]),
@@ -333,14 +347,14 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
                 END as tier,
                 count(*)::int as count
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true
             GROUP BY 1
         `, [workspaceId]),
 
         query<{ status: string; count: number }>(`
             SELECT "intakeStatus" as status, count(*)::int as count
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true
             GROUP BY 1
         `, [workspaceId]),
 
@@ -356,7 +370,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
                 count(*) FILTER (WHERE "discoveryKeyword" LIKE 'referral:%' OR "discoveryKeyword" IN ('direct_submission', 'organic_referral'))::int as new_signups_count,
                 count(*) FILTER (WHERE "igConnected" = true OR ("instagramInsights" IS NOT NULL AND "instagramInsights" <> '{}'::jsonb))::int as insights_ready_count
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true
         `, [workspaceId]),
 
         query<any>(`
@@ -364,7 +378,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
                    "primaryEmail", "whatsappNumber", "phone", "intakeStatus", "intakeCompletionPct",
                    "intakeToken", "discoveryKeyword", "lastIntakeActivityAt", "updatedAt"
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true
               AND ("intakeStatus" = 'COMPLETED' OR "intakeCompletionPct" >= 80 OR "intakeStatus" IN ('FORM_OPENED', 'PARTIALLY_FILLED') OR "discoveryKeyword" LIKE 'referral:%')
             ORDER BY COALESCE("lastIntakeActivityAt", "updatedAt") DESC
             LIMIT 25
@@ -373,7 +387,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
         query<{ brand: string; count: number }>(`
             SELECT "brandAffinity" as brand, count(*)::int as count
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true AND "brandAffinity" IS NOT NULL AND "brandAffinity" <> ''
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true AND "brandAffinity" IS NOT NULL AND "brandAffinity" <> ''
             GROUP BY 1
             ORDER BY count DESC
             LIMIT 30
@@ -382,7 +396,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
         query<{ subGenre: string; count: number }>(`
             SELECT sg as "subGenre", count(*)::int as count
             FROM "Creator", unnest(COALESCE("subGenres", ARRAY[]::text[])) as sg
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true AND sg IS NOT NULL AND trim(sg) <> ''
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true AND sg IS NOT NULL AND trim(sg) <> ''
             GROUP BY 1
             ORDER BY count DESC
             LIMIT 80
@@ -391,7 +405,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
         query<{ language: string; count: number }>(`
             SELECT lg as "language", count(*)::int as count
             FROM "Creator", unnest(COALESCE("languages", ARRAY[]::text[])) as lg
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true AND lg IS NOT NULL AND trim(lg) <> ''
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true AND lg IS NOT NULL AND trim(lg) <> ''
             GROUP BY 1
             ORDER BY count DESC
             LIMIT 30
@@ -400,7 +414,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
         query<{ city: string; count: number }>(`
             SELECT "city", count(*)::int as count
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true AND "city" IS NOT NULL AND trim("city") <> ''
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true AND "city" IS NOT NULL AND trim("city") <> ''
             GROUP BY 1
             ORDER BY count DESC
             LIMIT 40
@@ -409,7 +423,7 @@ export async function getCreatorFacets(query: QueryFn = pgQuery, workspaceId = "
         query<{ agency: string; count: number }>(`
             SELECT "agencyName" as agency, count(*)::int as count
             FROM "Creator"
-            WHERE "workspaceId" = $1 AND "indiaSignal" = true
+            WHERE "workspaceId" = $1 AND "archivedAt" IS NULL AND "indiaSignal" = true
               AND "agencyName" IS NOT NULL AND trim("agencyName") <> ''
               AND lower("agencyName") NOT IN ('gmail talent', 'yahoo talent', 'outlook talent', 'hotmail talent', 'icloud talent')
             GROUP BY 1
@@ -570,12 +584,13 @@ export async function saveCreatorIntake(query: QueryFn = pgQuery, token: string,
         const newId = `cr_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
         const primaryCat = Array.isArray(data.subGenres) && data.subGenres[0] ? data.subGenres[0] : (data.category || "General");
 
+        const targetWorkspaceId = String(data.workspaceId || "org_troops_outreach").trim() || "org_troops_outreach";
         const inserted = await query<any>(`
             INSERT INTO "Creator" (
                 "id", "workspaceId", "handle", "platform", "fullName", "profileUrl", 
                 "primaryEmail", "category", "intakeToken", "intakeStatus", "intakeCompletionPct", "createdAt", "updatedAt"
             ) VALUES (
-                $1, 'org_troops_outreach', $2, 'instagram', $3, $4, 
+                $1, $8, $2, 'instagram', $3, $4, 
                 $5, $6, $7, 'COMPLETED', 100, NOW(), NOW()
             )
             ON CONFLICT ("handle", "workspaceId") DO UPDATE SET "updatedAt" = NOW()
@@ -587,7 +602,8 @@ export async function saveCreatorIntake(query: QueryFn = pgQuery, token: string,
             data.profileUrl || `https://www.instagram.com/${cleanHandle}/`,
             cleanEmail,
             primaryCat,
-            genToken
+            genToken,
+            targetWorkspaceId,
         ]).catch(() => null);
 
         if (inserted?.[0]) {

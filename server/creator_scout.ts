@@ -32,6 +32,14 @@ const EXCLUDE_EMAIL_DOMAINS = [
     "wixpress.com",
     "cloudflare.com",
     "linktr.ee",
+    "linktw.in",
+    "beacons.ai",
+    "bio.link",
+    "linkin.bio",
+    "taplink.cc",
+    "campsite.bio",
+    "wishlink.com",
+    "stan.store",
 ];
 
 // Directory of Top Indian Influencer & Talent Management Agencies (maps @handle or keyword in bio -> verified agency desk)
@@ -2539,9 +2547,57 @@ export async function scoutAndAutoStoreCreator(
             ? null
             : await fetchWebProfileInfo(cleanHandle);
 
-    // Lock 3 (Early Follower Gate Exit): If minFollowers / maxFollowers gate is set (e.g. 5K - 50M in Tree Harvester)
-    // and profile is outside that range, exit immediately BEFORE spending Linktree, 2nd Meta @agency, Serper, or OpenAI gpt-4o-mini credits!
+    // Lock 3a (Zero-Follower / Rate-Limited / Personal Account Early Exit):
+    // Never burn YouTube API, Linktree, OpenAI gpt-4o-mini, or DB UPSERT on an unresolved 0-follower handle!
     const earlyFollowers = Number(graphOrOg?.followersCount || webProf?.followersCount || 0);
+    if (earlyFollowers === 0 && opts.minFollowers && opts.minFollowers > 0) {
+        const isRateLimited = graphOrOg?.lookupStatus === "rate_limited";
+        return {
+            id: existing?.id || `skip_${cleanHandle}`,
+            handle: `@${cleanHandle}`,
+            fullName: graphOrOg?.fullName || webProf?.fullName || `@${cleanHandle}`,
+            profileUrl: `https://www.instagram.com/${cleanHandle}/`,
+            category: opts.category || "Creator",
+            brandAffinity: null,
+            followersCount: 0,
+            followersRaw: "",
+            followingCount: null,
+            postsCount: null,
+            publicBio: "",
+            primaryEmail: null,
+            agencyEmail: null,
+            agencyName: null,
+            managementType: "self",
+            phone: null,
+            whatsappNumber: null,
+            externalUrl: null,
+            sampleReelUrl: null,
+            isVerified: false,
+            city: null,
+            state: null,
+            engagementRatePct: 0,
+            avgLikes: 0,
+            avgComments: 0,
+            avgReelViews: 0,
+            viralityRatio: 0,
+            scoutFitScore: 0,
+            intakeToken: existing?.intakeToken || "",
+            intakeStatus: isRateLimited ? "RATE_LIMITED_RETRY" : "SKIPPED_PERSONAL_OR_PRIVATE",
+            intakeCompletionPct: 0,
+            formLink: "",
+            igConnected: false,
+            instagramInsights: {
+                ...(graphOrOg || {}),
+                lookupStatus: graphOrOg?.lookupStatus || (isRateLimited ? "rate_limited" : "not_business_or_not_found"),
+                isIndianCreator: true,
+                isBrandOrStoreAccount: false,
+            },
+            isNewInDb: false,
+        };
+    }
+
+    // Lock 3b (Early Follower Gate Exit): If minFollowers / maxFollowers gate is set (e.g. 5K - 50M in Tree Harvester)
+    // and profile is outside that range, exit immediately BEFORE spending Linktree, 2nd Meta @agency, Serper, or OpenAI gpt-4o-mini credits!
     if (
         earlyFollowers > 0 &&
         ((opts.minFollowers && earlyFollowers < opts.minFollowers) ||
@@ -2738,7 +2794,7 @@ export async function scoutAndAutoStoreCreator(
         graphOrOg?.engagementRatePct ??
         (followersCount > 0 && avgLikes > 0
             ? Number((((avgLikes + avgComments) / followersCount) * 100).toFixed(2))
-            : 3.2);
+            : 0);
 
     const viralityRatio =
         followersCount > 0 && avgReelViews > 0
@@ -3525,8 +3581,31 @@ export async function discoverCandidateCreatorsFast(
     };
 }
 
-export function getActiveLookalikeProvider(): "hikerapi" | "rapidapi" | "socialcrawl" | "none" {
-    if (process.env.HIKERAPI_TOKEN?.trim()) return "hikerapi";
+function getHikerApiToken(): string {
+    const direct = process.env.HIKERAPI_TOKEN?.trim();
+    if (direct) return direct;
+    try {
+        const envText = fs.readFileSync(path.resolve(process.cwd(), ".env"), "utf8");
+        return envText.match(/^\s*HIKERAPI_TOKEN\s*=\s*(.+)\s*$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") || "";
+    } catch {
+        return "";
+    }
+}
+
+function getScrapeCreatorsKey(): string {
+    const direct = process.env.SCRAPECREATORS_API_KEY?.trim();
+    if (direct) return direct;
+    try {
+        const envText = fs.readFileSync(path.resolve(process.cwd(), ".env"), "utf8");
+        return envText.match(/^\s*SCRAPECREATORS_API_KEY\s*=\s*(.+)\s*$/m)?.[1]?.trim().replace(/^["']|["']$/g, "") || "";
+    } catch {
+        return "";
+    }
+}
+
+export function getActiveLookalikeProvider(): "hikerapi" | "scrapecreators" | "rapidapi" | "socialcrawl" | "none" {
+    if (getHikerApiToken()) return "hikerapi";
+    if (getScrapeCreatorsKey()) return "scrapecreators";
     if (process.env.RAPIDAPI_KEY?.trim()) return "rapidapi";
     if (getSocialCrawlKey()) return "socialcrawl";
     return "none";
@@ -3557,7 +3636,7 @@ export async function discoverSimilarLookalikeHandles(
     const candidateUrls: string[] = [];
 
     // 1. Cheapest Option: HikerAPI (/v1/user/chaining)
-    const hikerKey = process.env.HIKERAPI_TOKEN?.trim();
+    const hikerKey = getHikerApiToken();
     if (hikerKey) {
         try {
             const uRes = await fetch(`https://api.hikerapi.com/v1/user/by/username?username=${encodeURIComponent(cleanSeed)}`, {
@@ -3591,6 +3670,104 @@ export async function discoverSimilarLookalikeHandles(
                             return { seedHandle: `@${cleanSeed}`, provider: "hikerapi", lookalikes, candidateUrls };
                         }
                     }
+                }
+            }
+        } catch {}
+    }
+
+    // 1b. ScrapeCreators (/v1/instagram/profile related_profiles + co-mentioned creators + /v1/instagram/search/popular)
+    const scCreatorsKey = getScrapeCreatorsKey();
+    if (scCreatorsKey) {
+        try {
+            const seenSc = new Set<string>([cleanSeed]);
+            const pRes = await fetch(
+                `https://api.scrapecreators.com/v1/instagram/profile?handle=${encodeURIComponent(cleanSeed)}`,
+                {
+                    headers: { "x-api-key": scCreatorsKey },
+                    signal: AbortSignal.timeout(18000),
+                }
+            );
+            if (pRes.ok) {
+                const pJson = (await pRes.json()) as any;
+                const user = pJson?.data?.user || pJson?.user || pJson;
+                const relEdges: any[] = user?.edge_related_profiles?.edges || [];
+                for (const edge of relEdges) {
+                    const node = edge?.node || edge;
+                    const username = String(node?.username || "").toLowerCase().trim();
+                    if (!username || seenSc.has(username)) continue;
+                    seenSc.add(username);
+                    lookalikes.push({
+                        handle: `@${username}`,
+                        fullName: node?.full_name || username,
+                        isVerified: Boolean(node?.is_verified),
+                        avatarUrl: node?.profile_pic_url || undefined,
+                    });
+                    candidateUrls.push(`@${username}`);
+                    if (candidateUrls.length >= limit) break;
+                }
+                // Also extract @mentions & tagged co-creators from the seed's bio & 12 recent posts/Reels
+                const mediaEdges: any[] = user?.edge_owner_to_timeline_media?.edges || [];
+                const textParts: string[] = [String(user?.biography || "")];
+                for (const me of mediaEdges) {
+                    const node = me?.node || {};
+                    const capEdges: any[] = node?.edge_media_to_caption?.edges || [];
+                    for (const ce of capEdges) textParts.push(String(ce?.node?.text || ""));
+                    for (const te of node?.edge_media_to_tagged_user?.edges || []) {
+                        const tu = String(te?.node?.user?.username || "").toLowerCase().trim();
+                        if (tu && !seenSc.has(tu) && candidateUrls.length < limit) {
+                            seenSc.add(tu);
+                            lookalikes.push({
+                                handle: `@${tu}`,
+                                fullName: te?.node?.user?.full_name || tu,
+                                isVerified: Boolean(te?.node?.user?.is_verified),
+                                avatarUrl: te?.node?.user?.profile_pic_url || undefined,
+                            });
+                            candidateUrls.push(`@${tu}`);
+                        }
+                    }
+                }
+                for (const m of textParts.join(" ").matchAll(/@([a-zA-Z0-9._]{3,30})/g)) {
+                    const u = m[1].toLowerCase().replace(/^\.+|\.+$/g, "");
+                    if (!u || seenSc.has(u) || /^\d+$/.test(u) || u.endsWith(".com") || u.endsWith(".in")) continue;
+                    seenSc.add(u);
+                    lookalikes.push({ handle: `@${u}`, fullName: u, isVerified: false });
+                    candidateUrls.push(`@${u}`);
+                    if (candidateUrls.length >= limit) break;
+                }
+                // If profile mentions yielded < 10 handles (ScrapeCreators edge_related_profiles is often empty),
+                // supplement with /v1/instagram/search/popular using the seed's category/niche (+1 credit -> 12+ clean Indian creators!)
+                if (candidateUrls.length < 10) {
+                    const catRaw = String(user?.category_name || user?.biography || cleanSeed)
+                        .replace(/[^a-zA-Z\s]/g, " ")
+                        .trim()
+                        .split(/\s+/)
+                        .filter((w) => w.length >= 4 && !["creator", "digital", "video", "blogger", "public", "figure", "india", "indian"].includes(w.toLowerCase()))
+                        .slice(0, 2)
+                        .join(" ");
+                    const popQ = `indian ${catRaw || "creator"}`.trim();
+                    try {
+                        const popRes = await fetch(
+                            `https://api.scrapecreators.com/v1/instagram/search/popular?query=${encodeURIComponent(popQ)}`,
+                            {
+                                headers: { "x-api-key": scCreatorsKey },
+                                signal: AbortSignal.timeout(15000),
+                            }
+                        );
+                        if (popRes.ok) {
+                            const popText = await popRes.text();
+                            for (const m of popText.matchAll(/"username"\s*:\s*"([a-zA-Z0-9._]{3,30})"/g)) {
+                                const u = m[1].toLowerCase().replace(/^\.+|\.+$/g, "");
+                                if (!u || seenSc.has(u) || /^\d+$/.test(u) || u === "instagram" || u === "creators") continue;
+                                seenSc.add(u);
+                                lookalikes.push({ handle: `@${u}`, fullName: u, isVerified: false });
+                                candidateUrls.push(`@${u}`);
+                                if (candidateUrls.length >= limit) break;
+                            }
+                        }
+                    } catch {}
+                }
+                if (candidateUrls.length > 0) {
+                    return { seedHandle: `@${cleanSeed}`, provider: "scrapecreators", lookalikes, candidateUrls };
                 }
             }
         } catch {}

@@ -103,6 +103,7 @@ import CashFlowPage from './app/app/finance/cashflow/page';
 import DashboardNotFound from './app/app/not-found';
 import NotFound from './app/not-found';
 import CreatorsLayout from './app/app/creators/layout';
+import NoddMenLayout from './app/app/nodd-men/layout';
 import CreatorsPage from './app/app/creators/page';
 import CreatorSearchPage from './app/app/creators/search/page';
 import CreatorTemplatesPage from './app/app/creators/templates/page';
@@ -385,6 +386,35 @@ const router = createBrowserRouter([
             ],
           },
           {
+            path: "nodd-men",
+            element: <TroopsMasterOnly><NoddMenLayout /></TroopsMasterOnly>,
+            children: [
+              { index: true, element: <CreatorsPage /> },
+              { path: "dashboard", element: <CreatorDashboardPage /> },
+              {
+                path: "campaigns",
+                children: [
+                  { index: true, element: <CreatorCampaignsPage /> },
+                  {
+                    path: ":id",
+                    element: <CampaignLayout />,
+                    children: [
+                      { index: true, element: <CampaignPreview /> },
+                      { path: "leads", element: <CampaignLeads /> },
+                      { path: "preferences", element: <CampaignPreferences /> },
+                      { path: "schedule", element: <CampaignSchedule /> },
+                      { path: "steps", element: <CampaignSteps /> },
+                      { path: "template", element: <CampaignTemplatePage /> },
+                    ],
+                  },
+                ],
+              },
+              { path: "inbox", element: <CreatorUniboxPage /> },
+              { path: "inbox/:scope", element: <CreatorUniboxPage /> },
+              { path: "inbox/:scope/:threadId", element: <CreatorUniboxPage /> },
+            ],
+          },
+          {
             path: "forms",
             element: <ManagerOnly><Outlet /></ManagerOnly>,
             children: [
@@ -592,7 +622,7 @@ createRoot(rootEl).render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <Toaster />
-      {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
+      {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />}
     </QueryClientProvider>
   </StrictMode>,
 )
