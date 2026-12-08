@@ -50,7 +50,16 @@ function readEnvVar(primaryKey: string, aliases: string[] = []): string {
 export async function ensureInstagramColumns(query: QueryFn = pgQuery) {
     if (columnsEnsured) return;
     try {
-        await query(`
+        // Pure SELECT check first so non-owner DB roles (tbm_app) inside RLS transactions NEVER abort the tx with ALTER TABLE!
+        const cols = await query<{ column_name: string }>(
+            `SELECT column_name FROM information_schema.columns
+             WHERE table_name = 'Creator' AND column_name IN ('instagramInsights', 'igConnected', 'igUserId', 'igLastSyncedAt')`
+        );
+        if (cols.length >= 4) {
+            columnsEnsured = true;
+            return;
+        }
+        await pgQuery(`
             ALTER TABLE "Creator"
             ADD COLUMN IF NOT EXISTS "instagramInsights" JSONB DEFAULT '{}'::jsonb,
             ADD COLUMN IF NOT EXISTS "igConnected" BOOLEAN DEFAULT false,

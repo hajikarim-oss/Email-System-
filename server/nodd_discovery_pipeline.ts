@@ -93,6 +93,7 @@ export interface HydratedProfile {
     isBusinessAccount?: boolean;
     businessCategoryName?: string;
     recentCaptions: string[];
+    latestThumbnails?: string[];
     sampleReelUrl?: string;
 }
 
@@ -420,6 +421,10 @@ export async function hydrateProfilesCookieFree(
             .slice(0, 12)
             .map((p: any) => String(p?.caption || "").trim())
             .filter(Boolean);
+        const latestThumbnails = posts
+            .slice(0, 4)
+            .map((p: any) => String(p?.displayUrl || p?.thumbnailSrc || "").trim())
+            .filter(Boolean);
         return {
             platformHandle,
             platformUserId: item?.id ? String(item.id) : undefined,
@@ -435,6 +440,7 @@ export async function hydrateProfilesCookieFree(
             isBusinessAccount: typeof item?.isBusinessAccount === "boolean" ? item.isBusinessAccount : undefined,
             businessCategoryName: item?.businessCategoryName ? String(item.businessCategoryName) : undefined,
             recentCaptions,
+            latestThumbnails,
             sampleReelUrl: posts[0]?.url || undefined,
         };
     };
