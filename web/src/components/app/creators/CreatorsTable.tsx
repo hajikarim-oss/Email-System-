@@ -671,30 +671,6 @@ export default function CreatorsTable() {
                     )}
                 </AnimatePresence>
 
-                {/* Dedicated NODD MEN Isolated Workspace Banner (RLS Enforced) */}
-                {isNoddMenWorkspace && (
-                    <div className="rounded-2xl bg-[#111113] text-white px-5 py-3.5 border border-white/10 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <span className="inline-flex items-center justify-center px-2.5 h-6 rounded-md bg-[#FFE600] text-[#111113] text-[10.5px] font-bold uppercase tracking-wider shrink-0">
-                                NODD MEN
-                            </span>
-                            <div className="min-w-0">
-                                <div className="text-[13px] font-semibold tracking-tight truncate">
-                                    Isolated Skincare &amp; Lifestyle Creator Roster
-                                </div>
-                                <div className="text-[11px] text-zinc-400 truncate">
-                                    PostgreSQL RLS enforced (<code className="text-[#FFE600]">org_nodd_men</code>) · Provenance-tracked original emails · Zero cross-workspace leakage
-                                </div>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2 text-[11px] shrink-0">
-                            <span className="px-2.5 py-1 rounded-full bg-white/10 text-zinc-200 font-medium tabular-nums">
-                                {total.toLocaleString()} creators in workspace
-                            </span>
-                        </div>
-                    </div>
-                )}
-
                 {/* Unified Hairline 5-KPI Strip */}
                 <motion.section
                     initial={{ opacity: 0, y: 8 }}
