@@ -491,6 +491,7 @@ export function sanitizeEmail(raw: string): string {
     return String(raw || "")
         .trim()
         .toLowerCase()
+        .replace(/^(?:e-?mail|mail|contact|collab|business|pr)[:\-_]+/i, "")
         .replace(/^[-_.'":;,\s]+/, "")
         .replace(/[-_.'":;,\s]+$/, "");
 }

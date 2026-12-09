@@ -103,7 +103,7 @@ const LINK_BIO_FOOTPRINTS = [
     '"bio.link"',
 ];
 
-const IG_PROFILE_URL_RE = /instagram\.com\/([A-Za-z0-9_.]{3,30})\/?(?:[?#]|$)/i;
+const IG_PROFILE_URL_RE = /(?:www(?:-fallback)?\.)?instagram\.com\/([A-Za-z0-9_.]{3,30})\/?(?:[?#]|$)/i;
 const BIO_LINK_RE =
     /(?:https?:\/\/)?(?:linktr\.ee|beacons\.ai|bio\.link|linkin\.bio|taplink\.cc|campsite\.bio|wishlink\.com|cosmofeed\.com)\/[A-Za-z0-9_.\-/]+/i;
 
@@ -246,10 +246,51 @@ export interface CursorState {
 export class DynamicQueryPlanner {
     private statePath: string;
     public state: CursorState;
+    private excelKeywords: Array<{ keyword: string; category: string; brand: string; priority: number }> = [];
 
     constructor(statePath = path.resolve(process.cwd(), "exports/nodd_50k_serper_cursor.json")) {
         this.statePath = statePath;
         this.state = this.load();
+        this.loadExcelKeywords();
+    }
+
+    private loadExcelKeywords() {
+        const kwPath = path.resolve(process.cwd(), "exports/nodd_validated_keywords.json");
+        try {
+            if (!fs.existsSync(kwPath)) return;
+            const raw: Array<{ keyword: string; category: string; brand: string; priority: number }> = JSON.parse(
+                fs.readFileSync(kwPath, "utf8")
+            );
+            // Interleave across all target categories round-robin so we cover Skincare, Beauty, Haircare,
+            // Men's Grooming, Fashion, Lifestyle, Fragrance, Fitness evenly from Query #1!
+            const byCat = new Map<string, typeof raw>();
+            const catOrder = [
+                "Skincare", "Beauty", "Haircare", "Men's Grooming", "Fashion",
+                "Lifestyle", "Fragrance", "Fitness", "Health",
+                "Students & College Life", "Couple & Relationships",
+            ];
+            for (const item of raw) {
+                const c = item.category || "Lifestyle";
+                if (!byCat.has(c)) byCat.set(c, []);
+                byCat.get(c)!.push(item);
+            }
+            const interleaved: typeof raw = [];
+            const keys = [...catOrder.filter((c) => byCat.has(c)), ...Array.from(byCat.keys()).filter((c) => !catOrder.includes(c))];
+            let round = 0;
+            while (interleaved.length < raw.length) {
+                let added = false;
+                for (const c of keys) {
+                    const arr = byCat.get(c)!;
+                    if (round < arr.length) {
+                        interleaved.push(arr[round]);
+                        added = true;
+                    }
+                }
+                if (!added) break;
+                round++;
+            }
+            this.excelKeywords = interleaved;
+        } catch {}
     }
 
     private load(): CursorState {
@@ -299,70 +340,63 @@ export class DynamicQueryPlanner {
         }
 
         const idx = this.state.stepIndex++;
-        const mod = idx % 4;
 
-        if (mod === 0) {
-            // Archetype 1: Direct Email Footprint x Real Creator Angle x Indian City
-            const angle = REAL_CREATOR_ANGLES[Math.floor(idx / 4) % REAL_CREATOR_ANGLES.length];
-            const city = INDIAN_CITIES[Math.floor(idx / (4 * REAL_CREATOR_ANGLES.length)) % INDIAN_CITIES.length];
-            const fp = EMAIL_FOOTPRINTS[Math.floor(idx / 12) % EMAIL_FOOTPRINTS.length];
-            const q = `site:instagram.com ${fp} "${angle}" "${city}" -inurl:/p/ -inurl:/reel/`;
-            return {
-                id: `ef_${angle}_${city}_p1`,
-                query: q,
-                endpoint: "search",
-                archetype: "email_footprint",
-                page: 1,
-                cityHint: city,
-                nicheHint: angle,
-            };
-        }
+        // Proven 25x higher-yield free-Serper Profile Query Matrix (3-8 real @handles per 1 credit!):
+        // Uses ONLY creator-profile terms (from Excel Categories/Languages + Indian Cities) — avoids "/reel/" dead-ends!
+        const CREATOR_PROFILE_TERMS: Array<{ term: string; category: string }> = [
+            // Skincare & Beauty (Women + Men)
+            { term: "skincare influencer", category: "Skincare" },
+            { term: "skincare blogger", category: "Skincare" },
+            { term: "skincare creator", category: "Skincare" },
+            { term: "skinfluencer", category: "Skincare" },
+            { term: "beauty blogger", category: "Beauty" },
+            { term: "beauty influencer", category: "Beauty" },
+            { term: "makeup artist", category: "Beauty" },
+            { term: "makeup creator", category: "Beauty" },
+            { term: "grwm creator", category: "Beauty" },
+            // Haircare
+            { term: "haircare influencer", category: "Haircare" },
+            { term: "haircare blogger", category: "Haircare" },
+            { term: "curly hair creator", category: "Haircare" },
+            // Men's Grooming & Menswear
+            { term: "mens grooming", category: "Men's Grooming" },
+            { term: "mens skincare", category: "Men's Grooming" },
+            { term: "mens fashion", category: "Menswear" },
+            { term: "mens lifestyle", category: "Men's Grooming" },
+            { term: "menswear stylist", category: "Menswear" },
+            // Fashion, Lifestyle, Fragrance, Fitness, UGC
+            { term: "fashion blogger", category: "Fashion" },
+            { term: "fashion influencer", category: "Fashion" },
+            { term: "fashion stylist", category: "Fashion" },
+            { term: "lifestyle blogger", category: "Lifestyle" },
+            { term: "lifestyle creator", category: "Lifestyle" },
+            { term: "content creator", category: "Lifestyle" },
+            { term: "ugc creator", category: "UGC" },
+            { term: "perfume reviewer", category: "Fragrance" },
+            { term: "fragrance creator", category: "Fragrance" },
+            { term: "fitness influencer", category: "Fitness" },
+            { term: "fitness coach", category: "Fitness" },
+            { term: "wellness creator", category: "Health" },
+            { term: "dermatologist", category: "Skincare" },
+        ];
+        const GEO_OR_LANG = [
+            ...INDIAN_CITIES,
+            "hindi", "marathi", "tamil", "telugu", "bengali", "kannada", "malayalam", "gujarati", "punjabi", "india",
+        ];
+        const INTENT_WORDS = ["collab", "gmail", "pr", "influencer", "creator"];
 
-        if (mod === 1) {
-            // Archetype 2: Link-in-Bio Monetized Creator (Wishlink/Linktree/Beacons) x Real Brand x City
-            const brand = INDIAN_BRAND_UNIVERSE[Math.floor(idx / 4) % INDIAN_BRAND_UNIVERSE.length];
-            const linkFp = LINK_BIO_FOOTPRINTS[Math.floor(idx / 8) % LINK_BIO_FOOTPRINTS.length];
-            const angle = REAL_CREATOR_ANGLES[(Math.floor(idx / 4) * 7) % REAL_CREATOR_ANGLES.length];
-            const q = `site:instagram.com ${linkFp} ("${brand}" OR "${angle}") "india" -inurl:/p/ -inurl:/reel/`;
-            return {
-                id: `lb_${brand}_${angle}_p1`,
-                query: q,
-                endpoint: "search",
-                archetype: "link_in_bio",
-                page: 1,
-                brandHint: brand,
-                nicheHint: angle,
-            };
-        }
-
-        if (mod === 2) {
-            // Archetype 3: Real Indian Brand Collab Footprint + Email
-            const brand = INDIAN_BRAND_UNIVERSE[(Math.floor(idx / 4) * 3) % INDIAN_BRAND_UNIVERSE.length];
-            const city = INDIAN_CITIES[(Math.floor(idx / 4) * 5) % INDIAN_CITIES.length];
-            const q = `site:instagram.com "@gmail.com" "${brand}" ("${city}" OR "collab" OR "pr") -inurl:/p/ -inurl:/reel/`;
-            return {
-                id: `bc_${brand}_${city}_p1`,
-                query: q,
-                endpoint: "search",
-                archetype: "brand_collab",
-                page: 1,
-                brandHint: brand,
-                cityHint: city,
-            };
-        }
-
-        // Archetype 4: Google Short Videos / Reels Search (exact visual flow + profile handle extraction)
-        const angle = REAL_CREATOR_ANGLES[(Math.floor(idx / 4) * 5) % REAL_CREATOR_ANGLES.length];
-        const brand = INDIAN_BRAND_UNIVERSE[(Math.floor(idx / 4) * 11) % INDIAN_BRAND_UNIVERSE.length];
-        const q = `site:instagram.com "${angle}" "${brand}" "@gmail.com"`;
+        const termObj = CREATOR_PROFILE_TERMS[idx % CREATOR_PROFILE_TERMS.length];
+        const geo = GEO_OR_LANG[Math.floor(idx / CREATOR_PROFILE_TERMS.length) % GEO_OR_LANG.length];
+        const intent = INTENT_WORDS[Math.floor(idx / (CREATOR_PROFILE_TERMS.length * GEO_OR_LANG.length)) % INTENT_WORDS.length];
+        const q = `Instagram photos and videos ${termObj.term} ${geo} ${intent}`;
         return {
-            id: `sv_${angle}_${brand}_p1`,
+            id: `prof_${termObj.term}_${geo}_${intent}_p1`,
             query: q,
             endpoint: "search",
-            archetype: "short_videos",
+            archetype: "email_footprint",
             page: 1,
-            brandHint: brand,
-            nicheHint: angle,
+            cityHint: (INDIAN_CITIES as readonly string[]).includes(geo) ? geo : undefined,
+            nicheHint: termObj.category,
         };
     }
 

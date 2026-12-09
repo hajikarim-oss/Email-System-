@@ -400,7 +400,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
             try {
                 await slApiCall(`/campaigns/${smartleadId}/settings`, "POST", {
                     stop_lead_settings: "REPLY_TO_AN_EMAIL",
-                    track_settings: ["DONT_TRACK_LINK_CLICK"],
+                    track_settings: [],
                 }, apiKey);
             } catch { }
 

@@ -45,6 +45,7 @@ const TARGET_CREATORS = Number(process.argv.find((a) => a.startsWith("--target="
 const MODE = process.argv.find((a) => a.startsWith("--mode="))?.split("=")[1] || "dry-run";
 const QUERY_BUDGET = Number(process.argv.find((a) => a.startsWith("--queries="))?.split("=")[1] || 40);
 const HYDRATE_LIMIT = Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] || 120);
+const NO_REFILL = process.argv.includes("--no-refill");
 
 const BRAND_BIO_RE =
     /\b(official account|official page|official instagram|shop now|shop our|available on nykaa|available on amazon|dm to order|order via dm|free shipping|pan india delivery|worldwide shipping|india.?s #1|cruelty[\s-]?free|dermatologically tested|paraben[\s-]?free|skincare brand|haircare brand|beauty brand|grooming brand|customer care|store locator|book an appointment|skin clinic|derma clinic|beauty salon|wholesale|manufacturer|pvt\.?\s*ltd|private limited)\b/i;
@@ -188,20 +189,20 @@ async function runSerperFillWave(rotator: SerperKeyRotator, planner: DynamicQuer
 async function runMetaHydrationWave(maxHandles: number) {
     const pool = getMetaTokenPool();
     const tokenCount = Math.max(1, pool.length);
-    const hourlyCap = tokenCount * 188; // Proactive safety margin below 200/hr/token
+    const hourlyCap = tokenCount * 185; // Full 2-token speed while VPS creator-8k-harvester is paused (~370/hr = ~8,640/day)
 
     if (pool.length === 0) {
         console.log("[Hydrate] No Meta Graph tokens configured (IG_ACCESS_TOKEN / IG_BUSINESS_ACCOUNT_ID).");
         return { processed: 0, admitted: 0, rateLimited: 0 };
     }
 
-    // Prioritize queued handles that ALREADY have a snippetEmail (`hasEmail = true` first = maximum ROI per Meta call!)
+    // Prioritize queued handles that ALREADY have a snippetEmail, then fresh Serper handles, before old 4-sheet leftovers
     const queueRows = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
         tx<any>(
             `SELECT "id", "handle", "seedHandle", "targetCategory", "errorMsg"
              FROM "CreatorHarvestQueue"
              WHERE "workspaceId" = $1 AND "status" IN ('PENDING', 'RATE_LIMITED_RETRY')
-             ORDER BY ("hasEmail" = true) DESC, "createdAt" ASC
+             ORDER BY ("hasEmail" = true) DESC, ("seedHandle" LIKE 'serper:%') DESC, "createdAt" ASC
              LIMIT $2`,
             [NODD_MEN_WORKSPACE_ID, maxHandles]
         )
@@ -270,6 +271,10 @@ async function runMetaHydrationWave(maxHandles: number) {
                     [qRow.id]
                 )
             );
+            if (rateLimited >= 5) {
+                console.log(`[Hydrate] Hit 5 consecutive Meta Graph rate-limits — stopping wave early to let token cooldown clear.`);
+                break;
+            }
             continue;
         }
 
@@ -329,15 +334,8 @@ async function runMetaHydrationWave(maxHandles: number) {
                   ? sanitizeEmail(hint.snippetEmail)
                   : null;
 
-        if (!finalEmail || existingEmails.has(finalEmail)) {
-            await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
-                tx(
-                    `UPDATE "CreatorHarvestQueue" SET "status" = 'SKIPPED_NO_EMAIL', "followersCount" = $1, "hasEmail" = false, "updatedAt" = NOW() WHERE "id" = $2`,
-                    [followers, qRow.id]
-                )
-            );
-            continue;
-        }
+        // If email is a duplicate of another creator already in org_nodd_men, treat email as null so we don't duplicate emails
+        const uniqueEmail = finalEmail && !existingEmails.has(finalEmail) ? finalEmail : null;
 
         const ind = evaluateStrictIndianResidency(
             {
@@ -359,7 +357,7 @@ async function runMetaHydrationWave(maxHandles: number) {
                 discoveryChannel: "brand_tagged",
                 sourceTag: hint.brandHint || hint.nicheHint || "india",
             },
-            finalEmail
+            uniqueEmail
         );
 
         if (["foreign_script", "foreign_email_tld", "foreign_phone", "foreign_location"].includes(ind.reason)) {
@@ -372,7 +370,7 @@ async function runMetaHydrationWave(maxHandles: number) {
             continue;
         }
 
-        existingEmails.add(finalEmail);
+        if (uniqueEmail) existingEmails.add(uniqueEmail);
         const loc = inferCityFromText(`${bio} ${fullName} ${hint.cityHint || ""}`);
         const cat = inferCategoryFromText(`${bio} ${fullName} ${hint.nicheHint || ""}`, "Lifestyle");
         const atHandle = `@${handle}`;
@@ -394,13 +392,13 @@ async function runMetaHydrationWave(maxHandles: number) {
                     $9, $10, $11, $12,
                     $13, $14::text[], $15, $16, $17,
                     $18, true, $19,
-                    $20, 'SCRAPED_BASELINE', 55,
+                    $20, 'SCRAPED_BASELINE', $25,
                     $21, 'brand_tagged', $22, $23,
                     $24::jsonb, 'NODD 50K Serper+Meta+Linktree', NOW(), NOW()
                  )
                  ON CONFLICT ("workspaceId", "handle") DO UPDATE SET
-                    "primaryEmail" = EXCLUDED."primaryEmail",
-                    "emailSource" = EXCLUDED."emailSource",
+                    "primaryEmail" = COALESCE("Creator"."primaryEmail", EXCLUDED."primaryEmail"),
+                    "emailSource" = COALESCE("Creator"."emailSource", EXCLUDED."emailSource"),
                     "followersCount" = GREATEST(COALESCE("Creator"."followersCount", 0), EXCLUDED."followersCount"),
                     "publicBio" = COALESCE(NULLIF(EXCLUDED."publicBio", ''), "Creator"."publicBio"),
                     "archivedAt" = NULL,
@@ -412,7 +410,7 @@ async function runMetaHydrationWave(maxHandles: number) {
                     fullName,
                     `https://www.instagram.com/${handle}/`,
                     graphRes.profilePictureUrl || null,
-                    finalEmail,
+                    uniqueEmail,
                     contacts.phone || hint.snippetPhone || null,
                     followers,
                     Number(graphRes.followingCount || 0),
@@ -426,7 +424,7 @@ async function runMetaHydrationWave(maxHandles: number) {
                     Boolean(graphRes.isVerified),
                     graphRes.recentMedia?.[0]?.permalink || null,
                     `tok_${crypto.randomBytes(10).toString("hex")}`,
-                    contacts.emailSource || "bio_regex",
+                    uniqueEmail ? (contacts.emailSource || "bio_regex") : null,
                     batchId,
                     atHandle,
                     JSON.stringify({
@@ -434,13 +432,14 @@ async function runMetaHydrationWave(maxHandles: number) {
                         source: "nodd_50k_serper_meta_linktree",
                         archetype: hint.archetype || "serper",
                     }),
+                    uniqueEmail ? 55 : 35,
                 ]
             );
             await tx(
                 `UPDATE "CreatorHarvestQueue"
-                 SET "status" = 'ADMITTED', "followersCount" = $1, "hasEmail" = true, "updatedAt" = NOW()
+                 SET "status" = $3, "followersCount" = $1, "hasEmail" = $4, "updatedAt" = NOW()
                  WHERE "id" = $2`,
-                [followers, qRow.id]
+                [followers, qRow.id, uniqueEmail ? "ADMITTED" : "ADMITTED_NO_EMAIL", Boolean(uniqueEmail)]
             );
         });
         admitted++;
@@ -502,12 +501,20 @@ async function main() {
                 console.log(`[50K Engine] TARGET REACHED: ${cur.activeCreators}/${TARGET_CREATORS}!`);
                 break;
             }
-            if (cur.pendingQueue < 400 && rotator.activeCount() > 0) {
-                await runSerperFillWave(rotator, planner, 25);
+            if (!NO_REFILL && cur.pendingQueue < 250 && rotator.activeCount() > 0) {
+                // Cautious credit guard: only spend 15 Serper credits per refill wave (never burn all 7,500 at once!)
+                await runSerperFillWave(rotator, planner, 15);
             }
-            const hRes = await runMetaHydrationWave(50);
+            if (NO_REFILL && cur.pendingQueue === 0 && cur.retryQueue === 0) {
+                console.log(`[50K Engine] Drain complete (--no-refill)! Live org_nodd_men valid-email count: ${cur.activeCreators}`);
+                break;
+            }
+            const hRes = await runMetaHydrationWave(60);
             console.log(`[50K Engine] Cycle complete: active=${cur.activeCreators}/${TARGET_CREATORS}, hydrated=${hRes.processed}, admitted=+${hRes.admitted}`);
-            if (hRes.processed === 0) {
+            if (hRes.rateLimited >= 5) {
+                console.log("[50K Engine] Meta Graph tokens in cooldown — sleeping 5 minutes before next cycle...");
+                await new Promise((r) => setTimeout(r, 5 * 60_000));
+            } else if (hRes.processed === 0) {
                 console.log("[50K Engine] Sleeping 60s before next cycle...");
                 await new Promise((r) => setTimeout(r, 60_000));
             }

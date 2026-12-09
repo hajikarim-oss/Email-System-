@@ -349,6 +349,27 @@ export async function recordSmartleadEvent(payload: Record<string, any>): Promis
 
         await advanceLead(lead, eventType, payload, email, now);
 
+        // Keep Campaign aggregate counters in sync on every freshly persisted event
+        const campColMap: Record<string, string> = {
+            sent: '"sentCount"',
+            opened: '"openCount"',
+            clicked: '"clickCount"',
+            replied: '"replyCount"',
+            bounced: '"bounceCount"',
+        };
+        const campCol = campColMap[eventType];
+        if (campCol) {
+            await pgQuery(
+                `UPDATE "Campaign" c
+                 SET ${campCol} = COALESCE(c.${campCol}, 0) + 1,
+                     "countersUpdatedAt" = NOW(),
+                     "updatedAt" = NOW()
+                 FROM "Lead" l
+                 WHERE l.id = $1 AND c.id = l."campaignId"`,
+                [lead.id],
+            ).catch((err: any) => console.warn("[smartleadWebhook] Campaign counter sync warning:", err?.message));
+        }
+
         // DQ-02: Direct reply attachment to originating DraftGeneration row
         if (eventType === "replied" && inserted[0]?.id) {
             const rawBody = (payload.reply_message && (payload.reply_message.text || payload.reply_message.html)) || payload.reply_body || payload.preview_text || "";
