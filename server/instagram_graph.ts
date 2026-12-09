@@ -95,6 +95,8 @@ export interface InstagramInsightsPayload {
     avgComments?: number;
     avgReelViews?: number;
     reach28d?: number;
+    views28d?: number;
+    accountsEngaged28d?: number;
     impressions28d?: number;
     profileViews28d?: number;
     topCities?: { label: string; pct: number }[];
@@ -1288,20 +1290,28 @@ export async function completeInstagramOAuthCallback(
             ? Number(((((avgLikes || 0) + (avgComments || 0)) / followersCount) * 100).toFixed(2))
             : undefined;
 
-    // 5. Fetch 28-day account insights (reach, accounts_engaged) - avoids deprecated 'impressions'
+    // 5. Fetch 28-day account insights (reach, views, accounts_engaged) via instagram_business_manage_insights
     let reach28d: number | undefined;
+    let views28d: number | undefined;
+    let accountsEngaged28d: number | undefined;
     try {
-        // Query reach with period=days_28
         const host = isDirectInstagram ? "graph.instagram.com" : "graph.facebook.com";
-        const reachUrl = `https://${host}/${graphVersion()}/${encodeURIComponent(igId)}/insights?metric=reach&period=days_28&metric_type=total_value&access_token=${encodeURIComponent(userAccessToken)}`;
-        const insRes = await fetch(reachUrl);
-        if (insRes.ok) {
+        const candidateUrls = [
+            `https://${host}/${graphVersion()}/${encodeURIComponent(igId)}/insights?metric=reach,views,accounts_engaged&period=days_28&metric_type=total_value&access_token=${encodeURIComponent(userAccessToken)}`,
+            `https://${host}/${graphVersion()}/${encodeURIComponent(igId)}/insights?metric=reach&period=days_28&metric_type=total_value&access_token=${encodeURIComponent(userAccessToken)}`,
+        ];
+        for (const insUrl of candidateUrls) {
+            const insRes = await fetch(insUrl);
+            if (!insRes.ok) continue;
             const insJson = (await insRes.json()) as any;
             const metrics: any[] = Array.isArray(insJson?.data) ? insJson.data : [];
             for (const m of metrics) {
                 const val = Number(m.total_value?.value ?? m.values?.[0]?.value ?? 0);
-                if (m.name === "reach" && val > 0) reach28d = val;
+                if (m.name === "reach" && !Number.isNaN(val)) reach28d = val;
+                if (m.name === "views" && !Number.isNaN(val)) views28d = val;
+                if (m.name === "accounts_engaged" && !Number.isNaN(val)) accountsEngaged28d = val;
             }
+            if (metrics.length > 0) break;
         }
     } catch (e) {
         console.warn("[InstagramGraph] Insights fetch warning:", e);
@@ -1324,6 +1334,8 @@ export async function completeInstagramOAuthCallback(
         avgLikes,
         avgComments,
         reach28d,
+        views28d,
+        accountsEngaged28d,
         recentMedia: mediaItems.slice(0, 6).map((m: any) => ({
             id: String(m.id),
             permalink: m.permalink,

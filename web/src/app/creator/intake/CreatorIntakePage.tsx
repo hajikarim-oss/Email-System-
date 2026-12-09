@@ -808,6 +808,126 @@ export function CreatorIntakePage() {
                       </div>
                     )}
 
+                    {/* Verified Creator Media Kit & 28-Day Insights Card (Meta Graph API) */}
+                    {igConnected && igInsights && (
+                      <div
+                        id="verified-ig-insights-card"
+                        style={{
+                          marginTop: "14px",
+                          marginBottom: "18px",
+                          padding: "16px 18px",
+                          borderRadius: "14px",
+                          border: "1px solid #d1fae5",
+                          background: "linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "10px", flexWrap: "wrap" }}>
+                          <div>
+                            <div style={{ fontSize: "13px", fontWeight: 700, color: "#065f46" }}>
+                              ✓ Verified Instagram Media Kit &amp; 28-Day Insights
+                            </div>
+                            <div style={{ fontSize: "11.5px", color: "#4b5563", marginTop: "2px" }}>
+                              Live data synced from @{igInsights.handle || prefilledHandle} via Instagram Login — replaces manual Insights screenshots for brand collaboration applications.
+                            </div>
+                          </div>
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              color: "#047857",
+                              background: "#dcfce7",
+                              padding: "3px 9px",
+                              borderRadius: "999px",
+                            }}
+                          >
+                            Meta Insights Connected
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(115px, 1fr))",
+                            gap: "10px",
+                            marginTop: "10px",
+                          }}
+                        >
+                          <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "10px 12px" }}>
+                            <div style={{ fontSize: "11px", color: "#6b7280" }}>28-Day Reach</div>
+                            <div style={{ fontSize: "17px", fontWeight: 700, color: "#111827", marginTop: "2px" }}>
+                              {igInsights.reach28d !== undefined && igInsights.reach28d !== null
+                                ? Number(igInsights.reach28d).toLocaleString()
+                                : "Synced"}
+                            </div>
+                          </div>
+                          <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "10px 12px" }}>
+                            <div style={{ fontSize: "11px", color: "#6b7280" }}>28-Day Views</div>
+                            <div style={{ fontSize: "17px", fontWeight: 700, color: "#111827", marginTop: "2px" }}>
+                              {igInsights.views28d !== undefined && igInsights.views28d !== null
+                                ? Number(igInsights.views28d).toLocaleString()
+                                : igInsights.impressions28d !== undefined && igInsights.impressions28d !== null
+                                  ? Number(igInsights.impressions28d).toLocaleString()
+                                  : "Synced"}
+                            </div>
+                          </div>
+                          <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "10px 12px" }}>
+                            <div style={{ fontSize: "11px", color: "#6b7280" }}>Accounts Engaged</div>
+                            <div style={{ fontSize: "17px", fontWeight: 700, color: "#111827", marginTop: "2px" }}>
+                              {igInsights.accountsEngaged28d !== undefined && igInsights.accountsEngaged28d !== null
+                                ? Number(igInsights.accountsEngaged28d).toLocaleString()
+                                : igInsights.avgLikes !== undefined
+                                  ? `${Number(igInsights.avgLikes).toLocaleString()} avg likes`
+                                  : "Synced"}
+                            </div>
+                          </div>
+                          <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "10px 12px" }}>
+                            <div style={{ fontSize: "11px", color: "#6b7280" }}>Engagement Rate</div>
+                            <div style={{ fontSize: "17px", fontWeight: 700, color: "#059669", marginTop: "2px" }}>
+                              {igInsights.engagementRatePct !== undefined && igInsights.engagementRatePct !== null
+                                ? `${Number(igInsights.engagementRatePct).toFixed(2)}%`
+                                : "Verified"}
+                            </div>
+                          </div>
+                          <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: "10px", padding: "10px 12px" }}>
+                            <div style={{ fontSize: "11px", color: "#6b7280" }}>Followers · Posts</div>
+                            <div style={{ fontSize: "15px", fontWeight: 700, color: "#111827", marginTop: "3px" }}>
+                              {igInsights.followersRaw || Number(igInsights.followersCount || 0).toLocaleString()}
+                              {igInsights.postsCount ? ` · ${Number(igInsights.postsCount).toLocaleString()}` : ""}
+                            </div>
+                          </div>
+                        </div>
+
+                        {Array.isArray(igInsights.recentMedia) && igInsights.recentMedia.length > 0 && (
+                          <div style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px solid #e5e7eb" }}>
+                            <div style={{ fontSize: "11px", fontWeight: 600, color: "#4b5563", marginBottom: "6px" }}>
+                              Recent Posts Performance ({igInsights.recentMedia.length} synced)
+                            </div>
+                            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                              {igInsights.recentMedia.slice(0, 3).map((m: any, idx: number) => (
+                                <a
+                                  key={m.id || idx}
+                                  href={m.permalink || `https://www.instagram.com/${igInsights.handle || prefilledHandle}/`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{
+                                    fontSize: "11.5px",
+                                    color: "#1f2937",
+                                    background: "#fff",
+                                    border: "1px solid #e5e7eb",
+                                    borderRadius: "8px",
+                                    padding: "5px 9px",
+                                    textDecoration: "none",
+                                  }}
+                                >
+                                  Post #{idx + 1}: ♥ {Number(m.likeCount || 0).toLocaleString()} · 💬 {Number(m.commentsCount || 0).toLocaleString()} ↗
+                                </a>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="field-grid">
                       <div className="field">
                         <label htmlFor="creator-name">
