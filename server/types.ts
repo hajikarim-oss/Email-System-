@@ -14,6 +14,9 @@ export interface ContactsRequest {
     domain?: string;
     category?: string;
     categoryIds?: string[];
+    leadEngagement?: string;
+    leadStatus?: string;
+    exportMode?: boolean;
 }
 
 export interface ContactsCounts {

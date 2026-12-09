@@ -63,26 +63,30 @@ function slugify(name: string): string {
 }
 
 const STANDARD_FIELDS: { id: string; label: string; preset: "basic" | "full" | "campaign" }[] = [
-    { id: "email",        label: "Email",         preset: "basic" },
-    { id: "first_name",   label: "First name",    preset: "basic" },
-    { id: "last_name",    label: "Last name",     preset: "basic" },
-    { id: "company",      label: "Company",       preset: "basic" },
-    { id: "phone",        label: "Phone",         preset: "basic" },
-    { id: "subscribed",   label: "Subscribed",    preset: "basic" },
-    { id: "categories",   label: "Categories",    preset: "full" },
-    { id: "campaigns",    label: "Campaigns",     preset: "full" },
-    { id: "created_at",   label: "Created at",    preset: "full" },
-    { id: "updated_at",   label: "Updated at",    preset: "full" },
-    { id: "id",           label: "Contact ID",    preset: "full" },
+    { id: "email",             label: "Email",          preset: "basic" },
+    { id: "first_name",        label: "First name",     preset: "basic" },
+    { id: "last_name",         label: "Last name",      preset: "basic" },
+    { id: "company",           label: "Company",        preset: "basic" },
+    { id: "title",             label: "Title / Role",   preset: "basic" },
+    { id: "phone",             label: "Phone",          preset: "basic" },
+    { id: "subscribed",        label: "Subscribed",     preset: "basic" },
+    { id: "categories",        label: "Categories",     preset: "full" },
+    { id: "campaigns",         label: "Campaigns",      preset: "full" },
+    { id: "last_contacted_at", label: "Last contacted", preset: "full" },
+    { id: "created_at",        label: "Created at",     preset: "full" },
+    { id: "updated_at",        label: "Updated at",     preset: "full" },
+    { id: "id",                label: "Contact ID",     preset: "full" },
 ];
 
-// Per-lead engagement inside the campaign the export is scoped to. Only
-// offered when the filters name exactly one campaign; blank otherwise.
+// Per-lead engagement inside the campaign the export is scoped to.
 const CAMPAIGN_FIELDS: { id: string; label: string }[] = [
-    { id: "lead_status",  label: "Lead status" },
-    { id: "lead_opened",  label: "Opened" },
-    { id: "lead_clicked", label: "Clicked" },
-    { id: "lead_replied", label: "Replied" },
+    { id: "lead_status",   label: "Lead status" },
+    { id: "lead_opened",   label: "Opened" },
+    { id: "lead_clicked",  label: "Clicked" },
+    { id: "lead_replied",  label: "Replied" },
+    { id: "lead_bounced",  label: "Bounced" },
+    { id: "sequence_step", label: "Sequence step" },
+    { id: "sender",        label: "Sender mailbox" },
 ];
 
 const PRESETS: { id: "basic" | "full" | "campaign-ready" | "custom"; label: string; hint: string }[] = [
@@ -103,7 +107,8 @@ function presetFields(p: "basic" | "full" | "campaign-ready" | "custom", inCampa
         case "basic":
             return STANDARD_FIELDS.filter((f) => f.preset === "basic").map((f) => f.id);
         case "full":
-            return STANDARD_FIELDS.map((f) => f.id);
+            // Full = EVERY contact detail + campaign engagement column in one single CSV by default
+            return [...STANDARD_FIELDS.map((f) => f.id), ...CAMPAIGN_FIELDS.map((f) => f.id)];
         case "campaign-ready":
             return ["email", "first_name", "last_name", "company", ...(inCampaign ? CAMPAIGN_FIELDS.map((f) => f.id) : [])];
         case "custom":
@@ -139,13 +144,14 @@ export default function ExportDialog({
     React.useEffect(() => {
         if (open) {
             setScope(selectedIds.length > 0 ? "selected" : narrowed ? "filtered" : "all");
-            setPreset(scopeContext?.kind === "campaign" ? "campaign-ready" : "basic");
-            setFields(presetFields(scopeContext?.kind === "campaign" ? "campaign-ready" : "basic", inCampaign));
+            setPreset("full");
+            setFields(presetFields("full", inCampaign));
             setCustomFieldKeys([]);
+            const engSuffix = filters.engagement ? `-${filters.engagement}` : filters.lead_status ? `-${filters.lead_status}` : "";
             setFilename(
                 scopeContext
-                    ? `${slugify(scopeContext.name) || scopeContext.kind}-${scopeContext.kind === "campaign" ? "leads" : "contacts"}`
-                    : "",
+                    ? `${slugify(scopeContext.name) || scopeContext.kind}${engSuffix}-${scopeContext.kind === "campaign" ? "leads" : "contacts"}`
+                    : `contacts${engSuffix}`,
             );
         }
     }, [open]); // eslint-disable-line react-hooks/exhaustive-deps

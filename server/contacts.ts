@@ -144,6 +144,38 @@ function buildWhere(req: ContactsRequest, scope: DataScope): Where {
         conds.push(`(status IN ('UNSUBSCRIBED', 'BOUNCED') OR "outreachState"::text = 'BURNED')`);
     }
 
+    // Campaign engagement filter (Clicked, Not clicked, Opened, Not opened, Replied, Not replied)
+    const eng = (req.leadEngagement || "").trim().toLowerCase();
+    if (eng === "clicked") {
+        conds.push(`COALESCE("clickCount", 0) > 0`);
+    } else if (eng === "not_clicked") {
+        conds.push(`("totalOutbound" > 0 OR "lastContactedAt" IS NOT NULL) AND COALESCE("clickCount", 0) = 0`);
+    } else if (eng === "opened") {
+        conds.push(`(COALESCE("openCount", 0) > 0 OR "firstOpenAt" IS NOT NULL)`);
+    } else if (eng === "not_opened") {
+        conds.push(`("totalOutbound" > 0 OR "lastContactedAt" IS NOT NULL) AND COALESCE("openCount", 0) = 0 AND "firstOpenAt" IS NULL`);
+    } else if (eng === "replied") {
+        conds.push(`(COALESCE("totalReplied", 0) > 0 OR "repliedAt" IS NOT NULL OR status::text = 'REPLIED')`);
+    } else if (eng === "not_replied") {
+        conds.push(`("totalOutbound" > 0 OR "lastContactedAt" IS NOT NULL) AND COALESCE("totalReplied", 0) = 0 AND "repliedAt" IS NULL AND status::text <> 'REPLIED'`);
+    }
+
+    // Campaign lead status filter (Processing/Active, Done/Completed, Replied, Queued/Pending, Bounced, Unsubscribed)
+    const ls = (req.leadStatus || "").trim().toLowerCase();
+    if (ls === "active" || ls === "processing") {
+        conds.push(`("totalOutbound" > 0 OR "lastContactedAt" IS NOT NULL) AND status::text = 'ACTIVE' AND (COALESCE("totalReplied", 0) = 0)`);
+    } else if (ls === "pending" || ls === "queued") {
+        conds.push(`(status::text = 'PENDING' OR (COALESCE("totalOutbound", 0) = 0 AND "lastContactedAt" IS NULL))`);
+    } else if (ls === "completed" || ls === "done") {
+        conds.push(`status::text = 'COMPLETED'`);
+    } else if (ls === "replied") {
+        conds.push(`(COALESCE("totalReplied", 0) > 0 OR "repliedAt" IS NOT NULL OR status::text = 'REPLIED')`);
+    } else if (ls === "bounced") {
+        conds.push(`(status::text = 'BOUNCED' OR COALESCE("bounceCount", 0) > 0 OR COALESCE("totalBounced", 0) > 0)`);
+    } else if (ls === "unsubscribed") {
+        conds.push(`status::text = 'UNSUBSCRIBED'`);
+    }
+
     return { sql: conds.length ? `WHERE ${conds.join(" AND ")}` : "", params };
 }
 
@@ -489,7 +521,8 @@ async function readLeadCounts(query: QueryFn, campaignIds: string[], scope: Data
 
 export async function getContacts(req: ContactsRequest, query: QueryFn, scope: DataScope): Promise<ContactsResponse> {
     const page = Math.max(1, req.page || 1);
-    const limit = Math.min(100, Math.max(1, req.limit || 50));
+    const maxLimit = req.exportMode ? 10000 : 100;
+    const limit = Math.min(maxLimit, Math.max(1, req.limit || 50));
     const rawCampaignIds = (req.campaignIds || []).map(String).filter(Boolean);
     const campaignScoped = rawCampaignIds.length > 0;
     const campaignIds = campaignScoped ? await resolveExpandedCampaignIds(query, rawCampaignIds) : [];

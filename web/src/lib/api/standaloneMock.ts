@@ -2908,6 +2908,105 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
     }
 
     // 6. Contacts
+    if (pathWithoutQuery === "/contacts/export" && method === "POST") {
+        const body = typeof config.data === "string" ? JSON.parse(config.data || "{}") : config.data || {};
+        const flt = body.filters || {};
+        const format = String(body.format || "csv").toLowerCase();
+        const scope = String(body.scope || "all");
+        const selectedSet = new Set<string>(Array.isArray(body.contact_ids) ? body.contact_ids.map(String) : []);
+
+        const intParams = new URLSearchParams();
+        intParams.set("export", "1");
+        intParams.set("limit", "10000");
+        intParams.set("page", "1");
+        if (flt.query) intParams.set("query", String(flt.query).trim());
+        if (flt.subscribed !== undefined) intParams.set("subscribed", String(flt.subscribed));
+        if (flt.outreach_state) intParams.set("outreach_state", flt.outreach_state);
+        if (flt.outreach_states?.length) intParams.set("outreach_state", flt.outreach_states[0]);
+        if (flt.recency_bucket) intParams.set("recency_bucket", flt.recency_bucket);
+        if (flt.recency_buckets?.length) intParams.set("recency_bucket", flt.recency_buckets[0]);
+        if (flt.category_ids?.length) intParams.set("category", flt.category_ids[0]);
+        if (flt.company) intParams.set("company", flt.company);
+        if (flt.domain) intParams.set("domain", flt.domain);
+        if (flt.domains?.length) intParams.set("domain", flt.domains[0]);
+        if (flt.campaign_ids?.length) intParams.set("campaign_ids", flt.campaign_ids.join(","));
+        if (flt.engagement || flt.lead_engagement) intParams.set("lead_engagement", String(flt.engagement || flt.lead_engagement));
+        if (flt.lead_status) intParams.set("lead_status", String(flt.lead_status));
+
+        let rows: any[] = [];
+        try {
+            const intRes = await safeFetch(`/api/intelligence/contacts?${intParams.toString()}`, { headers: authHeaders() });
+            if (intRes.ok) {
+                const intJson = await intRes.json();
+                rows = Array.isArray(intJson.data) ? intJson.data : [];
+            }
+        } catch (e) {
+            console.warn("[standaloneMock] /contacts/export fetch failed:", e);
+        }
+
+        if (scope === "selected" && selectedSet.size > 0) {
+            rows = rows.filter((r) => selectedSet.has(String(r.id)));
+        }
+
+        const defaultFields = [
+            "email", "first_name", "last_name", "company", "title", "phone", "subscribed",
+            "categories", "campaigns", "lead_status", "lead_opened", "lead_clicked",
+            "lead_replied", "lead_bounced", "sequence_step", "sender",
+            "last_contacted_at", "created_at", "updated_at", "id",
+        ];
+        const fields: string[] = Array.isArray(body.fields) && body.fields.length > 0 ? body.fields : defaultFields;
+
+        const readField = (row: any, field: string): string => {
+            const cl = row.campaign_lead || {};
+            const cf = row.custom_fields || {};
+            if (field.startsWith("custom:")) {
+                const key = field.slice(7);
+                return String(cf[key] ?? row[key] ?? "");
+            }
+            switch (field) {
+                case "email": return String(row.email || "");
+                case "first_name": return String(row.first_name || "");
+                case "last_name": return String(row.last_name || "");
+                case "company": return String(row.company || row.company_name || row.domain || cf.company || "");
+                case "title": return String(row.title || cf.role || cf.title || "");
+                case "phone": return String(row.phone || cf.phone || cf.whatsapp || "");
+                case "subscribed": return row.subscribed === false ? "false" : "true";
+                case "categories": return Array.isArray(row.categories) ? row.categories.map((c: any) => c.title || c).join("; ") : "";
+                case "campaigns": return Array.isArray(row.campaigns) ? row.campaigns.join("; ") : String(row.last_message_context?.campaign || "");
+                case "lead_status": return String(cl.status || row.status || "");
+                case "lead_opened": return String(cl.opened ?? row.open_count ?? 0);
+                case "lead_clicked": return String(cl.clicked ?? row.click_count ?? 0);
+                case "lead_replied": return String(cl.replied ?? row.reply_count ?? 0);
+                case "lead_bounced": return String(cl.bounced ?? row.bounce_count ?? 0);
+                case "sequence_step": return String(cl.current_step || row.current_step || "");
+                case "sender": return String(cl.sender || row.last_message_context?.sender || "");
+                case "last_contacted_at": return String(row.temporal_state?.last_contacted_at || cl.last_activity_at || "");
+                case "created_at": return String(row.created_at || "");
+                case "updated_at": return String(row.updated_at || "");
+                case "id": return String(row.id || "");
+                default: return String(row[field] ?? cf[field] ?? "");
+            }
+        };
+
+        if (format === "json") {
+            const mapped = rows.map((r) => {
+                const obj: Record<string, string> = {};
+                for (const f of fields) obj[f] = readField(r, f);
+                return obj;
+            });
+            return res(new Blob([JSON.stringify(mapped, null, 2)], { type: "application/json;charset=utf-8" }));
+        }
+
+        const escCsv = (val: string) => {
+            const s = String(val ?? "");
+            return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const headerLine = fields.map(escCsv).join(",");
+        const dataLines = rows.map((r) => fields.map((f) => escCsv(readField(r, f))).join(","));
+        const csvText = "\uFEFF" + [headerLine, ...dataLines].join("\r\n");
+        return res(new Blob([csvText], { type: "text/csv;charset=utf-8" }));
+    }
+
     const contacts: any[] = await loadStorageLazy<any[]>("contacts", (c) => c?.contacts || []);
     if (pathWithoutQuery === "/contacts" || pathWithoutQuery === "/contacts/search") {
         if (method === "POST" && pathWithoutQuery === "/contacts") {
@@ -3192,11 +3291,19 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
                 }
             }
 
-            // Campaign scoping — forward campaign_ids so the endpoint returns only that campaign's contacts
+            // Campaign scoping — forward campaign_ids, engagement (clicked/opened/replied), and lead_status
             const campIds: string[] = reqBody.campaign_ids ||
                 (queryParams.get("campaign_id") ? [queryParams.get("campaign_id") as string] : []);
             if (campIds.length > 0) {
                 intParams.set("campaign_ids", campIds.join(","));
+            }
+            const engagement = reqBody.engagement || reqBody.lead_engagement || queryParams.get("engagement") || queryParams.get("lead_engagement");
+            if (engagement) {
+                intParams.set("lead_engagement", String(engagement));
+            }
+            const leadStatus = reqBody.lead_status || queryParams.get("lead_status");
+            if (leadStatus) {
+                intParams.set("lead_status", String(leadStatus));
             }
 
             // Member scoping
