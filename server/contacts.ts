@@ -386,15 +386,6 @@ async function readCounts(query: QueryFn, scope: DataScope): Promise<ContactsCou
         const diskHit = readSnapshot<ContactsCounts>("contactsCounts", cacheKey);
         if (diskHit) {
             cachedGlobalCounts.set(cacheKey, { at: Date.now(), data: diskHit.data });
-            if (!inFlightGlobalCounts.has(cacheKey)) {
-                // Trigger background refresh without blocking
-                const bg = (async () => {
-                    try {
-                        // Will re-run readCounts next tick with cache populated above
-                    } finally { inFlightGlobalCounts.delete(cacheKey); }
-                })();
-                inFlightGlobalCounts.set(cacheKey, bg);
-            }
             return diskHit.data;
         }
     }
