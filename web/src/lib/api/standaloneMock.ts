@@ -2994,7 +2994,11 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
                 for (const f of fields) obj[f] = readField(r, f);
                 return obj;
             });
-            return res(new Blob([JSON.stringify(mapped, null, 2)], { type: "application/json;charset=utf-8" }));
+            return res({
+                __exportContent: JSON.stringify(mapped, null, 2),
+                __exportMime: "application/json;charset=utf-8",
+                __exportRows: rows.length,
+            });
         }
 
         const escCsv = (val: string) => {
@@ -3004,7 +3008,11 @@ export async function handleStandaloneRequest(config: AxiosRequestConfig): Promi
         const headerLine = fields.map(escCsv).join(",");
         const dataLines = rows.map((r) => fields.map((f) => escCsv(readField(r, f))).join(","));
         const csvText = "\uFEFF" + [headerLine, ...dataLines].join("\r\n");
-        return res(new Blob([csvText], { type: "text/csv;charset=utf-8" }));
+        return res({
+            __exportContent: csvText,
+            __exportMime: "text/csv;charset=utf-8",
+            __exportRows: rows.length,
+        });
     }
 
     const contacts: any[] = await loadStorageLazy<any[]>("contacts", (c) => c?.contacts || []);

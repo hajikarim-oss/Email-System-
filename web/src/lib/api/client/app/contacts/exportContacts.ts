@@ -37,7 +37,7 @@ export default async function exportContacts(req: ExportContactsRequest): Promis
     // to return the blob via responseType. axios.request returns the
     // whole AxiosResponse, but Request returns res.data. Date revival
     // on a Blob is a no-op, so this works.
-    const data = await Request<Blob>({
+    const data = await Request<any>({
         method: "POST",
         url: "/contacts/export",
         data: req,
@@ -45,17 +45,28 @@ export default async function exportContacts(req: ExportContactsRequest): Promis
         responseType: "blob",
     });
 
-    // We can't easily reach Content-Disposition through the wrapper, so
-    // fall back to the requested filename or a sensible default.
     const today = new Date().toISOString().slice(0, 10);
     const ext = req.format === "xlsx" ? ".xlsx" : req.format === "json" ? ".json" : ".csv";
     const base = (req.filename && req.filename.trim()) || `contacts-${today}`;
     const filename = base + ext;
 
+    let blob: Blob;
+    let rows = 0;
+    if (data instanceof Blob) {
+        blob = data;
+    } else if (data && typeof data.__exportContent === "string") {
+        blob = new Blob([data.__exportContent], { type: data.__exportMime || "text/csv;charset=utf-8" });
+        rows = Number(data.__exportRows || 0);
+    } else if (typeof data === "string") {
+        blob = new Blob([data], { type: "text/csv;charset=utf-8" });
+    } else {
+        blob = new Blob([JSON.stringify(data ?? [], null, 2)], { type: "application/json;charset=utf-8" });
+    }
+
     return {
-        blob: data,
+        blob,
         filename,
-        rows: 0, // header is dropped by the wrapper; not critical
+        rows,
     };
 }
 
