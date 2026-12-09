@@ -495,28 +495,43 @@ async function main() {
     }
 
     if (MODE === "continuous") {
+        // Global safety nets so transient network/socket errors never kill the 24/7 VPS daemon
+        process.on("unhandledRejection", (reason) => {
+            console.error("[50K Engine] Unhandled rejection (recovered):", reason);
+        });
+        process.on("uncaughtException", (err) => {
+            console.error("[50K Engine] Uncaught exception (recovered):", err);
+        });
+
         while (true) {
-            const cur = await getWorkspaceStats();
-            if (cur.activeCreators >= TARGET_CREATORS) {
-                console.log(`[50K Engine] TARGET REACHED: ${cur.activeCreators}/${TARGET_CREATORS}!`);
-                break;
-            }
-            if (!NO_REFILL && cur.pendingQueue < 250 && rotator.activeCount() > 0) {
-                // Cautious credit guard: only spend 15 Serper credits per refill wave (never burn all 7,500 at once!)
-                await runSerperFillWave(rotator, planner, 15);
-            }
-            if (NO_REFILL && cur.pendingQueue === 0 && cur.retryQueue === 0) {
-                console.log(`[50K Engine] Drain complete (--no-refill)! Live org_nodd_men valid-email count: ${cur.activeCreators}`);
-                break;
-            }
-            const hRes = await runMetaHydrationWave(60);
-            console.log(`[50K Engine] Cycle complete: active=${cur.activeCreators}/${TARGET_CREATORS}, hydrated=${hRes.processed}, admitted=+${hRes.admitted}`);
-            if (hRes.rateLimited >= 5) {
-                console.log("[50K Engine] Meta Graph tokens in cooldown — sleeping 5 minutes before next cycle...");
-                await new Promise((r) => setTimeout(r, 5 * 60_000));
-            } else if (hRes.processed === 0) {
-                console.log("[50K Engine] Sleeping 60s before next cycle...");
-                await new Promise((r) => setTimeout(r, 60_000));
+            try {
+                const cur = await getWorkspaceStats();
+                if (cur.activeCreators >= TARGET_CREATORS) {
+                    console.log(`[50K Engine] TARGET REACHED: ${cur.activeCreators}/${TARGET_CREATORS}! Idling 5m...`);
+                    await new Promise((r) => setTimeout(r, 5 * 60_000));
+                    continue;
+                }
+                if (!NO_REFILL && cur.pendingQueue < 250 && rotator.activeCount() > 0) {
+                    // Cautious credit guard: only spend 15 Serper credits per refill wave (never burn all 7,500 at once!)
+                    await runSerperFillWave(rotator, planner, 15);
+                }
+                if (NO_REFILL && cur.pendingQueue === 0 && cur.retryQueue === 0) {
+                    console.log(`[50K Engine] Queue drained (--no-refill)! Live org_nodd_men valid-email=${cur.activeCreators}. Idling 2m for new batches...`);
+                    await new Promise((r) => setTimeout(r, 2 * 60_000));
+                    continue;
+                }
+                const hRes = await runMetaHydrationWave(60);
+                console.log(`[50K Engine] Cycle complete: active=${cur.activeCreators}/${TARGET_CREATORS}, hydrated=${hRes.processed}, admitted=+${hRes.admitted}, pending=${cur.pendingQueue}`);
+                if (hRes.rateLimited >= 5) {
+                    console.log("[50K Engine] Meta Graph tokens in cooldown — sleeping 5 minutes before next cycle...");
+                    await new Promise((r) => setTimeout(r, 5 * 60_000));
+                } else if (hRes.processed === 0) {
+                    console.log("[50K Engine] Sleeping 60s before next cycle...");
+                    await new Promise((r) => setTimeout(r, 60_000));
+                }
+            } catch (cycleErr: any) {
+                console.error("[50K Engine] Cycle error (auto-recovering in 30s):", cycleErr?.message || cycleErr);
+                await new Promise((r) => setTimeout(r, 30_000));
             }
         }
     }
