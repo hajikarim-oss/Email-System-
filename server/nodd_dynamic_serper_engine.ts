@@ -341,9 +341,34 @@ export class DynamicQueryPlanner {
 
         const idx = this.state.stepIndex++;
 
-        // Proven #1 Highest-Yield Formula (Batches #5 & #6: +750-970 new handles & 85-87% direct emails per 500 credits!):
+        // Lane D (10% interleave — every 10th query): Top Indian Creator Talent Agencies (.in / .com / .media)
+        // Captures Macro & Mega Indian creators (50K-5M+) whose emails are agency domains instead of @gmail.com!
+        if (idx % 10 === 9) {
+            const INDIAN_TALENT_AGENCIES = [
+                "monkentertainment", "clout pocketaces", "opraahfx", "flickzilla", "elan media",
+                "honeycombmedia", "oneimpression", "bigbangsocial", "qyuki", "nofilter.in",
+                "kulfi.co", "famehouse", "confluencr", "whiteturtle", "bardo talent",
+                "plixxo", "klugklug", "bartergram", "viralbhayani", "talentnext",
+                "creatormonk", "matrix iec", "tulsea", "collective artists", "crayons talent",
+            ];
+            const aIdx = Math.floor(idx / 10);
+            const agency = INDIAN_TALENT_AGENCIES[aIdx % INDIAN_TALENT_AGENCIES.length];
+            const aSuffix = aIdx % 3 === 0 ? "instagram" : aIdx % 3 === 1 ? "collab" : "managed by";
+            const aq = `Instagram photos and videos ${agency} ${aSuffix}`;
+            return {
+                id: `agency_${agency}_${aSuffix}_p1`,
+                query: aq,
+                endpoint: "search",
+                archetype: "email_footprint",
+                page: 1,
+                brandHint: agency,
+                nicheHint: "Lifestyle",
+            };
+        }
+
+        // Proven #1 Highest-Yield Formula (Batches #5, #6, #12: +1,800 new handles/1K credits!):
         // Short 2-word creator term + 120+ Tier-1/2/3 Indian cities, states & languages + single-word "gmail"
-        // Light 15% interleave (idx % 7 === 0) of short Indian D2C brand + "gmail" queries.
+        // Light 14% interleave (idx % 7 === 0) of short Indian D2C brand + "gmail" queries.
         if (idx % 7 === 0) {
             const BRAND_COLLAB_TARGETS: Array<{ brand: string; category: string }> = [
                 { brand: "Minimalist", category: "Skincare" },
