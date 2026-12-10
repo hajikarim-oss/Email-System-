@@ -135,7 +135,7 @@ export interface QueuedMutation {
   enqueuedAt: number;
 }
 
-const DEFAULT_PASSWORD = process.env.DATABASE_PASSWORD || "9538564601Aa";
+const DEFAULT_PASSWORD = process.env.DATABASE_PASSWORD || "";
 
 export const CLUSTER_CONFIGS: Record<NodeId, ClusterNodeConfig> = {
   primary: {

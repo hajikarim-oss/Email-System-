@@ -39,32 +39,13 @@ const sessions = new Map<string, {
 }>();
 
 /**
- * Resolve user from request with fallback for development/testing
+ * Strictly resolve authenticated user from Bearer token or session cookie.
+ * Never falls back to MASTER or anonymous users.
  */
-async function extractUser(req: IncomingMessage): Promise<AuthUser | { id: string; email: string; name: string; role: string }> {
+async function extractUser(req: IncomingMessage): Promise<AuthUser | null> {
   const token = readBearer(req);
-  if (token) {
-    const user = await resolveToken(token);
-    if (user) return user;
-  }
-
-  // Check if userId was attached to request
-  if ((req as any).userId) {
-    return { id: (req as any).userId, email: "user@theboredmonkey.com", name: "Outreach Lead", role: "MASTER" };
-  }
-
-  // Graceful fallback for local development or authenticated session proxy
-  const defaultMaster = await pgQuery<AuthUser>(`SELECT id, name, email, role, image, "smartleadApiKey" FROM "User" WHERE role = 'MASTER' LIMIT 1`);
-  if (defaultMaster && defaultMaster.length > 0) {
-    return defaultMaster[0];
-  }
-
-  const anyUser = await pgQuery<AuthUser>(`SELECT id, name, email, role, image, "smartleadApiKey" FROM "User" LIMIT 1`);
-  if (anyUser && anyUser.length > 0) {
-    return anyUser[0];
-  }
-
-  return { id: "usr_default_admin", email: "haji.karim@theboredmonkey.com", name: "Haji Karim", role: "MASTER" };
+  if (!token) return null;
+  return await resolveToken(token);
 }
 
 /**
@@ -461,8 +442,7 @@ function streamEvent(res: ServerResponse, event: AgentStreamEvent) {
 /**
  * Create a new agent session
  */
-async function createSession(req: IncomingMessage, res: ServerResponse) {
-  const user = await extractUser(req);
+async function createSession(req: IncomingMessage, res: ServerResponse, user: AuthUser) {
   const body = await readJsonBody<{ page?: string; resource?: string }>(req);
 
   const sessionId = `sess_${Date.now()}_${randomUUID().slice(0, 8)}`;
@@ -488,8 +468,7 @@ async function createSession(req: IncomingMessage, res: ServerResponse) {
 /**
  * Get list of sessions for user
  */
-async function listSessions(req: IncomingMessage, res: ServerResponse) {
-  const user = await extractUser(req);
+async function listSessions(req: IncomingMessage, res: ServerResponse, user: AuthUser) {
 
   const userSessions = Array.from(sessions.values())
     .filter(s => user.role === "MASTER" || s.userId === user.id)
@@ -535,8 +514,7 @@ async function getMessages(req: IncomingMessage, res: ServerResponse, sessionId:
 /**
  * Send message to agent and stream live response
  */
-async function sendMessage(req: IncomingMessage, res: ServerResponse, sessionId: string) {
-  const user = await extractUser(req);
+async function sendMessage(req: IncomingMessage, res: ServerResponse, sessionId: string, user: AuthUser) {
   const body = await readJsonBody<{ text?: string; message?: string; message_id?: string; page?: string; resource?: string }>(req);
   const promptText = (body.text || body.message || "").trim();
 
@@ -630,8 +608,7 @@ async function deleteSession(req: IncomingMessage, res: ServerResponse, sessionI
 /**
  * Clear all sessions for user
  */
-async function clearSessions(req: IncomingMessage, res: ServerResponse) {
-  const user = await extractUser(req);
+async function clearSessions(req: IncomingMessage, res: ServerResponse, user: AuthUser) {
   for (const [key, sess] of sessions.entries()) {
     if (user.role === "MASTER" || sess.userId === user.id) {
       sessions.delete(key);
@@ -644,6 +621,11 @@ async function clearSessions(req: IncomingMessage, res: ServerResponse) {
  * Main HTTP route dispatcher for all agent session routes
  */
 export async function agentSessionsHandler(req: IncomingMessage, res: ServerResponse) {
+  const user = await extractUser(req);
+  if (!user) {
+    return send(res, 401, { error: "unauthorized", message: "Authentication required." });
+  }
+
   const fullPath = (req.url || "").split("?")[0];
   const method = req.method || "GET";
 
@@ -652,19 +634,19 @@ export async function agentSessionsHandler(req: IncomingMessage, res: ServerResp
 
   // POST /ai/sessions
   if (pathname === "/ai/sessions" && method === "POST") {
-    await createSession(req, res);
+    await createSession(req, res, user);
     return;
   }
 
   // GET /ai/sessions
   if (pathname === "/ai/sessions" && method === "GET") {
-    await listSessions(req, res);
+    await listSessions(req, res, user);
     return;
   }
 
   // DELETE /ai/sessions (clear all)
   if (pathname === "/ai/sessions" && method === "DELETE") {
-    await clearSessions(req, res);
+    await clearSessions(req, res, user);
     return;
   }
 
@@ -686,7 +668,7 @@ export async function agentSessionsHandler(req: IncomingMessage, res: ServerResp
 
   // POST /ai/sessions/{sid}/messages
   if (subPath === "messages" && method === "POST") {
-    await sendMessage(req, res, sessionId);
+    await sendMessage(req, res, sessionId, user);
     return;
   }
 

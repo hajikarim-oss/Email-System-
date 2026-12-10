@@ -6,7 +6,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import http from 'node:http';
 import os from 'node:os';
+import { timingSafeEqual } from 'node:crypto';
 import { pgQuery } from '../pg';
+import { readBearer, resolveToken } from '../auth';
 import { TallyDbRepository } from './db';
 import { TallyReconciliationEngine } from './reconciliation';
 import { TallyXmlBuilder } from './xmlBuilder';
@@ -519,9 +521,25 @@ export async function handleTallyApi(req: IncomingMessage, res: ServerResponse):
         res.writeHead(204, {
             'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+            'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Tally-Agent-Key',
         });
         res.end();
+        return;
+    }
+
+    // Require authenticated user session OR valid Tally Sync Agent key (for /api/tally/agent/*)
+    const bearerToken = readBearer(req);
+    const authedUser = bearerToken ? await resolveToken(bearerToken) : null;
+    const configuredAgentKey = (process.env.TALLY_AGENT_KEY || '').trim();
+    const providedAgentKey = String(req.headers['x-tally-agent-key'] || '').trim();
+    const validAgentKey =
+        pathname.startsWith('/api/tally/agent/') &&
+        Boolean(configuredAgentKey) &&
+        providedAgentKey.length === configuredAgentKey.length &&
+        timingSafeEqual(Buffer.from(providedAgentKey), Buffer.from(configuredAgentKey));
+
+    if (!authedUser && !validAgentKey) {
+        sendJson(res, 401, { error: 'unauthorized', message: 'Authentication required for Tally finance API.' });
         return;
     }
 

@@ -15,6 +15,7 @@ import { readJsonBody, send } from "../../server/handlers/send";
 import { scoreLead, generateIntelligentEmailSequence, analyzeReplyIntelligently } from "../../server/automation/intelligentEngine";
 import { recommendStrategy, updateLeadConversationState, detectAnomalies, suggestImprovements } from "../../server/automation/orchestrator";
 import { pgQuery } from "../../server/pg";
+import { readBearer, resolveToken } from "../../server/auth";
 
 type AutomationRequest = {
   action?: string;
@@ -384,6 +385,12 @@ async function getDashboardEndpoint(req: IncomingMessage, res: ServerResponse) {
  * Main automation router
  */
 export async function automationHandler(req: IncomingMessage, res: ServerResponse) {
+  const token = readBearer(req);
+  const user = token ? await resolveToken(token) : null;
+  if (!user) {
+    return send(res, 401, { error: "unauthorized", message: "Authentication required." });
+  }
+
   const url = req.url || "";
   const method = req.method || "GET";
 

@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import https from "node:https";
@@ -4004,9 +4005,14 @@ export async function handleMcpHttp(req: IncomingMessage, res: ServerResponse): 
             }
         } catch {}
 
-        const tokenToIssue = code === configuredMasterKey && configuredMasterKey ? configuredMasterKey : configuredMasterKey;
+        const validGrant =
+            Boolean(configuredMasterKey) &&
+            Boolean(code) &&
+            code.length === configuredMasterKey.length &&
+            crypto.timingSafeEqual(Buffer.from(code), Buffer.from(configuredMasterKey));
+        const tokenToIssue = validGrant ? configuredMasterKey : "";
         if (!tokenToIssue) {
-            res.writeHead(400, { "Content-Type": "application/json" });
+            res.writeHead(400, { "Content-Type": "application/json", "Cache-Control": "no-store" });
             res.end(JSON.stringify({ error: "invalid_grant" }));
             return;
         }

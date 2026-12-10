@@ -90,21 +90,18 @@ const CORE_TBM_TEAM_MEMBERS = [
         id: "usr_tbm_riya_thapliyal",
         name: "Riya Thapliyal",
         email: "riya.thapliyal@theboredmonkey.com",
-        passwordPlain: "9538564601Aa",
         role: "TEAM_MEMBER" as AuthRole,
     },
     {
         id: "usr_tbm_sanika_pingulkar",
         name: "Sanika Pingulkar",
         email: "sanika.pingulkar@theboredmonkey.com",
-        passwordPlain: "9538564601Aa",
         role: "TEAM_MEMBER" as AuthRole,
     },
     {
         id: "usr_tbm_simran_d",
         name: "Simran D",
         email: "simran.d@theboredmonkey.com",
-        passwordPlain: "9538564601Aa",
         role: "MASTER" as AuthRole,
     },
 ];
@@ -133,6 +130,7 @@ export async function ensureTbmTeamMembers(): Promise<void> {
                 [teamId]
             ).catch(() => { });
 
+            const seedPassword = (process.env.TBM_SEED_DEFAULT_PASSWORD || "").trim();
             for (const member of CORE_TBM_TEAM_MEMBERS) {
                 const existing = await pgQuery<{ id: string; password: string | null }>(
                     `SELECT id, password FROM "User" WHERE lower(email) = lower($1) LIMIT 1`,
@@ -140,17 +138,13 @@ export async function ensureTbmTeamMembers(): Promise<void> {
                 );
 
                 let userId = member.id;
-                const passwordValid = existing[0]?.password
-                    ? await verifyPassword(member.passwordPlain, existing[0].password)
-                    : false;
-
                 if (existing.length > 0) {
                     userId = existing[0].id;
-                    if (!passwordValid) {
-                        const hashed = await hashPassword(member.passwordPlain);
+                    if (!existing[0].password && seedPassword) {
+                        const hashed = await hashPassword(seedPassword);
                         await pgQuery(
                             `UPDATE "User"
-                             SET name = $2, password = $3, role = $4::"Role", "isActive" = true, "updatedAt" = now()
+                             SET name = COALESCE(name, $2), password = $3, role = $4::"Role", "isActive" = true, "updatedAt" = now()
                              WHERE id = $1`,
                             [userId, member.name, hashed, member.role]
                         );
@@ -162,8 +156,8 @@ export async function ensureTbmTeamMembers(): Promise<void> {
                             [userId, member.name, member.role]
                         );
                     }
-                } else {
-                    const hashed = await hashPassword(member.passwordPlain);
+                } else if (seedPassword) {
+                    const hashed = await hashPassword(seedPassword);
                     await pgQuery(
                         `INSERT INTO "User" (id, name, email, password, role, "isActive", "createdAt", "updatedAt")
                          VALUES ($1, $2, $3, $4, $5::"Role", true, now(), now())
@@ -237,41 +231,27 @@ export async function readPassword(userId: string): Promise<string | null> {
 }
 
 export async function resolveToken(token: string): Promise<AuthUser | null> {
-    if (token) {
-        const cached = tokenCache.get(token);
-        if (cached && cached.expiresAt > Date.now()) {
-            return cached.user;
-        }
-    }
-    await ensureTbmTeamMembers();
-    if (token) {
-        const rows = await pgQuery<AuthUser>(
-            `SELECT ${USER_COLS}
-             FROM "Session" s
-             JOIN "User" u ON u.id = s."userId"
-             WHERE s."sessionToken" = $1 AND s.expires > now() AND u."isActive" = true`,
-            [token]
-        );
-        if (rows[0]) {
-            tokenCache.set(token, { user: rows[0], expiresAt: Date.now() + TOKEN_CACHE_TTL_MS });
-            return rows[0];
-        }
+    const clean = (token || "").trim();
+    if (!clean) return null;
 
-        const byIdOrEmail = await pgQuery<AuthUser>(
-            `SELECT ${USER_COLS} FROM "User" u WHERE (u.id = $1 OR lower(u.email) = lower($1)) AND u."isActive" = true LIMIT 1`,
-            [token]
-        );
-        if (byIdOrEmail[0]) {
-            tokenCache.set(token, { user: byIdOrEmail[0], expiresAt: Date.now() + TOKEN_CACHE_TTL_MS });
-            return byIdOrEmail[0];
-        }
+    const cached = tokenCache.get(clean);
+    if (cached && cached.expiresAt > Date.now()) {
+        return cached.user;
     }
 
-    // Default to active master user (Monu) for local dev session resilience
-    const fallback = await pgQuery<AuthUser>(
-        `SELECT ${USER_COLS} FROM "User" u WHERE (u.role = 'MASTER' OR lower(u.email) = 'monu@theboredmonkey.com') AND u."isActive" = true ORDER BY u."createdAt" ASC LIMIT 1`
+    const rows = await pgQuery<AuthUser>(
+        `SELECT ${USER_COLS}
+         FROM "Session" s
+         JOIN "User" u ON u.id = s."userId"
+         WHERE s."sessionToken" = $1 AND s.expires > now() AND u."isActive" = true`,
+        [clean]
     );
-    return fallback[0] ?? null;
+    if (rows[0]) {
+        tokenCache.set(clean, { user: rows[0], expiresAt: Date.now() + TOKEN_CACHE_TTL_MS });
+        return rows[0];
+    }
+
+    return null;
 }
 
 export function readBearer(req: IncomingMessage): string | null {

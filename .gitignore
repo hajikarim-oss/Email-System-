@@ -73,3 +73,6 @@ web/.cache/
 .cache/
 *.bak
 
+
+# Scraped PII exports and runtime cursors (never commit)
+exports/

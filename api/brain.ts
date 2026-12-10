@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import https from 'node:https';
 import { db } from '../server/db';
+import { readBearer, resolveToken } from '../server/auth';
 import { smartleadPrimary, smartleadSecondary } from '../server/smartleadKeys';
 import { generateThesisForBrand } from '../server/automation/brain/pie/gapEngine';
 import {
@@ -43,6 +44,13 @@ function parseBody(req: IncomingMessage): Promise<any> {
 }
 
 export async function brainHandler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const token = readBearer(req);
+  const user = token ? await resolveToken(token) : null;
+  if (!user) {
+    sendJson(res, 401, { error: 'unauthorized', message: 'Authentication required.' });
+    return;
+  }
+
   const url = new URL(req.url || '/', 'http://localhost');
   const pathname = url.pathname;
   const method = req.method || 'GET';
