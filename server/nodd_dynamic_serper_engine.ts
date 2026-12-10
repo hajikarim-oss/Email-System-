@@ -398,7 +398,7 @@ export class DynamicQueryPlanner {
                 id: `brand_${brandObj.brand}_${bIntent}_p1`,
                 query: bq,
                 endpoint: "search",
-                archetype: "brand_coauthor",
+                archetype: "brand_collab",
                 page: 1,
                 brandHint: brandObj.brand,
                 nicheHint: brandObj.category,
