@@ -344,38 +344,44 @@ export class DynamicQueryPlanner {
         // Proven 25x higher-yield free-Serper Profile Query Matrix (3-8 real @handles per 1 credit!):
         // Uses ONLY creator-profile terms (from Excel Categories/Languages + Indian Cities) — avoids "/reel/" dead-ends!
         const CREATOR_PROFILE_TERMS: Array<{ term: string; category: string }> = [
-            // Skincare & Beauty (Women + Men)
+            // Skincare & Beauty (Women + Men) — removed noisy "makeup artist", "fitness coach", "mens lifestyle", "content creator"
             { term: "skincare influencer", category: "Skincare" },
             { term: "skincare blogger", category: "Skincare" },
             { term: "skincare creator", category: "Skincare" },
+            { term: "skincare routine creator", category: "Skincare" },
+            { term: "skincare reviewer", category: "Skincare" },
             { term: "skinfluencer", category: "Skincare" },
             { term: "beauty blogger", category: "Beauty" },
             { term: "beauty influencer", category: "Beauty" },
-            { term: "makeup artist", category: "Beauty" },
+            { term: "beauty creator", category: "Beauty" },
             { term: "makeup creator", category: "Beauty" },
+            { term: "makeup tutorial creator", category: "Beauty" },
             { term: "grwm creator", category: "Beauty" },
             // Haircare
             { term: "haircare influencer", category: "Haircare" },
             { term: "haircare blogger", category: "Haircare" },
+            { term: "haircare routine creator", category: "Haircare" },
             { term: "curly hair creator", category: "Haircare" },
             // Men's Grooming & Menswear
-            { term: "mens grooming", category: "Men's Grooming" },
-            { term: "mens skincare", category: "Men's Grooming" },
-            { term: "mens fashion", category: "Menswear" },
-            { term: "mens lifestyle", category: "Men's Grooming" },
+            { term: "mens grooming creator", category: "Men's Grooming" },
+            { term: "mens skincare creator", category: "Men's Grooming" },
+            { term: "beard grooming creator", category: "Men's Grooming" },
+            { term: "mens fashion creator", category: "Menswear" },
             { term: "menswear stylist", category: "Menswear" },
             // Fashion, Lifestyle, Fragrance, Fitness, UGC
             { term: "fashion blogger", category: "Fashion" },
             { term: "fashion influencer", category: "Fashion" },
             { term: "fashion stylist", category: "Fashion" },
+            { term: "outfit styling creator", category: "Fashion" },
             { term: "lifestyle blogger", category: "Lifestyle" },
             { term: "lifestyle creator", category: "Lifestyle" },
-            { term: "content creator", category: "Lifestyle" },
+            { term: "selfcare creator", category: "Lifestyle" },
             { term: "ugc creator", category: "UGC" },
+            { term: "ugc skincare creator", category: "UGC" },
+            { term: "ugc beauty creator", category: "UGC" },
             { term: "perfume reviewer", category: "Fragrance" },
             { term: "fragrance creator", category: "Fragrance" },
             { term: "fitness influencer", category: "Fitness" },
-            { term: "fitness coach", category: "Fitness" },
             { term: "wellness creator", category: "Health" },
             { term: "dermatologist", category: "Skincare" },
         ];
@@ -383,7 +389,16 @@ export class DynamicQueryPlanner {
             ...INDIAN_CITIES,
             "hindi", "marathi", "tamil", "telugu", "bengali", "kannada", "malayalam", "gujarati", "punjabi", "india",
         ];
-        const INTENT_WORDS = ["collab", "gmail", "pr", "influencer", "creator"];
+        // Email-intent-locked words so 100% of queries rank individual creators with published direct emails
+        const INTENT_WORDS = [
+            "gmail.com",
+            "collab gmail",
+            "workwith gmail",
+            "pr gmail",
+            "enquiries gmail",
+            "management gmail",
+            "yahoo.com",
+        ];
 
         const termObj = CREATOR_PROFILE_TERMS[idx % CREATOR_PROFILE_TERMS.length];
         const geo = GEO_OR_LANG[Math.floor(idx / CREATOR_PROFILE_TERMS.length) % GEO_OR_LANG.length];
