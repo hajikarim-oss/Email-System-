@@ -1,6 +1,7 @@
 import { IncomingMessage, ServerResponse } from "http";
 import { readJsonBody, send } from "../server/handlers/send";
 import { pgQuery } from "../server/pg";
+import { db } from "../server/db";
 import { readBearer, resolveToken, type AuthUser } from "../server/auth";
 import { randomUUID } from "crypto";
 
@@ -244,7 +245,6 @@ async function loadUserContext(userId: string, isMaster: boolean) {
 /** Best-effort PIE/Brain system stats from Replica 3 (the brain DB). Never throws. */
 async function loadBrainContext(): Promise<any> {
   try {
-    const { db } = await import("../server/db");
     const n = async (sql: string): Promise<number> => {
       try { const r = await db.query(sql); return Number(r.rows[0]?.c || 0); } catch { return 0; }
     };
@@ -462,7 +462,7 @@ async function createSession(req: IncomingMessage, res: ServerResponse, user: Au
     title,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString()
-  } as AgentSession);
+  });
 }
 
 /**
