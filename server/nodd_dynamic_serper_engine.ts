@@ -365,6 +365,7 @@ export class DynamicQueryPlanner {
             // Men's Grooming & Menswear
             { term: "mens grooming creator", category: "Men's Grooming" },
             { term: "mens skincare creator", category: "Men's Grooming" },
+            { term: "mens lifestyle", category: "Men's Grooming" },
             { term: "beard grooming creator", category: "Men's Grooming" },
             { term: "mens fashion creator", category: "Menswear" },
             { term: "menswear stylist", category: "Menswear" },
@@ -375,6 +376,7 @@ export class DynamicQueryPlanner {
             { term: "outfit styling creator", category: "Fashion" },
             { term: "lifestyle blogger", category: "Lifestyle" },
             { term: "lifestyle creator", category: "Lifestyle" },
+            { term: "content creator", category: "Lifestyle" },
             { term: "selfcare creator", category: "Lifestyle" },
             { term: "ugc creator", category: "UGC" },
             { term: "ugc skincare creator", category: "UGC" },
