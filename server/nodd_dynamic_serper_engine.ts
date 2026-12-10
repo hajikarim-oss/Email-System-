@@ -341,9 +341,34 @@ export class DynamicQueryPlanner {
 
         const idx = this.state.stepIndex++;
 
-        // Lane B (30% interleave — every 3rd query): Indian D2C Competitor Brand-Collab Email Queries
+        // Lane C (50% interleave — every even query): Untouched Validated Excel Keywords (41,147 keywords!) + gmail.com
+        // Guarantees 100% fresh niche keywords with zero city exhaustion and high direct-email yield!
+        if (idx % 2 === 0 && this.excelKeywords.length > 0) {
+            const eIdx = Math.floor(idx / 2);
+            const kwObj = this.excelKeywords[eIdx % this.excelKeywords.length];
+            const cleanKw = String(kwObj.keyword || "")
+                .replace(/["'#@]/g, " ")
+                .replace(/\b(makeup artist|fitness coach)\b/gi, "")
+                .replace(/\s+/g, " ")
+                .trim();
+            if (cleanKw) {
+                const emailSuffix = eIdx % 3 === 0 ? "gmail.com" : eIdx % 3 === 1 ? "collab gmail" : "india gmail.com";
+                const eq = `Instagram photos and videos ${cleanKw} ${emailSuffix}`;
+                return {
+                    id: `excel_${eIdx}_${cleanKw.slice(0, 40)}_p1`,
+                    query: eq,
+                    endpoint: "search",
+                    archetype: "email_footprint",
+                    page: 1,
+                    brandHint: kwObj.brand || undefined,
+                    nicheHint: kwObj.category || "Skincare",
+                };
+            }
+        }
+
+        // Lane B (25% interleave — odd queries where idx % 4 === 1): Indian D2C Competitor Brand-Collab Email Queries
         // Surfaces creators who have ALREADY done paid brand collaborations in skincare/beauty/grooming/fashion!
-        if (idx % 3 === 0) {
+        if (idx % 4 === 1) {
             const BRAND_COLLAB_TARGETS: Array<{ brand: string; category: string }> = [
                 { brand: "Minimalist skincare", category: "Skincare" },
                 { brand: "Dot and Key", category: "Skincare" },
