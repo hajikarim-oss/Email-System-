@@ -341,7 +341,71 @@ export class DynamicQueryPlanner {
 
         const idx = this.state.stepIndex++;
 
-        // Proven 25x higher-yield free-Serper Profile Query Matrix (3-8 real @handles per 1 credit!):
+        // Lane B (30% interleave — every 3rd query): Indian D2C Competitor Brand-Collab Email Queries
+        // Surfaces creators who have ALREADY done paid brand collaborations in skincare/beauty/grooming/fashion!
+        if (idx % 3 === 0) {
+            const BRAND_COLLAB_TARGETS: Array<{ brand: string; category: string }> = [
+                { brand: "Minimalist skincare", category: "Skincare" },
+                { brand: "Dot and Key", category: "Skincare" },
+                { brand: "The Derma Co", category: "Skincare" },
+                { brand: "Foxtale", category: "Skincare" },
+                { brand: "Plum Goodness", category: "Skincare" },
+                { brand: "Hyphen skincare", category: "Skincare" },
+                { brand: "Aqualogica", category: "Skincare" },
+                { brand: "Dr Sheths", category: "Skincare" },
+                { brand: "Deconstruct skincare", category: "Skincare" },
+                { brand: "Conscious Chemist", category: "Skincare" },
+                { brand: "Cetaphil India", category: "Skincare" },
+                { brand: "Reequil", category: "Skincare" },
+                { brand: "Suganda skincare", category: "Skincare" },
+                { brand: "Beardo", category: "Men's Grooming" },
+                { brand: "Bombay Shaving Company", category: "Men's Grooming" },
+                { brand: "The Man Company", category: "Men's Grooming" },
+                { brand: "Ustraa", category: "Men's Grooming" },
+                { brand: "Man Matters", category: "Men's Grooming" },
+                { brand: "Nykaa", category: "Beauty" },
+                { brand: "Sugar Cosmetics", category: "Beauty" },
+                { brand: "Kay Beauty", category: "Beauty" },
+                { brand: "Renee Cosmetics", category: "Beauty" },
+                { brand: "Mamaearth", category: "Beauty" },
+                { brand: "Pilgrim skincare", category: "Skincare" },
+                { brand: "WishCare", category: "Haircare" },
+                { brand: "Bare Anatomy", category: "Haircare" },
+                { brand: "Moxie Beauty", category: "Haircare" },
+                { brand: "BBlunt", category: "Haircare" },
+                { brand: "mCaffeine", category: "Skincare" },
+                { brand: "Bella Vita perfume", category: "Fragrance" },
+                { brand: "Snitch menswear", category: "Menswear" },
+                { brand: "The Souled Store", category: "Fashion" },
+                { brand: "Myntra fashion", category: "Fashion" },
+                { brand: "Savana fashion", category: "Fashion" },
+                { brand: "Forest Essentials", category: "Skincare" },
+                { brand: "Kama Ayurveda", category: "Skincare" },
+            ];
+            const BRAND_EMAIL_INTENTS = [
+                "collab gmail.com",
+                "pr gmail.com",
+                "review gmail.com",
+                "creator gmail.com",
+                "workwith gmail.com",
+                "enquiries gmail.com",
+            ];
+            const bIdx = Math.floor(idx / 3);
+            const brandObj = BRAND_COLLAB_TARGETS[bIdx % BRAND_COLLAB_TARGETS.length];
+            const bIntent = BRAND_EMAIL_INTENTS[Math.floor(bIdx / BRAND_COLLAB_TARGETS.length) % BRAND_EMAIL_INTENTS.length];
+            const bq = `Instagram photos and videos ${brandObj.brand} ${bIntent}`;
+            return {
+                id: `brand_${brandObj.brand}_${bIntent}_p1`,
+                query: bq,
+                endpoint: "search",
+                archetype: "brand_coauthor",
+                page: 1,
+                brandHint: brandObj.brand,
+                nicheHint: brandObj.category,
+            };
+        }
+
+        // Lane A (70%): Proven 25x higher-yield free-Serper Profile Query Matrix (3-8 real @handles per 1 credit!)
         // Uses ONLY creator-profile terms (from Excel Categories/Languages + Indian Cities) — avoids "/reel/" dead-ends!
         const CREATOR_PROFILE_TERMS: Array<{ term: string; category: string }> = [
             // Skincare & Beauty (Women + Men) — removed noisy "makeup artist", "fitness coach", "mens lifestyle", "content creator"
