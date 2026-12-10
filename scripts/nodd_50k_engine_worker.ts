@@ -23,7 +23,7 @@
 
 import * as crypto from "node:crypto";
 import { withTenantTransaction } from "../server/pg";
-import { getMetaTokenPool, lookupAndSyncInstagramProfile } from "../server/instagram_graph";
+import { fetchViaBusinessDiscoveryDetailed, getMetaTokenPool } from "../server/instagram_graph";
 import { inferCategoryFromText, inferCityFromText } from "../server/creator_scout";
 import {
     NODD_MEN_WORKSPACE_ID,
@@ -253,13 +253,13 @@ async function runMetaHydrationWave(maxHandles: number) {
         } catch {}
 
         metaCallTimestamps.push(Date.now());
-        const graphRes = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
-            lookupAndSyncInstagramProfile(tx, {
-                token: "new",
-                handle,
-                workspaceId: NODD_MEN_WORKSPACE_ID,
-            })
-        ).catch((err: any) => ({ lookupStatus: "rate_limited", error: err?.message } as any));
+        // Read-only Meta Graph lookup (NEVER pre-inserts rejected <3K / brand accounts into Creator!)
+        const outcome = await fetchViaBusinessDiscoveryDetailed(handle).catch(
+            () => ({ data: null, reason: "rate_limited" as const })
+        );
+        const graphRes = outcome.data
+            ? { ...outcome.data, lookupStatus: "ok" as const }
+            : ({ lookupStatus: outcome.reason === "rate_limited" ? ("rate_limited" as const) : ("not_business_or_not_found" as const) } as any);
 
         processed++;
 
@@ -520,11 +520,11 @@ async function main() {
                     await new Promise((r) => setTimeout(r, 2 * 60_000));
                     continue;
                 }
-                const hRes = await runMetaHydrationWave(60);
+                const hRes = await runMetaHydrationWave(100);
                 console.log(`[50K Engine] Cycle complete: active=${cur.activeCreators}/${TARGET_CREATORS}, hydrated=${hRes.processed}, admitted=+${hRes.admitted}, pending=${cur.pendingQueue}`);
                 if (hRes.rateLimited >= 5) {
-                    console.log("[50K Engine] Meta Graph tokens in cooldown — sleeping 5 minutes before next cycle...");
-                    await new Promise((r) => setTimeout(r, 5 * 60_000));
+                    console.log("[50K Engine] Meta Graph tokens in cooldown — sleeping 2 minutes before next cycle...");
+                    await new Promise((r) => setTimeout(r, 2 * 60_000));
                 } else if (hRes.processed === 0) {
                     console.log("[50K Engine] Sleeping 60s before next cycle...");
                     await new Promise((r) => setTimeout(r, 60_000));

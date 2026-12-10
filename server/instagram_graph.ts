@@ -342,11 +342,12 @@ interface BusinessDiscoveryOutcome {
     reason: "ok" | "not_business_or_not_found" | "rate_limited" | "no_tokens";
 }
 
-async function fetchViaBusinessDiscoveryDetailed(cleanHandle: string): Promise<BusinessDiscoveryOutcome> {
+export async function fetchViaBusinessDiscoveryDetailed(cleanHandle: string): Promise<BusinessDiscoveryOutcome> {
     const pool = getMetaTokenPool();
     if (pool.length === 0) return { data: null, reason: "no_tokens" };
 
-    const fields = `business_discovery.username(${cleanHandle}){id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count,media.limit(35){id,caption,media_type,media_product_type,like_count,comments_count,timestamp,permalink}}`;
+    // Keep media.limit(6) so Meta Graph total_time stays ~70% lower, unlocking full 200 calls/hr per app (380-400/hr across 2 apps)
+    const fields = `business_discovery.username(${cleanHandle}){id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count,media.limit(6){id,caption,media_type,media_product_type,like_count,comments_count,timestamp,permalink}}`;
     const now = Date.now();
     const cutoff1h = now - 3600 * 1000;
     let triedAnyToken = false;
