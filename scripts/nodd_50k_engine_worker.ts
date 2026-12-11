@@ -189,7 +189,8 @@ async function runSerperFillWave(rotator: SerperKeyRotator, planner: DynamicQuer
 async function runMetaHydrationWave(maxHandles: number) {
     const pool = getMetaTokenPool();
     const tokenCount = Math.max(1, pool.length);
-    const hourlyCap = tokenCount * 185; // Full 2-token speed while VPS creator-8k-harvester is paused (~370/hr = ~8,640/day)
+    const hourlyCap = tokenCount * 195; // Profile-only fast mode: ~195 calls/hr per Meta App (~390/hr across 2 apps)
+    const paceDelayMs = Math.max(1500, Math.round(9200 / tokenCount)); // Smooth pacing (~4.6s across 2 apps) avoids 15-min Meta cooldown spikes
 
     if (pool.length === 0) {
         console.log("[Hydrate] No Meta Graph tokens configured (IG_ACCESS_TOKEN / IG_BUSINESS_ACCOUNT_ID).");
@@ -253,10 +254,13 @@ async function runMetaHydrationWave(maxHandles: number) {
         } catch {}
 
         metaCallTimestamps.push(Date.now());
-        // Read-only Meta Graph lookup (NEVER pre-inserts rejected <3K / brand accounts into Creator!)
-        const outcome = await fetchViaBusinessDiscoveryDetailed(handle).catch(
+        // Read-only Profile-Only Meta Graph lookup (NEVER pre-inserts rejected <3K / brand accounts & cuts Meta total_time ~60%!)
+        const outcome = await fetchViaBusinessDiscoveryDetailed(handle, { profileOnly: true }).catch(
             () => ({ data: null, reason: "rate_limited" as const })
         );
+        if (paceDelayMs > 0) {
+            await new Promise((r) => setTimeout(r, paceDelayMs));
+        }
         const graphRes = outcome.data
             ? { ...outcome.data, lookupStatus: "ok" as const }
             : ({ lookupStatus: outcome.reason === "rate_limited" ? ("rate_limited" as const) : ("not_business_or_not_found" as const) } as any);
