@@ -420,6 +420,17 @@ export class DynamicQueryPlanner {
         // Core Short-Query Matrix: 65+ BRAND-NEW high-volume Indian creator bio terms x 125 Indian Cities/States x "gmail"
         // (Zero yahoo.com/outlook.com waste, zero makeup artist/fitness coach!)
         const CREATOR_PROFILE_TERMS: Array<{ term: string; category: string }> = [
+            // Proven Test #2 Data-Mined High-Yield Target-Niche Winners (90%+ niche accuracy!)
+            { term: "lifestyle skincare", category: "Skincare" },
+            { term: "skincare haircare", category: "Skincare" },
+            { term: "beauty skincare", category: "Skincare" },
+            { term: "skincare beauty", category: "Skincare" },
+            { term: "skincare fashion", category: "Skincare" },
+            { term: "lifestyle grooming", category: "Men's Grooming" },
+            { term: "fashion grooming", category: "Men's Grooming" },
+            { term: "men fashion", category: "Menswear" },
+            { term: "luxury beauty", category: "Beauty" },
+            { term: "lifestyle ugc", category: "UGC" },
             // Fresh High-Volume Indian Creator Bio Terms (Untapped in Waves 1-6!)
             { term: "digital creator", category: "Lifestyle" },
             { term: "video creator", category: "Lifestyle" },
