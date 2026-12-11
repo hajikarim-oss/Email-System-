@@ -417,46 +417,75 @@ export class DynamicQueryPlanner {
             };
         }
 
-        // Core Short-Query Matrix: 2-word creator term x 120+ Indian Cities/States/Languages x single-word email intent
+        // Core Short-Query Matrix: 65+ BRAND-NEW high-volume Indian creator bio terms x 125 Indian Cities/States x "gmail"
+        // (Zero yahoo.com/outlook.com waste, zero makeup artist/fitness coach!)
         const CREATOR_PROFILE_TERMS: Array<{ term: string; category: string }> = [
-            // Skincare & Beauty (Women + Men) — makeup artist & fitness coach removed
-            { term: "skincare influencer", category: "Skincare" },
-            { term: "skincare blogger", category: "Skincare" },
-            { term: "skincare creator", category: "Skincare" },
-            { term: "skinfluencer", category: "Skincare" },
-            { term: "beauty blogger", category: "Beauty" },
-            { term: "beauty influencer", category: "Beauty" },
-            { term: "beauty creator", category: "Beauty" },
-            { term: "makeup creator", category: "Beauty" },
-            { term: "grwm creator", category: "Beauty" },
-            // Haircare
-            { term: "haircare influencer", category: "Haircare" },
-            { term: "haircare blogger", category: "Haircare" },
-            { term: "curly hair", category: "Haircare" },
-            // Men's Grooming & Menswear
-            { term: "mens grooming", category: "Men's Grooming" },
-            { term: "mens skincare", category: "Men's Grooming" },
-            { term: "mens lifestyle", category: "Men's Grooming" },
-            { term: "mens fashion", category: "Menswear" },
-            { term: "menswear stylist", category: "Menswear" },
-            // Fashion, Lifestyle, Fragrance, Fitness, UGC
-            { term: "fashion blogger", category: "Fashion" },
-            { term: "fashion influencer", category: "Fashion" },
-            { term: "fashion stylist", category: "Fashion" },
-            { term: "lifestyle blogger", category: "Lifestyle" },
-            { term: "lifestyle creator", category: "Lifestyle" },
-            { term: "content creator", category: "Lifestyle" },
-            { term: "selfcare creator", category: "Lifestyle" },
-            { term: "ugc creator", category: "UGC" },
-            { term: "perfume reviewer", category: "Fragrance" },
-            { term: "fragrance creator", category: "Fragrance" },
-            { term: "fitness influencer", category: "Fitness" },
-            { term: "wellness creator", category: "Health" },
-            { term: "dermatologist", category: "Skincare" },
+            // Fresh High-Volume Indian Creator Bio Terms (Untapped in Waves 1-6!)
+            { term: "digital creator", category: "Lifestyle" },
+            { term: "video creator", category: "Lifestyle" },
+            { term: "reel creator", category: "Lifestyle" },
+            { term: "grwm", category: "Beauty" },
+            { term: "ootd", category: "Fashion" },
+            { term: "style blogger", category: "Fashion" },
+            { term: "style influencer", category: "Fashion" },
+            { term: "fashion diaries", category: "Fashion" },
+            { term: "fashion model", category: "Fashion" },
+            { term: "indian model", category: "Fashion" },
+            { term: "ethnic wear", category: "Fashion" },
+            { term: "streetwear", category: "Menswear" },
+            { term: "mens style", category: "Menswear" },
+            { term: "beard care", category: "Men's Grooming" },
+            { term: "grooming tips", category: "Men's Grooming" },
+            { term: "skincare tips", category: "Skincare" },
+            { term: "skin care", category: "Skincare" },
+            { term: "glowing skin", category: "Skincare" },
+            { term: "acne care", category: "Skincare" },
+            { term: "beauty tips", category: "Beauty" },
+            { term: "makeup lover", category: "Beauty" },
+            { term: "beauty vlogger", category: "Beauty" },
+            { term: "hair care", category: "Haircare" },
+            { term: "hair styling", category: "Haircare" },
+            { term: "haircare tips", category: "Haircare" },
+            { term: "daily vlog", category: "Lifestyle" },
+            { term: "lifestyle vlog", category: "Lifestyle" },
+            { term: "vlogger", category: "Lifestyle" },
+            { term: "mom blogger", category: "Lifestyle" },
+            { term: "mom influencer", category: "Lifestyle" },
+            { term: "parenting blogger", category: "Lifestyle" },
+            { term: "wedding blogger", category: "Fashion" },
+            { term: "bridal fashion", category: "Fashion" },
+            { term: "aesthetic", category: "Lifestyle" },
+            { term: "self care", category: "Skincare" },
+            { term: "dietitian", category: "Health" },
+            { term: "nutritionist", category: "Health" },
+            { term: "yoga influencer", category: "Fitness" },
+            { term: "gym influencer", category: "Fitness" },
+            { term: "fitness model", category: "Fitness" },
+            { term: "travel fashion", category: "Fashion" },
+            { term: "travel lifestyle", category: "Lifestyle" },
+            { term: "luxury lifestyle", category: "Lifestyle" },
+            { term: "indian influencer", category: "Lifestyle" },
+            { term: "micro influencer", category: "Lifestyle" },
+            { term: "ugc india", category: "UGC" },
+            { term: "ugc portfolio", category: "UGC" },
+            { term: "paid collab", category: "Lifestyle" },
+            { term: "barter collab", category: "Lifestyle" },
+            { term: "pr packages", category: "Beauty" },
+            { term: "brand collab", category: "Lifestyle" },
+            { term: "product reviewer", category: "Skincare" },
+            { term: "perfume lover", category: "Fragrance" },
+            { term: "sneakerhead", category: "Menswear" },
+            { term: "college vlog", category: "Lifestyle" },
+            { term: "couple vlog", category: "Lifestyle" },
+            { term: "actor model", category: "Fashion" },
+            { term: "dermat", category: "Skincare" },
+            { term: "ayurveda", category: "Health" },
+            { term: "holistic wellness", category: "Health" },
         ];
         // Expanded to 120+ Tier-1, Tier-2, Tier-3 Indian Cities, States & Languages so we never exhaust fresh geos!
         const GEO_OR_LANG = [
-            // Tier-2 & Tier-3 fresh Indian cities first (untapped in Batches #1-#10!)
+            ...INDIAN_CITIES,
+            // Tier-2 & Tier-3 Indian cities
             "vadodara", "rajkot", "nashik", "aurangabad", "thane", "navi mumbai", "mysuru", "mangalore",
             "visakhapatnam", "vijayawada", "madurai", "trichy", "salem", "thiruvananthapuram", "kozhikode",
             "thrissur", "bhubaneswar", "cuttack", "ranchi", "jamshedpur", "raipur", "bilaspur", "jabalpur",
@@ -472,18 +501,17 @@ export class DynamicQueryPlanner {
             "kerala", "gujarat", "maharashtra", "rajasthan", "punjab", "haryana", "assam", "odisha",
             "jharkhand", "chhattisgarh", "uttarakhand", "himachal", "bihar", "telangana", "andhra",
             "hindi", "marathi", "tamil", "telugu", "bengali", "kannada", "malayalam", "gujarati", "punjabi",
-            ...INDIAN_CITIES,
             "india",
         ];
-        // Proven single-word email-intent suffixes (Batches #5 & #6 hit 85-87% emails with single-word "gmail"!)
-        const INTENT_WORDS = ["gmail", "gmail.com", "yahoo.com", "outlook.com"];
+        // Strictly gmail & gmail.com (60 new terms x 125 geos = 7,500 fresh gmail queries + 7,500 fresh gmail.com queries = 15,000!)
+        const INTENT_WORDS = ["gmail", "gmail.com"];
 
         const termObj = CREATOR_PROFILE_TERMS[idx % CREATOR_PROFILE_TERMS.length];
         const geo = GEO_OR_LANG[Math.floor(idx / CREATOR_PROFILE_TERMS.length) % GEO_OR_LANG.length];
         const intent = INTENT_WORDS[Math.floor(idx / (CREATOR_PROFILE_TERMS.length * GEO_OR_LANG.length)) % INTENT_WORDS.length];
         const q = `Instagram photos and videos ${termObj.term} ${geo} ${intent}`;
         return {
-            id: `prof2_${termObj.term}_${geo}_${intent}_p1`,
+            id: `prof3_${termObj.term}_${geo}_${intent}_p1`,
             query: q,
             endpoint: "search",
             archetype: "email_footprint",
