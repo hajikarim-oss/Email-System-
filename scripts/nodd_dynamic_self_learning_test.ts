@@ -26,7 +26,15 @@ import {
 } from "../server/nodd_dynamic_serper_engine";
 
 const QUERY_BUDGET = Number(process.argv.find((a) => a.startsWith("--queries="))?.split("=")[1] || "100");
-const MAX_SNOWBALL_ENQUEUE = Number(process.argv.find((a) => a.startsWith("--snowball="))?.split("=")[1] || "500");
+const MAX_SNOWBALL_ENQUEUE = Number(process.argv.find((a) => a.startsWith("--snowball="))?.split("=")[1] || "0");
+
+const TARGET_NICHE_ANCHOR_WORDS = new Set([
+    "skincare", "skin", "beauty", "haircare", "hair", "grooming", "mens", "menswear", "fashion",
+    "style", "styling", "grwm", "ootd", "ugc", "selfcare", "perfume", "fragrance", "wellness",
+    "fitness", "glow", "glowing", "acne", "makeup", "aesthetic", "outfit", "outfits", "beard",
+    "dermat", "dermatologist", "curly", "routine", "skinfluencer", "cosmetics", "luxe",
+]);
+const OFF_NICHE_HANDLE_RE = /(food|foodie|kitchen|recipe|taste|cook|chef|biryani|cafe|restaurant|travel|wander|trip|socialmedia|marketing|agency|digital_|clinic|salon|parlour|makeover|bridal|news|times|tv$)/i;
 
 const BRAND_MENTION_BLOCK =
     /^(instagram|youtube|facebook|twitter|snapchat|linkedin|threads|nykaa|myntra|amazon|flipkart|meesho|ajio|sephora|minimalist|dotandkey|thedermaco|foxtale|plumgoodness|mamaearth|beardo|ustraa|cetaphil|loreal|maybelline|lakme|mac|dior|zara|hm|uniqlo|nike|adidas|puma|snitch|bewakoof|souledstore|sugarcosmetics|kaybeauty|mcaffeine|pilgrim|wishcare|aqualogica|drsheths|hyphen|reequil|deconstruct|manmatters|bombayshavingcompany|themancompany|google|gmail|yahoo|outlook|spotify|netflix|zomato|swiggy|blinkit|zepto|paytm|cred|boat|apple|samsung)$/i;
@@ -44,6 +52,8 @@ const STOP_WORDS = new Set([
     "gurgaon", "gurugram", "india", "indian", "based", "living", "born", "city", "new", "youtube", "channel",
     "subscribe", "follow", "page", "account", "official", "makeup", "artist", "fitness", "coach", "bridal",
     "booking", "bookings", "open", "available", "worldwide", "shipping", "order", "shop", "store", "use", "code",
+    "food", "foodie", "travel", "travels", "traveller", "social", "media", "marketing", "digital", "west", "bengal",
+    "recipe", "recipes", "kitchen", "cafe", "restaurant", "worked", "brands", "brand", "youtube", "shorts",
 ]);
 
 const TEST_CITIES = [
@@ -167,7 +177,11 @@ async function main() {
     }
 
     const minedPhrases = Array.from(bigramCounts.entries())
-        .filter(([, cnt]) => cnt >= 5)
+        .filter(([phrase, cnt]) => {
+            if (cnt < 4) return false;
+            const [w1, w2] = phrase.split(" ");
+            return TARGET_NICHE_ANCHOR_WORDS.has(w1) || TARGET_NICHE_ANCHOR_WORDS.has(w2);
+        })
         .sort((a, b) => b[1] - a[1])
         .slice(0, 60)
         .map(([phrase, freq]) => ({
@@ -204,13 +218,13 @@ async function main() {
         if (active.length === 0) break;
 
         let chosen = active[cursorIdx % active.length];
-        // After first 30 exploration queries, 50% exploit top-yield phrases (>1.2 handles/credit), 50% explore
-        if (i >= 30 && i % 2 === 0) {
+        // After first 25 exploration queries, 60% exploit top EMAIL-YIELD phrases (snippetEmails/credit), 40% explore
+        if (i >= 25 && i % 5 !== 0) {
             const winners = active
-                .filter((p) => p.queries >= 1 && p.newHandles / p.queries >= 1.2)
-                .sort((a, b) => b.newHandles / b.queries - a.newHandles / a.queries);
+                .filter((p) => p.queries >= 1 && (p.snippetEmails / p.queries >= 0.4 || p.newHandles / p.queries >= 1.2))
+                .sort((a, b) => (b.snippetEmails * 2 + b.newHandles) / b.queries - (a.snippetEmails * 2 + a.newHandles) / a.queries);
             if (winners.length > 0) {
-                chosen = winners[(i / 2) % Math.min(winners.length, 10)];
+                chosen = winners[i % Math.min(winners.length, 10)];
             }
         }
         cursorIdx++;
@@ -238,6 +252,7 @@ async function main() {
             await withTenantTransaction(NODD_MEN_WORKSPACE_ID, async (tx) => {
                 for (const item of discovered) {
                     if (existingHandles.has(item.handle)) continue;
+                    if (OFF_NICHE_HANDLE_RE.test(item.handle)) continue;
                     existingHandles.add(item.handle);
                     if (item.snippetEmail) newlyEmails++;
                     await tx(
@@ -250,7 +265,7 @@ async function main() {
                             `chq_${crypto.randomBytes(8).toString("hex")}`,
                             NODD_MEN_WORKSPACE_ID,
                             item.handle,
-                            `dynamic_bio:${chosen.phrase}`.slice(0, 80),
+                            `dynamic_v2:${chosen.phrase}`.slice(0, 80),
                             "Lifestyle",
                             Boolean(item.snippetEmail),
                             JSON.stringify({
