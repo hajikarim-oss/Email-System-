@@ -438,7 +438,7 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                     if (isHealthy) tbmTeamAccountIds.push(acc.id);
                 }
 
-                const dbStatus = isHealthy ? "ACTIVE" : "DISCONNECTED";
+                const dbStatus = isHealthy ? "ACTIVE" : "PAUSED";
 
                 // Upsert in database
                 const existing = await pgQuery<any>(
