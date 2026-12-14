@@ -160,7 +160,7 @@ async function runSerperFillWave(rotator: SerperKeyRotator, planner: DynamicQuer
 
     for (let i = 0; i < maxQueries; i++) {
         const spec = planner.nextQuery();
-        const res = await rotator.search(spec.endpoint, { q: spec.query, gl: "in", num: 20, page: spec.page });
+        const res = await rotator.search(spec.endpoint, { q: spec.query, gl: "in", num: 10, page: spec.page });
         if (res.allExhausted) {
             allExhausted = true;
             console.warn("[SerperFill] All Serper API keys exhausted!");

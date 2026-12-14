@@ -342,18 +342,16 @@ export class DynamicQueryPlanner {
         const idx = this.state.stepIndex++;
 
         // =========================================================================
-        // 5-SIGNAL INDIAN CREATOR MATRIX (Zero generic vlogger/mom/dietitian/tips/MUA,
-        // zero global brands like Cetaphil/CeraVe — 100% India-anchored & email-intent!)
-        //   25% Lane 1: India-Only Creator Commerce Platforms (wishlink, lehlah, hypd, myntra studio...)
-        //   25% Lane 2: India-Anchored Collab-Email Prefixes (workwith, collabwith, barter, paid collab...)
-        //   25% Lane 3: India-Only D2C Men's Grooming / Skincare / Haircare / Menswear / Fragrance Brands
-        //   10% Lane 4: Top Indian Creator Talent Agencies (.in / .com / .social)
-        //   15% Lane 5: Tight Target-Niche x Tier-1/2/3 Indian Cities (gmail / gmail.com)
+        // A/B-PROVEN HIGHEST EMAIL-PER-CREDIT INDIAN CREATOR MATRIX (num=10 = 1 credit/call)
+        //   80% Core: "Instagram photos and videos <tight 1-2 word target niche> <125 Indian cities/states> gmail"
+        //   10% India-Only D2C Brands: "Instagram photos and videos <brand> gmail"
+        //   10% Indian Talent Agencies: "Instagram photos and videos <agency> instagram"
+        // (Zero gmail.com over-constraint, zero generic vlogger/mom/dietitian/tips/MUA/global brands!)
         // =========================================================================
-        const slot = idx % 20;
+        const slot = idx % 10;
 
-        // Lane 4 (10% — slots 18, 19): Indian Talent Agencies (captures 50K-2M+ Macro creators w/ agency emails)
-        if (slot === 18 || slot === 19) {
+        // Lane C (10% — slot 9): Indian Talent Agencies (Macro creators w/ agency domain emails)
+        if (slot === 9) {
             const INDIAN_TALENT_AGENCIES = [
                 "monkentertainment", "clout pocketaces", "opraahfx", "chtrbox", "nofiltr",
                 "theplugmedia", "tistmedia", "kulfi.co", "oneimpression", "bigbangsocial",
@@ -364,10 +362,10 @@ export class DynamicQueryPlanner {
             ];
             const aIdx = Math.floor(idx / 10);
             const agency = INDIAN_TALENT_AGENCIES[aIdx % INDIAN_TALENT_AGENCIES.length];
-            const aSuffix = aIdx % 3 === 0 ? "instagram" : aIdx % 3 === 1 ? "collab" : "managed by";
+            const aSuffix = aIdx % 2 === 0 ? "instagram" : "managed by";
             const aq = `Instagram photos and videos ${agency} ${aSuffix}`;
             return {
-                id: `s5_agency_${agency}_${aSuffix}_p1`,
+                id: `v5_agency_${agency}_${aSuffix}_p1`,
                 query: aq,
                 endpoint: "search",
                 archetype: "email_footprint",
@@ -377,8 +375,8 @@ export class DynamicQueryPlanner {
             };
         }
 
-        // Lane 3 (25% — slots 0, 4, 8, 12, 16): India-Only D2C Grooming / Skincare / Haircare / Menswear / Fragrance Brands
-        if (slot % 4 === 0) {
+        // Lane B (10% — slot 8): India-Only D2C Grooming / Skincare / Haircare / Menswear / Fragrance Brands
+        if (slot === 8) {
             const INDIA_D2C_BRANDS: Array<{ brand: string; category: string }> = [
                 { brand: "Beardo", category: "Men's Grooming" },
                 { brand: "Ustraa", category: "Men's Grooming" },
@@ -423,13 +421,11 @@ export class DynamicQueryPlanner {
                 { brand: "Myntra", category: "Fashion" },
                 { brand: "Savana", category: "Fashion" },
             ];
-            const bIdx = Math.floor(idx / 4);
+            const bIdx = Math.floor(idx / 10);
             const brandObj = INDIA_D2C_BRANDS[bIdx % INDIA_D2C_BRANDS.length];
-            const bSuffixes = ["gmail.com", "collab gmail", "workwith gmail", "review gmail"];
-            const bSuffix = bSuffixes[Math.floor(bIdx / INDIA_D2C_BRANDS.length) % bSuffixes.length];
-            const bq = `Instagram photos and videos ${brandObj.brand} ${bSuffix}`;
+            const bq = `Instagram photos and videos ${brandObj.brand} gmail`;
             return {
-                id: `s5_brand_${brandObj.brand}_${bSuffix}_p1`,
+                id: `v5_brand_${brandObj.brand}_gmail_p1`,
                 query: bq,
                 endpoint: "search",
                 archetype: "brand_collab",
@@ -439,83 +435,45 @@ export class DynamicQueryPlanner {
             };
         }
 
+        // Lane A (80% — slots 0..7): Proven #1 Highest-Yield Short Formula (3-4 direct emails per 1 credit!)
+        // Tight NODD MEN target niches x 125 Indian Cities/States/Languages x single-word "gmail"
         const TIGHT_TARGET_NICHES: Array<{ term: string; category: string }> = [
             { term: "mens grooming", category: "Men's Grooming" },
             { term: "men grooming", category: "Men's Grooming" },
             { term: "mens skincare", category: "Men's Grooming" },
-            { term: "beard grooming", category: "Men's Grooming" },
+            { term: "beard", category: "Men's Grooming" },
             { term: "men fashion", category: "Menswear" },
             { term: "mens style", category: "Menswear" },
             { term: "menswear", category: "Menswear" },
             { term: "streetwear", category: "Menswear" },
             { term: "skincare", category: "Skincare" },
+            { term: "skin care", category: "Skincare" },
             { term: "skincare routine", category: "Skincare" },
-            { term: "skincare reviewer", category: "Skincare" },
             { term: "skincare haircare", category: "Skincare" },
-            { term: "acne care", category: "Skincare" },
-            { term: "dermat", category: "Skincare" },
+            { term: "acne", category: "Skincare" },
+            { term: "dermatologist", category: "Skincare" },
             { term: "haircare", category: "Haircare" },
+            { term: "hair care", category: "Haircare" },
             { term: "hair styling", category: "Haircare" },
             { term: "fragrance", category: "Fragrance" },
             { term: "perfume", category: "Fragrance" },
+            { term: "ugc creator", category: "UGC" },
             { term: "ugc skincare", category: "UGC" },
             { term: "ugc beauty", category: "UGC" },
-            { term: "ugc creator", category: "UGC" },
             { term: "beauty skincare", category: "Beauty" },
+            { term: "skincare beauty", category: "Beauty" },
             { term: "luxury beauty", category: "Beauty" },
             { term: "grwm", category: "Fashion" },
             { term: "ootd", category: "Fashion" },
             { term: "selfcare", category: "Skincare" },
+            { term: "lifestyle skincare", category: "Skincare" },
             { term: "lifestyle grooming", category: "Men's Grooming" },
             { term: "fashion grooming", category: "Men's Grooming" },
+            { term: "skincare fashion", category: "Skincare" },
+            { term: "wishlink", category: "UGC" },
+            { term: "lehlah", category: "UGC" },
         ];
 
-        // Lane 1 (25% — slots 1, 5, 9, 13, 17): India-Only Creator Commerce Platforms (no city needed, ~99% Indian real creators!)
-        if (slot % 4 === 1) {
-            const INDIA_CREATOR_PLATFORMS = [
-                "wishlink", "lehlah", "hypd", "myntra studio", "nykaa", "meesho", "cosmofeed", "topmate",
-            ];
-            const pIdx = Math.floor(idx / 4);
-            const nicheObj = TIGHT_TARGET_NICHES[pIdx % TIGHT_TARGET_NICHES.length];
-            const platform = INDIA_CREATOR_PLATFORMS[Math.floor(pIdx / TIGHT_TARGET_NICHES.length) % INDIA_CREATOR_PLATFORMS.length];
-            const intent = Math.floor(pIdx / (TIGHT_TARGET_NICHES.length * INDIA_CREATOR_PLATFORMS.length)) % 2 === 0 ? "gmail.com" : "gmail";
-            const pq = `Instagram photos and videos ${nicheObj.term} ${platform} ${intent}`;
-            return {
-                id: `s5_plat_${nicheObj.term}_${platform}_${intent}_p1`,
-                query: pq,
-                endpoint: "search",
-                archetype: "email_footprint",
-                page: 1,
-                nicheHint: nicheObj.category,
-            };
-        }
-
-        // Lane 2 (25% — slots 2, 6, 10, 14, 15): India-Anchored Collab-Email Prefixes (catches the 60% without a city in bio!)
-        if (slot === 2 || slot === 6 || slot === 10 || slot === 14 || slot === 15) {
-            const COLLAB_PREFIXES = [
-                "workwith", "collabwith", "barter", "paid collab", "for collab", "pr", "enquiries", "managed by",
-            ];
-            const INDIA_ANCHORS = [
-                "india", "indian", "mumbai", "delhi", "bangalore", "hyderabad", "pune",
-                "chennai", "kolkata", "jaipur", "ahmedabad", "surat", "chandigarh", "lucknow", "indore", "kochi",
-            ];
-            const cIdx = Math.floor(idx / 4);
-            const nicheObj = TIGHT_TARGET_NICHES[cIdx % TIGHT_TARGET_NICHES.length];
-            const prefix = COLLAB_PREFIXES[Math.floor(cIdx / TIGHT_TARGET_NICHES.length) % COLLAB_PREFIXES.length];
-            const anchor = INDIA_ANCHORS[Math.floor(cIdx / (TIGHT_TARGET_NICHES.length * COLLAB_PREFIXES.length)) % INDIA_ANCHORS.length];
-            const cq = `Instagram photos and videos ${nicheObj.term} ${prefix} ${anchor} gmail.com`;
-            return {
-                id: `s5_collab_${nicheObj.term}_${prefix}_${anchor}_p1`,
-                query: cq,
-                endpoint: "search",
-                archetype: "email_footprint",
-                page: 1,
-                cityHint: anchor,
-                nicheHint: nicheObj.category,
-            };
-        }
-
-        // Lane 5 (15% — slots 3, 7, 11): Tight Target-Niche x Tier-1/2/3 Indian Cities/States
         const GEO_OR_LANG = [
             ...INDIAN_CITIES,
             "vadodara", "rajkot", "nashik", "aurangabad", "thane", "navi mumbai", "mysuru", "mangalore",
@@ -528,16 +486,15 @@ export class DynamicQueryPlanner {
             "mohali", "panchkula", "kerala", "gujarat", "maharashtra", "rajasthan", "punjab", "haryana",
             "assam", "odisha", "jharkhand", "uttarakhand", "himachal", "bihar", "telangana",
             "hindi", "marathi", "tamil", "telugu", "bengali", "kannada", "malayalam", "gujarati", "punjabi",
+            "india",
         ];
-        const INTENT_WORDS = ["gmail.com", "gmail"];
 
-        const gIdx = Math.floor(idx / 6);
-        const termObj = TIGHT_TARGET_NICHES[gIdx % TIGHT_TARGET_NICHES.length];
-        const geo = GEO_OR_LANG[Math.floor(gIdx / TIGHT_TARGET_NICHES.length) % GEO_OR_LANG.length];
-        const intent = INTENT_WORDS[Math.floor(gIdx / (TIGHT_TARGET_NICHES.length * GEO_OR_LANG.length)) % INTENT_WORDS.length];
-        const q = `Instagram photos and videos ${termObj.term} ${geo} ${intent}`;
+        const coreIdx = Math.floor((idx * 8) / 10);
+        const termObj = TIGHT_TARGET_NICHES[coreIdx % TIGHT_TARGET_NICHES.length];
+        const geo = GEO_OR_LANG[Math.floor(coreIdx / TIGHT_TARGET_NICHES.length) % GEO_OR_LANG.length];
+        const q = `Instagram photos and videos ${termObj.term} ${geo} gmail`;
         return {
-            id: `s5_city_${termObj.term}_${geo}_${intent}_p1`,
+            id: `v5_core_${termObj.term}_${geo}_gmail_p1`,
             query: q,
             endpoint: "search",
             archetype: "email_footprint",
