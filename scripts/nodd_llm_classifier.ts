@@ -23,7 +23,7 @@ import { NODD_MEN_WORKSPACE_ID } from "../server/nodd_discovery_pipeline";
 const OPENAI_KEY = (process.env.OPENAI_API_KEY || "").trim();
 const MODEL = (process.argv.find((a) => a.startsWith("--model="))?.split("=")[1] || "gpt-4o-mini").trim();
 const LIMIT = Math.max(1, Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] || 1000));
-const BATCH_SIZE = Math.min(50, Math.max(10, Number(process.argv.find((a) => a.startsWith("--batch-size="))?.split("=")[1] || 50)));
+const BATCH_SIZE = Math.min(30, Math.max(10, Number(process.argv.find((a) => a.startsWith("--batch-size="))?.split("=")[1] || 25)));
 const CONCURRENCY = Math.min(12, Math.max(1, Number(process.argv.find((a) => a.startsWith("--concurrency="))?.split("=")[1] || 8)));
 const DRY_RUN = process.argv.includes("--dry-run");
 const EMAIL_ONLY = process.argv.includes("--email-only");
@@ -63,8 +63,9 @@ STRICT RULES:
    - HUMAN_CREATOR: real individual content creator/influencer/blogger/reviewer/UGC creator.
    - THEME_PAGE: faceless tips/remedies/memes/quotes/city-news/amazon-finds/repost/sports-team pages.
    - BRAND_STORE: D2C brands, clothing shops, e-commerce stores, jewelry stores, product companies.
-   - CLINIC_SALON_AGENCY: bridal MUA studios, parlours, barber shops, salons, skin/dental/physio clinics, doctors practicing locally without creator identity, academies, talent agencies.
+   - CLINIC_SALON_AGENCY: bridal MUA studios, parlours, barber shops, salons, multi-doctor clinics, hospitals, academies, talent agencies. NOTE: Individual Indian dermatologist/doctor content creators (e.g. "Dr. X | Dermatologist & Skincare Creator" educating followers) ARE HUMAN_CREATOR (NODD_B_SKINCARE_UGC), NOT CLINIC_SALON_AGENCY!
    - PERSONAL_CONSUMER: ordinary private/personal user not creating content.
+   - is_indian: YES if based in India OR primarily creating for an Indian audience (including Indian-market actors/creators like Shirley Setia, Amyra Dastur, etc.).
 2. nodd_fit_tier & nodd_fit_score (0-100):
    - NODD_A_CORE_MEN (80-100): Male Indian HUMAN_CREATOR in Men's Grooming, Skincare, Haircare, Beard, Fragrance, Men's Fashion, or Men's Fitness/Lifestyle.
    - NODD_B_SKINCARE_UGC (60-79): Indian HUMAN_CREATOR (any gender) focused on Skincare, Haircare, Dermat/ingredient reviews, or UGC product demos.
@@ -284,7 +285,11 @@ async function main() {
                 const entity = cls.entity_type || "HUMAN_CREATOR";
                 const isInd = cls.is_indian || "YES";
                 const gender = cls.gender || "UNKNOWN";
-                const tier = cls.nodd_fit_tier || "OFF_NICHE";
+                const rawTier = String(cls.nodd_fit_tier || "OFF_NICHE").replace(/^NOD_/, "NODD_");
+                const tier = (["NODD_A_CORE_MEN", "NODD_B_SKINCARE_UGC", "NODD_C_FEMALE_GIFTING", "OFF_NICHE"].includes(rawTier)
+                    ? rawTier
+                    : "OFF_NICHE") as LlmClassification["nodd_fit_tier"];
+                cls.nodd_fit_tier = tier;
                 const score = Math.max(0, Math.min(100, Number(cls.nodd_fit_score || 0)));
                 const shouldArchive = entity !== "HUMAN_CREATOR" || isInd === "NO";
 
