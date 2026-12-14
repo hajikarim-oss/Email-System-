@@ -415,9 +415,13 @@ export async function handleUnibox(req: IncomingMessage, res: ServerResponse) {
             const subject = raw.subject || raw.email_subject || (isReply ? `Re: ${ev.campaignName || "Outreach"}` : `Outreach: ${ev.campaignName || "Partnership"}`);
             const prospectName = [ev.firstName, ev.lastName].filter(Boolean).join(" ").trim();
             const prospectDisplay = prospectName ? `${prospectName} <${ev.leadEmail}>` : ev.leadEmail;
+            const isInternalAddr = (addr: string) => {
+                const low = String(addr || "").toLowerCase();
+                return low.includes("theboredmonkey.com") || low.includes("tbmtroop.com");
+            };
             const rawTo = raw.to_email || raw.to || "";
-            const teamMailbox = (!isReply ? (ev.fromEmail || raw.from_email || raw.from) : (rawTo && rawTo.toLowerCase().includes("theboredmonkey.com") ? rawTo : raw.from_email)) || "haji.karim@theboredmonkey.com";
-            const fromAddr = isReply ? (ev.fromEmail && !ev.fromEmail.includes("theboredmonkey.com") ? (prospectName ? `${prospectName} <${ev.fromEmail}>` : ev.fromEmail) : prospectDisplay) : teamMailbox;
+            const teamMailbox = (!isReply ? (ev.fromEmail || raw.from_email || raw.from) : (rawTo && isInternalAddr(rawTo) ? rawTo : raw.from_email)) || "haji.karim@theboredmonkey.com";
+            const fromAddr = isReply ? (ev.fromEmail && !isInternalAddr(ev.fromEmail) ? (prospectName ? `${prospectName} <${ev.fromEmail}>` : ev.fromEmail) : prospectDisplay) : teamMailbox;
             const toAddr = isReply ? teamMailbox : ev.leadEmail;
 
             send(res, 200, {
@@ -647,15 +651,19 @@ export async function handleUnibox(req: IncomingMessage, res: ServerResponse) {
                 const snippet = bodyPlain.slice(0, 2000);
 
                 // For inbound replies, the sender is the prospect; for outbound, our team mailbox
+                const isInternalSender = (addr: string) => {
+                    const low = String(addr || "").toLowerCase();
+                    return low.includes("theboredmonkey.com") || low.includes("tbmtroop.com");
+                };
                 const rawSender = event.fromEmail || raw.from_email || raw.from || "";
                 const senderEmail = isReply
-                    ? (rawSender && !rawSender.toLowerCase().includes("theboredmonkey.com")
+                    ? (rawSender && !isInternalSender(rawSender)
                         ? (prospectName && !rawSender.includes("<") ? `${prospectName} <${rawSender}>` : rawSender)
                         : prospectDisplay)
                     : (rawSender || outboundSender);
                 const rawTo = raw.to_email || raw.to || "";
                 const recipientEmail = isReply
-                    ? (rawTo && rawTo.toLowerCase().includes("theboredmonkey.com") ? rawTo : outboundSender)
+                    ? (rawTo && isInternalSender(rawTo) ? rawTo : outboundSender)
                     : targetLead.email;
 
                 return {

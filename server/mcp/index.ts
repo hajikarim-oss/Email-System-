@@ -2589,7 +2589,7 @@ export async function executeMcpTool(name: string, args: Record<string, any> = {
             const mbRows = await pgQuery<{ id: string }>(
                 isMonuDedicated
                     ? `SELECT id FROM "Mailbox" WHERE lower("senderEmail") = 'kumar.monu@theboredmonkey.com'`
-                    : `SELECT id FROM "Mailbox" WHERE status = 'ACTIVE' AND lower("senderEmail") <> 'kumar.monu@theboredmonkey.com' AND lower("senderEmail") NOT LIKE '%tbmtroop%'`,
+                    : `SELECT id FROM "Mailbox" WHERE status = 'ACTIVE' AND lower("senderEmail") <> 'kumar.monu@theboredmonkey.com' AND (lower("senderEmail") LIKE '%@theboredmonkey.com' OR lower("senderEmail") LIKE '%@tbmtroop%')`,
             );
             for (const mb of mbRows) {
                 await pgMasterWriteQuery(
@@ -2654,7 +2654,10 @@ export async function executeMcpTool(name: string, args: Record<string, any> = {
                                 slMailboxIds = mbListRes.data
                                     .filter((m: any) => {
                                         const em = String(m.from_email || m.email || "").toLowerCase();
-                                        return m.id !== 24993809 && em !== "kumar.monu@theboredmonkey.com" && !em.includes("tbmtroop");
+                                        return m.id !== 24993809 &&
+                                            em !== "kumar.monu@theboredmonkey.com" &&
+                                            m.is_smtp_success !== false &&
+                                            (em.includes("theboredmonkey.com") || em.includes("tbmtroop"));
                                     })
                                     .map((m: any) => Number(m.id))
                                     .filter(Boolean);
@@ -3271,7 +3274,7 @@ export async function executeMcpTool(name: string, args: Record<string, any> = {
                                 `SELECT id, "senderEmail" FROM "Mailbox" WHERE lower("senderEmail") = 'kumar.monu@theboredmonkey.com'`,
                             )
                           : await pgQuery<{ id: string; senderEmail: string }>(
-                                `SELECT id, "senderEmail" FROM "Mailbox" WHERE status = 'ACTIVE' AND lower("senderEmail") <> 'kumar.monu@theboredmonkey.com' AND lower("senderEmail") NOT LIKE '%tbmtroop%'`,
+                                `SELECT id, "senderEmail" FROM "Mailbox" WHERE status = 'ACTIVE' AND lower("senderEmail") <> 'kumar.monu@theboredmonkey.com' AND (lower("senderEmail") LIKE '%@theboredmonkey.com' OR lower("senderEmail") LIKE '%@tbmtroop%')`,
                             );
 
                 await pgMasterWriteQuery(`DELETE FROM "CampaignMailbox" WHERE "campaignId" = $1`, [camp.id]);

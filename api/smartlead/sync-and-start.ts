@@ -268,10 +268,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                         .filter((m: any) => {
                             const em = String(m.from_email || m.email || "").toLowerCase().trim();
                             if (m.id === 24993809 || em === "kumar.monu@theboredmonkey.com") return false;
+                            if (m.is_smtp_success === false) return false;
                             if (isTroops) {
                                 return em.includes("tbmtroop");
                             }
-                            return !em.includes("tbmtroop");
+                            // TBM shared team pool: healthy @theboredmonkey.com + healthy @tbmtroop.com
+                            // (excludes future dedicated NODD MEN mailboxes)
+                            return em.includes("theboredmonkey.com") || em.includes("tbmtroop");
                         });
 
                     if (Array.isArray(parsed.mailbox_ids) && parsed.mailbox_ids.length > 0) {
@@ -309,12 +312,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                             await apiCall(`/campaigns/${smartleadId}/email-accounts`, "DELETE", { email_account_ids: unwanted }, chosenKey);
                         }
                     } else if (isTroops) {
-                        const unwanted = curAccs.data.filter((a: any) => !String(a.from_email || a.email || "").toLowerCase().includes("tbmtroop")).map((a: any) => a.id);
+                        const unwanted = curAccs.data.filter((a: any) => a.is_smtp_success === false || !String(a.from_email || a.email || "").toLowerCase().includes("tbmtroop")).map((a: any) => a.id);
                         if (unwanted.length > 0) {
                             await apiCall(`/campaigns/${smartleadId}/email-accounts`, "DELETE", { email_account_ids: unwanted }, chosenKey);
                         }
                     } else {
-                        const unwanted = curAccs.data.filter((a: any) => a.id === 24993809 || String(a.from_email || a.email || "").toLowerCase().includes("tbmtroop")).map((a: any) => a.id);
+                        const unwanted = curAccs.data.filter((a: any) => {
+                            const em = String(a.from_email || a.email || "").toLowerCase();
+                            return a.id === 24993809 || a.is_smtp_success === false || (!em.includes("theboredmonkey.com") && !em.includes("tbmtroop"));
+                        }).map((a: any) => a.id);
                         if (unwanted.length > 0) {
                             await apiCall(`/campaigns/${smartleadId}/email-accounts`, "DELETE", { email_account_ids: unwanted }, chosenKey);
                         }

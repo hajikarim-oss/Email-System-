@@ -263,7 +263,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                         const mbRes = await slApiCall("/email-accounts", "GET", undefined, apiKey);
                         if (Array.isArray(mbRes.data)) {
                             slMailboxIds = mbRes.data
-                                .filter((m: any) => String(m.from_email || "").toLowerCase().includes("tbmtroop"))
+                                .filter((m: any) => m.is_smtp_success !== false && String(m.from_email || "").toLowerCase().includes("tbmtroop"))
                                 .map((m: any) => m.id)
                                 .filter(Boolean);
                         }
@@ -271,30 +271,36 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 }
                 console.log(`[Launch] Troops campaign detected (#${camp.id}). Routing strictly through @tbmtroop.com accounts (${slMailboxIds.join(",")})`);
             } else {
-                const mailboxRows = await pgQuery<any>(
-                    `SELECT m."providerMailboxId" FROM "CampaignMailbox" cm
-                     JOIN "Mailbox" m ON m.id = cm."mailboxId"
-                     WHERE cm."campaignId" = $1 AND m."providerMailboxId" != '24993809' 
-                       AND lower(m."senderEmail") != 'kumar.monu@theboredmonkey.com'
-                       AND lower(m."senderEmail") NOT LIKE '%@tbmtroop%'`, [camp.id]
-                );
-                slMailboxIds = mailboxRows
-                    .map((m: any) => parseInt(m.providerMailboxId, 10))
-                    .filter((id: number) => !isNaN(id) && id > 0 && id !== 24993809);
+                // TBM shared team pool: healthy @theboredmonkey.com (excluding Master 24993809) + healthy @tbmtroop.com
+                // Explicitly scoped to these two domains so future NODD MEN dedicated mailboxes remain isolated.
+                try {
+                    const mbRes = await slApiCall("/email-accounts", "GET", undefined, apiKey);
+                    if (Array.isArray(mbRes.data)) {
+                        slMailboxIds = mbRes.data
+                            .filter((m: any) => {
+                                const em = String(m.from_email || "").toLowerCase();
+                                return m.id !== 24993809 &&
+                                    em !== "kumar.monu@theboredmonkey.com" &&
+                                    m.is_smtp_success !== false &&
+                                    (em.includes("theboredmonkey.com") || em.includes("tbmtroop"));
+                            })
+                            .map((m: any) => m.id)
+                            .filter(Boolean);
+                    }
+                } catch { }
 
-                // If no mailboxes linked locally, fetch from Smartlead (excluding Master's dedicated mailbox and Troops mailboxes)
                 if (slMailboxIds.length === 0) {
-                    try {
-                        const mbRes = await slApiCall("/email-accounts", "GET", undefined, apiKey);
-                        if (Array.isArray(mbRes.data)) {
-                            slMailboxIds = mbRes.data
-                                .filter((m: any) => m.id !== 24993809 &&
-                                    String(m.from_email || "").toLowerCase() !== "kumar.monu@theboredmonkey.com" &&
-                                    !String(m.from_email || "").toLowerCase().includes("tbmtroop"))
-                                .map((m: any) => m.id)
-                                .filter(Boolean);
-                        }
-                    } catch { }
+                    const mailboxRows = await pgQuery<any>(
+                        `SELECT m."providerMailboxId" FROM "CampaignMailbox" cm
+                         JOIN "Mailbox" m ON m.id = cm."mailboxId"
+                         WHERE cm."campaignId" = $1 AND m.status = 'ACTIVE'
+                           AND m."providerMailboxId" != '24993809'
+                           AND lower(m."senderEmail") != 'kumar.monu@theboredmonkey.com'
+                           AND (lower(m."senderEmail") LIKE '%@theboredmonkey.com' OR lower(m."senderEmail") LIKE '%@tbmtroop%')`, [camp.id]
+                    );
+                    slMailboxIds = mailboxRows
+                        .map((m: any) => parseInt(m.providerMailboxId, 10))
+                        .filter((id: number) => !isNaN(id) && id > 0 && id !== 24993809);
                 }
             }
             if (slMailboxIds.length === 0) {
@@ -373,8 +379,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                     const unwanted = isMasterCamp
                         ? curAccs.data.filter((a: any) => a.id !== 24993809).map((a: any) => a.id)
                         : isTroops
-                            ? curAccs.data.filter((a: any) => !String(a.from_email || a.email || "").toLowerCase().includes("tbmtroop")).map((a: any) => a.id)
-                            : curAccs.data.filter((a: any) => a.id === 24993809 || String(a.from_email || a.email || "").toLowerCase().includes("tbmtroop")).map((a: any) => a.id);
+                            ? curAccs.data.filter((a: any) => a.is_smtp_success === false || !String(a.from_email || a.email || "").toLowerCase().includes("tbmtroop")).map((a: any) => a.id)
+                            : curAccs.data.filter((a: any) => {
+                                const em = String(a.from_email || a.email || "").toLowerCase();
+                                return a.id === 24993809 || a.is_smtp_success === false || (!em.includes("theboredmonkey.com") && !em.includes("tbmtroop"));
+                            }).map((a: any) => a.id);
                     if (unwanted.length > 0) {
                         await slApiCall(`/campaigns/${smartleadId}/email-accounts`, "DELETE", { email_account_ids: unwanted }, apiKey);
                     }
@@ -622,7 +631,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                     } else if (isTroops) {
                         const mbList = await slApiCall("/email-accounts", "GET", undefined, apiKey);
                         const mbIds = Array.isArray(mbList.data)
-                            ? mbList.data.filter((m: any) => String(m.from_email || "").toLowerCase().includes("tbmtroop")).map((m: any) => m.id)
+                            ? mbList.data.filter((m: any) => m.is_smtp_success !== false && String(m.from_email || "").toLowerCase().includes("tbmtroop")).map((m: any) => m.id)
                             : [];
                         if (mbIds.length > 0) {
                             await slApiCall(`/campaigns/${smartleadId}/email-accounts`, "POST", { email_account_ids: mbIds }, apiKey);
@@ -630,9 +639,13 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                     } else {
                         const mbList = await slApiCall("/email-accounts", "GET", undefined, apiKey);
                         const mbIds = Array.isArray(mbList.data)
-                            ? mbList.data.filter((m: any) => m.id !== 24993809 &&
-                                String(m.from_email || "").toLowerCase() !== "kumar.monu@theboredmonkey.com" &&
-                                !String(m.from_email || "").toLowerCase().includes("tbmtroop")).map((m: any) => m.id)
+                            ? mbList.data.filter((m: any) => {
+                                const em = String(m.from_email || "").toLowerCase();
+                                return m.id !== 24993809 &&
+                                    em !== "kumar.monu@theboredmonkey.com" &&
+                                    m.is_smtp_success !== false &&
+                                    (em.includes("theboredmonkey.com") || em.includes("tbmtroop"));
+                            }).map((m: any) => m.id)
                             : [];
                         if (mbIds.length > 0) {
                             await slApiCall(`/campaigns/${smartleadId}/email-accounts`, "POST", { email_account_ids: mbIds }, apiKey);
