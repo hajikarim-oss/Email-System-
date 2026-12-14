@@ -349,13 +349,29 @@ async function main() {
                             reason: (cls.reason || "").slice(0, 100),
                         };
 
+                        const prettyGender =
+                            cls.gender === "MALE" ? "Male Creator"
+                            : cls.gender === "FEMALE" ? "Female Creator"
+                            : cls.gender === "COUPLE" ? "Couple Creator"
+                            : "";
+                        const prettyTier =
+                            cls.nodd_fit_tier === "NODD_A_CORE_MEN" ? "NODD Core Men"
+                            : cls.nodd_fit_tier === "NODD_B_SKINCARE_UGC" ? "NODD Skincare & UGC"
+                            : cls.nodd_fit_tier === "NODD_C_FEMALE_GIFTING" ? "NODD Gifting"
+                            : "";
+                        const prettyTags = Array.isArray(cls.sub_tags)
+                            ? cls.sub_tags
+                                  .slice(0, 4)
+                                  .map((t) =>
+                                      String(t)
+                                          .replace(/[_-]+/g, " ")
+                                          .trim()
+                                          .replace(/\b\w/g, (c) => c.toUpperCase())
+                                  )
+                                  .filter(Boolean)
+                            : [];
                         const subGenres = Array.from(
-                            new Set([
-                                `gender:${(cls.gender || "unknown").toLowerCase()}`,
-                                `nodd:${(cls.nodd_fit_tier || "off_niche").toLowerCase()}`,
-                                `contact:${(cls.contact_hint || "none").toLowerCase()}`,
-                                ...(Array.isArray(cls.sub_tags) ? cls.sub_tags.slice(0, 4).map((t) => String(t).toLowerCase().trim()).filter(Boolean) : []),
-                            ])
+                            new Set([prettyGender, prettyTier, ...prettyTags].filter(Boolean))
                         );
                         const languages = Array.isArray(cls.languages) && cls.languages.length > 0
                             ? cls.languages.slice(0, 3).map((l) => String(l).trim()).filter(Boolean)
