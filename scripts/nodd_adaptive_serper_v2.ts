@@ -15,13 +15,17 @@
  */
 
 import * as crypto from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { withTenantTransaction } from "../server/pg";
 import { NODD_MEN_WORKSPACE_ID, isValidNonGenericCreatorEmail, sanitizeEmail } from "../server/nodd_discovery_pipeline";
 
 const SERPER_KEY = (process.env.SERPER_API_KEY || "").trim();
-const MAX_CREDITS = Math.max(10, Number(process.argv.find((a) => a.startsWith("--credits="))?.split("=")[1] || 500));
+const MAX_CREDITS = Math.max(10, Number(process.argv.find((a) => a.startsWith("--credits="))?.split("=")[1] || 100));
 const MAX_PAGES = Math.min(10, Math.max(1, Number(process.argv.find((a) => a.startsWith("--max-pages="))?.split("=")[1] || 10)));
+const USE_EXCEL = process.argv.includes("--excel");
 const DRY_STOP = 2; // stop paginating a query after 2 consecutive pages with 0 brand-new emails
+const SEEN_QUERIES_FILE = "/tmp/nodd_adaptive_v2_seen_queries.json";
 
 const IG_URL_RE = /instagram\.com\/([a-zA-Z0-9._]{2,30})\/?(?:\?|$|#)/i;
 const RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "directory", "about", "legal", "developer", "channels"]);
@@ -34,13 +38,90 @@ const GENERIC_FREE_DOMAINS = new Set([
 ]);
 
 interface BaseQuery {
-    lane: "high_vol_gmail" | "universal_non_gmail" | "db_learned_domain";
+    lane: "excel_dynamic" | "high_vol_gmail" | "db_learned_domain";
     query: string;
     startPage?: number;
 }
 
+function loadSeenQueries(): Set<string> {
+    try {
+        if (fs.existsSync(SEEN_QUERIES_FILE)) {
+            const arr = JSON.parse(fs.readFileSync(SEEN_QUERIES_FILE, "utf8"));
+            if (Array.isArray(arr)) return new Set(arr);
+        }
+    } catch {}
+    return new Set();
+}
+
+function saveSeenQueries(s: Set<string>) {
+    try {
+        fs.writeFileSync(SEEN_QUERIES_FILE, JSON.stringify([...s]), "utf8");
+    } catch {}
+}
+
+function loadExcelDynamicQueries(): BaseQuery[] {
+    const filePath = path.resolve(process.cwd(), "exports/nodd_validated_keywords.json");
+    if (!fs.existsSync(filePath)) {
+        console.warn("Excel keywords file not found at", filePath);
+        return [];
+    }
+    const raw: Array<{ keyword: string; category?: string; pattern?: string }> = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const TARGET_CATS = new Set(["Men's Grooming", "Skincare", "Haircare", "Fragrance", "Beauty", "Fashion"]);
+    const PREFERRED_PATTERNS = new Set([
+        "Language + Category + Instagram + Reel",
+        "Brand + Category + Instagram + Reel",
+        "Brand + Intent + Instagram + Reel",
+        "Brand + Instagram + Reel",
+        "Category + Instagram + Reel",
+        "Language + Brand + Instagram + Reel",
+    ]);
+
+    const buckets: Record<string, string[]> = {};
+    const seenClean = new Set<string>();
+
+    for (const item of raw) {
+        if (!item.category || !TARGET_CATS.has(item.category)) continue;
+        if (item.pattern && !PREFERRED_PATTERNS.has(item.pattern)) continue;
+        const clean = String(item.keyword || "")
+            .replace(/\b(instagram|reel|reels|video|videos)\b/gi, "")
+            .replace(/\s+/g, " ")
+            .trim();
+        if (!clean || clean.length < 4 || clean.split(" ").length > 4) continue;
+        if (/\b(makeup artist|fitness coach|pet|dog|cat)\b/i.test(clean)) continue;
+        const key = clean.toLowerCase();
+        if (seenClean.has(key)) continue;
+        seenClean.add(key);
+        const bKey = `${item.category}|${item.pattern || "other"}`;
+        if (!buckets[bKey]) buckets[bKey] = [];
+        buckets[bKey].push(clean);
+    }
+
+    // Round-robin across all (category x pattern) buckets so every batch gets rich dynamic variety!
+    const bucketLists = Object.values(buckets);
+    const out: BaseQuery[] = [];
+    let round = 0;
+    while (out.length < 500) {
+        let addedInRound = 0;
+        for (const list of bucketLists) {
+            if (round < list.length) {
+                const kw = list[round];
+                out.push({
+                    lane: "excel_dynamic",
+                    query: `Instagram photos and videos ${kw} gmail`,
+                    startPage: 1,
+                });
+                addedInRound++;
+                if (out.length >= 500) break;
+            }
+        }
+        if (addedInRound === 0) break;
+        round++;
+    }
+    return out;
+}
+
 async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
-    // 1. Dynamically learn REAL non-Gmail management/agency domains straight from org_nodd_men DB (0 hardcoding!)
+    // 1. Dynamically learn ALL real non-Gmail management/agency domains straight from org_nodd_men DB (0 hardcoding!)
     const learnedDomains = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
         tx<{ domain: string; cnt: number }>(
             `SELECT split_part(lower("primaryEmail"), '@', 2) AS domain, COUNT(*)::int AS cnt
@@ -50,9 +131,9 @@ async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
                AND "primaryEmail" IS NOT NULL AND "primaryEmail" <> ''
                AND "primaryEmail" LIKE '%@%.%'
              GROUP BY 1
-             HAVING COUNT(*) >= 2
+             HAVING COUNT(*) >= 1
              ORDER BY cnt DESC
-             LIMIT 60`,
+             LIMIT 200`,
             [NODD_MEN_WORKSPACE_ID]
         )
     );
@@ -61,66 +142,29 @@ async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
         .map((r) => r.domain.trim())
         .filter((d) => d && !GENERIC_FREE_DOMAINS.has(d) && !d.includes("sentry.") && /\.(in|com|co|social|media|agency|io|org)$/i.test(d));
 
-    const NICHES = [
-        "haircare", "skincare", "mens grooming", "mens fashion", "menswear",
-        "mens skincare", "beard", "skincare routine", "ugc creator", "beauty skincare",
-        "hair styling", "selfcare", "acne", "dermatologist", "grwm", "ootd",
-        "lifestyle grooming", "fashion grooming", "mens style", "skincare haircare",
-    ];
-    // Start with high-volume Indian cities (Bangalore, Hyderabad, Pune, Chennai, Kolkata, Jaipur, Ahmedabad, Chandigarh, Lucknow, Indore, Kochi, Surat, Mumbai, Delhi)
-    const CITIES = [
-        "bangalore", "hyderabad", "pune", "chennai", "kolkata",
-        "jaipur", "ahmedabad", "chandigarh", "lucknow", "indore",
-        "kochi", "surat", "nagpur", "bhopal", "noida", "gurgaon",
-        "coimbatore", "vadodara", "dehradun", "bhubaneswar", "delhi", "mumbai",
-    ];
-
-    const gmailLane: BaseQuery[] = [];
-    for (const city of CITIES) {
-        for (const niche of NICHES) {
-            gmailLane.push({
-                lane: "high_vol_gmail",
-                query: `Instagram photos and videos ${niche} ${city} gmail`,
-                startPage: (city === "mumbai" || city === "delhi") ? 3 : 1,
-            });
-        }
-    }
-
-    const nonGmailSuffixes = ['".in"', "managed by", "workwith", "enquiries"];
-    const universalNonGmailLane: BaseQuery[] = [];
-    for (const suffix of nonGmailSuffixes) {
-        for (const city of CITIES.slice(0, 14)) {
-            for (const niche of NICHES.slice(0, 12)) {
-                universalNonGmailLane.push({
-                    lane: "universal_non_gmail",
-                    query: `Instagram photos and videos ${niche} ${city} ${suffix}`,
-                    startPage: 1,
-                });
-            }
-        }
-    }
-
+    // Unquoted db_learned_domain -> 3x more IG profile hits for .in / .com agency domains!
     const dbDomainLane: BaseQuery[] = agencyDomains.map((dom) => ({
         lane: "db_learned_domain",
-        query: `Instagram photos and videos "${dom}"`,
+        query: `Instagram photos and videos ${dom}`,
         startPage: 1,
     }));
 
-    // Interleave: 65% high_vol_gmail, 20% universal_non_gmail, 15% db_learned_domain
+    const excelLane = USE_EXCEL ? loadExcelDynamicQueries() : [];
+
+    // Interleave: 70% excel_dynamic (or high_vol_gmail), 30% unquoted db_learned_domain (.in / .com)
     const interleaved: BaseQuery[] = [];
-    let gi = 0, ui = 0, di = 0;
+    let ei = 0, di = 0;
     for (let i = 0; i < 600; i++) {
-        const mod = i % 20;
-        if ((mod === 17 || mod === 18 || mod === 19) && di < dbDomainLane.length) {
+        if ((i % 10 === 2 || i % 10 === 6 || i % 10 === 9) && di < dbDomainLane.length) {
             interleaved.push(dbDomainLane[di++]);
-        } else if ((mod === 4 || mod === 9 || mod === 14 || mod === 16) && ui < universalNonGmailLane.length) {
-            interleaved.push(universalNonGmailLane[ui++]);
-        } else if (gi < gmailLane.length) {
-            interleaved.push(gmailLane[gi++]);
+        } else if (ei < excelLane.length) {
+            interleaved.push(excelLane[ei++]);
+        } else if (di < dbDomainLane.length) {
+            interleaved.push(dbDomainLane[di++]);
         }
     }
 
-    console.log(`Self-learned ${agencyDomains.length} live non-Gmail agency domains from DB (top 8: ${agencyDomains.slice(0, 8).join(", ")}).`);
+    console.log(`Loaded ${excelLane.length} dynamic Excel keywords + ${agencyDomains.length} self-learned non-Gmail DB domains (top 8: ${agencyDomains.slice(0, 8).join(", ")}).`);
     return interleaved;
 }
 
@@ -147,12 +191,12 @@ async function main() {
     });
     console.log(`Loaded ${seenH.size} existing handles & ${seenE.size} existing emails for dedupe.`);
 
+    const seenQueries = loadSeenQueries();
     let creditsUsed = 0;
     let totalNewQueued = 0;
     let totalNonGmailQueued = 0;
     const laneStats: Record<string, { credits: number; rawIg: number; rawEmails: number; newQueued: number; nonGmailNew: number }> = {
-        high_vol_gmail: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
-        universal_non_gmail: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
+        excel_dynamic: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
         db_learned_domain: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
     };
     const samples: Array<{ lane: string; handle: string; email: string; page: number }> = [];
@@ -164,6 +208,9 @@ async function main() {
 
         for (let page = base.startPage || 1; page <= MAX_PAGES; page++) {
             if (creditsUsed >= MAX_CREDITS) break;
+            const qKey = `${base.query.toLowerCase()}|p${page}`;
+            if (seenQueries.has(qKey)) continue;
+            seenQueries.add(qKey);
 
             const res = await fetch("https://google.serper.dev/search", {
                 method: "POST",
@@ -258,6 +305,7 @@ async function main() {
         }
     }
 
+    saveSeenQueries(seenQueries);
     const acc = await fetch("https://google.serper.dev/account", { headers: { "X-API-KEY": SERPER_KEY } }).then((r) => r.json()).catch(() => ({}));
 
     console.log("\n=== ADAPTIVE DEEP-PAGINATION v2 SUMMARY ===");
