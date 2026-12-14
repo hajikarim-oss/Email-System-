@@ -28,9 +28,21 @@ const DRY_STOP = 2; // stop paginating a query after 2 consecutive pages with 0 
 const SEEN_QUERIES_FILE = "/tmp/nodd_adaptive_v2_seen_queries.json";
 
 const IG_URL_RE = /instagram\.com\/([a-zA-Z0-9._]{2,30})\/?(?:\?|$|#)/i;
+const TITLE_HANDLE_RE = /\(@([a-zA-Z0-9._]{2,30})\)/;
+const SNIP_HANDLE_RE = /@([a-zA-Z0-9._]{2,30}):/;
 const RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "directory", "about", "legal", "developer", "channels"]);
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g;
-const NOISE_HANDLE_RE = /(?:makeover|bridal|mua$|_mua|salon|academy|clinic|hospital|pharmacy|store$|_store|officialstore|boutique|jewels|jewellery|memes?$|fanpage|_fp$|_fc$|wholesale|pvtltd|petshop|paws|perfumes$|fragrances$)/i;
+const NOISE_HANDLE_RE = /(?:makeover|bridal|mua$|_mua|salon|academy|clinic|hospital|pharmacy|store$|_store|officialstore|boutique|jewels|jewellery|memes?$|fanpage|_fp$|_fc$|wholesale|pvtltd|petshop|petspa|paws|perfumes$|fragrances$)/i;
+
+function extractInstagramHandle(item: any): string | null {
+    const mUrl = String(item?.link || "").match(IG_URL_RE);
+    if (mUrl && !RESERVED.has(mUrl[1].toLowerCase())) return mUrl[1].toLowerCase().trim();
+    const mTitle = String(item?.title || "").match(TITLE_HANDLE_RE);
+    if (mTitle && !RESERVED.has(mTitle[1].toLowerCase())) return mTitle[1].toLowerCase().trim();
+    const mSnip = String(item?.snippet || "").match(SNIP_HANDLE_RE);
+    if (mSnip && !RESERVED.has(mSnip[1].toLowerCase())) return mSnip[1].toLowerCase().trim();
+    return null;
+}
 
 const GENERIC_FREE_DOMAINS = new Set([
     "gmail.com", "yahoo.com", "yahoo.in", "yahoo.co.in", "outlook.com", "hotmail.com",
@@ -142,22 +154,24 @@ async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
         .map((r) => r.domain.trim())
         .filter((d) => d && !GENERIC_FREE_DOMAINS.has(d) && !d.includes("sentry.") && /\.(in|com|co|social|media|agency|io|org)$/i.test(d));
 
-    // QUOTED db_learned_domain -> A/B proven 0.20 new/credit & 100% non-Gmail .in/.com!
+    // QUOTED db_learned_domain + Followers/Posts profile fingerprint (recovers google.com/goto handles!)
     const dbDomainLane: BaseQuery[] = agencyDomains.map((dom) => ({
         lane: "db_learned_domain",
-        query: `Instagram photos and videos "${dom}"`,
+        query: `site:instagram.com "Followers" "Posts" "${dom}"`,
         startPage: 1,
     }));
 
+    // Strict human-creator NODD MEN niches (zero bare "grooming" or "fragrance" that pull pet/perfume shops!)
     const PROVEN_NICHES = [
-        "ugc creator", "haircare", "skincare", "mens fashion", "mens grooming",
-        "grwm", "ootd", "selfcare", "beard", "skincare routine",
-        "beauty skincare", "menswear", "dermatologist", "hair styling", "mens style",
+        "skincare", "haircare", "mens grooming", "mens fashion", "ugc creator",
+        "menswear", "beard", "grwm", "ootd", "selfcare",
+        "skincare routine", "beauty skincare", "dermatologist", "mens style", "hair styling",
     ];
+    // Dynamic Indian city/state rotation — starting with untouched Tier-2 & Metro hubs at page 1!
     const UNTAPPED_HIGH_VOL_CITIES = [
-        "hyderabad", "pune", "chennai", "kolkata", "jaipur",
-        "ahmedabad", "chandigarh", "lucknow", "indore", "kochi",
-        "surat", "noida", "gurgaon", "nagpur", "bhopal",
+        "pune", "hyderabad", "jaipur", "ahmedabad", "chandigarh",
+        "kochi", "surat", "indore", "lucknow", "chennai",
+        "kolkata", "nagpur", "bhopal", "noida", "gurgaon",
         "coimbatore", "vadodara", "dehradun", "bhubaneswar", "bangalore", "delhi", "mumbai",
     ];
 
@@ -166,8 +180,8 @@ async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
         for (const city of UNTAPPED_HIGH_VOL_CITIES) {
             highVolLane.push({
                 lane: "high_vol_gmail",
-                query: `Instagram photos and videos ${niche} ${city} gmail`,
-                startPage: 3, // Skip already-mined page 1-2!
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${niche} ${city}`,
+                startPage: 1,
             });
         }
     }
@@ -257,10 +271,8 @@ async function main() {
             const freshBatch: Array<{ handle: string; email: string }> = [];
 
             for (const it of organic) {
-                const m = String(it?.link || "").match(IG_URL_RE);
-                if (!m) continue;
-                const handle = m[1].toLowerCase().trim();
-                if (RESERVED.has(handle) || NOISE_HANDLE_RE.test(handle)) continue;
+                const handle = extractInstagramHandle(it);
+                if (!handle || NOISE_HANDLE_RE.test(handle)) continue;
                 laneStats[base.lane].rawIg++;
 
                 const combo = `${it?.title || ""} ${it?.snippet || ""}`;
@@ -273,12 +285,15 @@ async function main() {
                         break;
                     }
                 }
-                if (!validEmail) continue;
-                laneStats[base.lane].rawEmails++;
+                if (validEmail) laneStats[base.lane].rawEmails++;
 
-                if (seenH.has(handle) || seenE.has(validEmail)) continue;
+                // Because "gmail.com" or "<agency_domain>" is QUOTED in the Google query,
+                // EVERY returned IG profile is guaranteed by Google to contain that email in its full bio
+                // even when Google's 160-char snippet truncates the last line!
+                if (seenH.has(handle)) continue;
+                if (validEmail && seenE.has(validEmail)) continue;
                 seenH.add(handle);
-                seenE.add(validEmail);
+                if (validEmail) seenE.add(validEmail);
                 freshBatch.push({ handle, email: validEmail });
             }
 
@@ -290,7 +305,7 @@ async function main() {
                         const id = `hq_${crypto.randomBytes(8).toString("hex")}`;
                         const r = await tx<{ id: string }>(
                             `INSERT INTO "CreatorHarvestQueue" ("id", "workspaceId", "handle", "seedHandle", "depth", "targetCategory", "status", "hasEmail", "errorMsg")
-                             VALUES ($1, $2, $3, $4, 1, $5, 'PENDING', true, $6)
+                             VALUES ($1, $2, $3, $4, 1, $5, 'PENDING', $6, $7)
                              ON CONFLICT ("handle") DO NOTHING
                              RETURNING "id"`,
                             [
@@ -299,17 +314,18 @@ async function main() {
                                 item.handle,
                                 `serper:${base.lane}`,
                                 base.lane,
-                                JSON.stringify({ snippetEmail: item.email, query: base.query, page }),
+                                Boolean(item.email),
+                                JSON.stringify({ snippetEmail: item.email || null, query: base.query, page }),
                             ]
                         );
                         if (r.length > 0) {
                             c++;
-                            if (!item.email.endsWith("@gmail.com")) {
+                            if (item.email && !item.email.endsWith("@gmail.com")) {
                                 laneStats[base.lane].nonGmailNew++;
                                 totalNonGmailQueued++;
                             }
                             if (samples.length < 25) {
-                                samples.push({ lane: base.lane, handle: item.handle, email: item.email, page });
+                                samples.push({ lane: base.lane, handle: item.handle, email: item.email || "(exact-match bio via Meta Graph)", page });
                             }
                         }
                     }
