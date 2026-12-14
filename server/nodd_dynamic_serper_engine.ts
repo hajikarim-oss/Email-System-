@@ -341,22 +341,33 @@ export class DynamicQueryPlanner {
 
         const idx = this.state.stepIndex++;
 
-        // Lane D (10% interleave — every 10th query): Top Indian Creator Talent Agencies (.in / .com / .media)
-        // Captures Macro & Mega Indian creators (50K-5M+) whose emails are agency domains instead of @gmail.com!
-        if (idx % 10 === 9) {
+        // =========================================================================
+        // 5-SIGNAL INDIAN CREATOR MATRIX (Zero generic vlogger/mom/dietitian/tips/MUA,
+        // zero global brands like Cetaphil/CeraVe — 100% India-anchored & email-intent!)
+        //   25% Lane 1: India-Only Creator Commerce Platforms (wishlink, lehlah, hypd, myntra studio...)
+        //   25% Lane 2: India-Anchored Collab-Email Prefixes (workwith, collabwith, barter, paid collab...)
+        //   25% Lane 3: India-Only D2C Men's Grooming / Skincare / Haircare / Menswear / Fragrance Brands
+        //   10% Lane 4: Top Indian Creator Talent Agencies (.in / .com / .social)
+        //   15% Lane 5: Tight Target-Niche x Tier-1/2/3 Indian Cities (gmail / gmail.com)
+        // =========================================================================
+        const slot = idx % 20;
+
+        // Lane 4 (10% — slots 18, 19): Indian Talent Agencies (captures 50K-2M+ Macro creators w/ agency emails)
+        if (slot === 18 || slot === 19) {
             const INDIAN_TALENT_AGENCIES = [
-                "monkentertainment", "clout pocketaces", "opraahfx", "flickzilla", "elan media",
-                "honeycombmedia", "oneimpression", "bigbangsocial", "qyuki", "nofilter.in",
-                "kulfi.co", "famehouse", "confluencr", "whiteturtle", "bardo talent",
-                "plixxo", "klugklug", "bartergram", "viralbhayani", "talentnext",
-                "creatormonk", "matrix iec", "tulsea", "collective artists", "crayons talent",
+                "monkentertainment", "clout pocketaces", "opraahfx", "chtrbox", "nofiltr",
+                "theplugmedia", "tistmedia", "kulfi.co", "oneimpression", "bigbangsocial",
+                "confluencr", "bartergram", "famehouse", "whiteturtle", "bardo talent",
+                "plixxo", "klugklug", "talentnext", "creatormonk", "matrix iec",
+                "tulsea", "collective artists", "qyuki", "flickzilla", "elan media",
+                "honeycombmedia", "thebureau.in", "bluboxtalents", "agentc.in", "crayons talent",
             ];
             const aIdx = Math.floor(idx / 10);
             const agency = INDIAN_TALENT_AGENCIES[aIdx % INDIAN_TALENT_AGENCIES.length];
             const aSuffix = aIdx % 3 === 0 ? "instagram" : aIdx % 3 === 1 ? "collab" : "managed by";
             const aq = `Instagram photos and videos ${agency} ${aSuffix}`;
             return {
-                id: `agency_${agency}_${aSuffix}_p1`,
+                id: `s5_agency_${agency}_${aSuffix}_p1`,
                 query: aq,
                 endpoint: "search",
                 archetype: "email_footprint",
@@ -366,48 +377,59 @@ export class DynamicQueryPlanner {
             };
         }
 
-        // Proven #1 Highest-Yield Formula (Batches #5, #6, #12: +1,800 new handles/1K credits!):
-        // Short 2-word creator term + 120+ Tier-1/2/3 Indian cities, states & languages + single-word "gmail"
-        // Light 14% interleave (idx % 7 === 0) of short Indian D2C brand + "gmail" queries.
-        if (idx % 7 === 0) {
-            const BRAND_COLLAB_TARGETS: Array<{ brand: string; category: string }> = [
+        // Lane 3 (25% — slots 0, 4, 8, 12, 16): India-Only D2C Grooming / Skincare / Haircare / Menswear / Fragrance Brands
+        if (slot % 4 === 0) {
+            const INDIA_D2C_BRANDS: Array<{ brand: string; category: string }> = [
+                { brand: "Beardo", category: "Men's Grooming" },
+                { brand: "Ustraa", category: "Men's Grooming" },
+                { brand: "Man Matters", category: "Men's Grooming" },
+                { brand: "Bombay Shaving", category: "Men's Grooming" },
+                { brand: "Man Company", category: "Men's Grooming" },
+                { brand: "Set Wet", category: "Men's Grooming" },
+                { brand: "Wild Stone", category: "Fragrance" },
+                { brand: "Villain", category: "Fragrance" },
+                { brand: "Bella Vita", category: "Fragrance" },
+                { brand: "Snitch", category: "Menswear" },
+                { brand: "Rare Rabbit", category: "Menswear" },
+                { brand: "Souled Store", category: "Menswear" },
+                { brand: "Bewakoof", category: "Menswear" },
                 { brand: "Minimalist", category: "Skincare" },
                 { brand: "Dot and Key", category: "Skincare" },
                 { brand: "Derma Co", category: "Skincare" },
                 { brand: "Foxtale", category: "Skincare" },
+                { brand: "Deconstruct", category: "Skincare" },
+                { brand: "Reequil", category: "Skincare" },
                 { brand: "Plum", category: "Skincare" },
                 { brand: "Hyphen", category: "Skincare" },
                 { brand: "Aqualogica", category: "Skincare" },
                 { brand: "Dr Sheths", category: "Skincare" },
-                { brand: "Deconstruct", category: "Skincare" },
-                { brand: "Cetaphil", category: "Skincare" },
-                { brand: "Reequil", category: "Skincare" },
-                { brand: "Beardo", category: "Men's Grooming" },
-                { brand: "Bombay Shaving", category: "Men's Grooming" },
-                { brand: "Man Company", category: "Men's Grooming" },
-                { brand: "Ustraa", category: "Men's Grooming" },
-                { brand: "Man Matters", category: "Men's Grooming" },
+                { brand: "Pilgrim", category: "Skincare" },
+                { brand: "mCaffeine", category: "Skincare" },
+                { brand: "Conscious Chemist", category: "Skincare" },
+                { brand: "Chemist at Play", category: "Skincare" },
+                { brand: "Suganda", category: "Skincare" },
+                { brand: "Earth Rhythm", category: "Skincare" },
+                { brand: "Juicy Chemistry", category: "Skincare" },
+                { brand: "Forest Essentials", category: "Skincare" },
+                { brand: "Kama Ayurveda", category: "Skincare" },
+                { brand: "WishCare", category: "Haircare" },
+                { brand: "Traya", category: "Haircare" },
+                { brand: "Bare Anatomy", category: "Haircare" },
+                { brand: "Moxie Beauty", category: "Haircare" },
                 { brand: "Nykaa", category: "Beauty" },
                 { brand: "Sugar Cosmetics", category: "Beauty" },
                 { brand: "Kay Beauty", category: "Beauty" },
                 { brand: "Mamaearth", category: "Beauty" },
-                { brand: "Pilgrim", category: "Skincare" },
-                { brand: "WishCare", category: "Haircare" },
-                { brand: "Bare Anatomy", category: "Haircare" },
-                { brand: "Moxie Beauty", category: "Haircare" },
-                { brand: "mCaffeine", category: "Skincare" },
-                { brand: "Bella Vita", category: "Fragrance" },
-                { brand: "Snitch", category: "Menswear" },
                 { brand: "Myntra", category: "Fashion" },
                 { brand: "Savana", category: "Fashion" },
-                { brand: "Forest Essentials", category: "Skincare" },
             ];
-            const bIdx = Math.floor(idx / 7);
-            const brandObj = BRAND_COLLAB_TARGETS[bIdx % BRAND_COLLAB_TARGETS.length];
-            const bSuffix = bIdx % 2 === 0 ? "gmail" : "collab gmail";
+            const bIdx = Math.floor(idx / 4);
+            const brandObj = INDIA_D2C_BRANDS[bIdx % INDIA_D2C_BRANDS.length];
+            const bSuffixes = ["gmail.com", "collab gmail", "workwith gmail", "review gmail"];
+            const bSuffix = bSuffixes[Math.floor(bIdx / INDIA_D2C_BRANDS.length) % bSuffixes.length];
             const bq = `Instagram photos and videos ${brandObj.brand} ${bSuffix}`;
             return {
-                id: `brand_${brandObj.brand}_${bSuffix}_p1`,
+                id: `s5_brand_${brandObj.brand}_${bSuffix}_p1`,
                 query: bq,
                 endpoint: "search",
                 archetype: "brand_collab",
@@ -417,112 +439,105 @@ export class DynamicQueryPlanner {
             };
         }
 
-        // Core Short-Query Matrix: 65+ BRAND-NEW high-volume Indian creator bio terms x 125 Indian Cities/States x "gmail"
-        // (Zero yahoo.com/outlook.com waste, zero makeup artist/fitness coach!)
-        const CREATOR_PROFILE_TERMS: Array<{ term: string; category: string }> = [
-            // Proven Test #2 Data-Mined High-Yield Target-Niche Winners (90%+ niche accuracy!)
-            { term: "lifestyle skincare", category: "Skincare" },
+        const TIGHT_TARGET_NICHES: Array<{ term: string; category: string }> = [
+            { term: "mens grooming", category: "Men's Grooming" },
+            { term: "men grooming", category: "Men's Grooming" },
+            { term: "mens skincare", category: "Men's Grooming" },
+            { term: "beard grooming", category: "Men's Grooming" },
+            { term: "men fashion", category: "Menswear" },
+            { term: "mens style", category: "Menswear" },
+            { term: "menswear", category: "Menswear" },
+            { term: "streetwear", category: "Menswear" },
+            { term: "skincare", category: "Skincare" },
+            { term: "skincare routine", category: "Skincare" },
+            { term: "skincare reviewer", category: "Skincare" },
             { term: "skincare haircare", category: "Skincare" },
-            { term: "beauty skincare", category: "Skincare" },
-            { term: "skincare beauty", category: "Skincare" },
-            { term: "skincare fashion", category: "Skincare" },
+            { term: "acne care", category: "Skincare" },
+            { term: "dermat", category: "Skincare" },
+            { term: "haircare", category: "Haircare" },
+            { term: "hair styling", category: "Haircare" },
+            { term: "fragrance", category: "Fragrance" },
+            { term: "perfume", category: "Fragrance" },
+            { term: "ugc skincare", category: "UGC" },
+            { term: "ugc beauty", category: "UGC" },
+            { term: "ugc creator", category: "UGC" },
+            { term: "beauty skincare", category: "Beauty" },
+            { term: "luxury beauty", category: "Beauty" },
+            { term: "grwm", category: "Fashion" },
+            { term: "ootd", category: "Fashion" },
+            { term: "selfcare", category: "Skincare" },
             { term: "lifestyle grooming", category: "Men's Grooming" },
             { term: "fashion grooming", category: "Men's Grooming" },
-            { term: "men fashion", category: "Menswear" },
-            { term: "luxury beauty", category: "Beauty" },
-            { term: "lifestyle ugc", category: "UGC" },
-            // Fresh High-Volume Indian Creator Bio Terms (Untapped in Waves 1-6!)
-            { term: "digital creator", category: "Lifestyle" },
-            { term: "video creator", category: "Lifestyle" },
-            { term: "reel creator", category: "Lifestyle" },
-            { term: "grwm", category: "Beauty" },
-            { term: "ootd", category: "Fashion" },
-            { term: "style blogger", category: "Fashion" },
-            { term: "style influencer", category: "Fashion" },
-            { term: "fashion diaries", category: "Fashion" },
-            { term: "fashion model", category: "Fashion" },
-            { term: "indian model", category: "Fashion" },
-            { term: "ethnic wear", category: "Fashion" },
-            { term: "streetwear", category: "Menswear" },
-            { term: "mens style", category: "Menswear" },
-            { term: "beard care", category: "Men's Grooming" },
-            { term: "grooming tips", category: "Men's Grooming" },
-            { term: "skincare tips", category: "Skincare" },
-            { term: "skin care", category: "Skincare" },
-            { term: "glowing skin", category: "Skincare" },
-            { term: "acne care", category: "Skincare" },
-            { term: "beauty tips", category: "Beauty" },
-            { term: "makeup lover", category: "Beauty" },
-            { term: "beauty vlogger", category: "Beauty" },
-            { term: "hair care", category: "Haircare" },
-            { term: "hair styling", category: "Haircare" },
-            { term: "haircare tips", category: "Haircare" },
-            { term: "daily vlog", category: "Lifestyle" },
-            { term: "lifestyle vlog", category: "Lifestyle" },
-            { term: "vlogger", category: "Lifestyle" },
-            { term: "mom blogger", category: "Lifestyle" },
-            { term: "mom influencer", category: "Lifestyle" },
-            { term: "parenting blogger", category: "Lifestyle" },
-            { term: "wedding blogger", category: "Fashion" },
-            { term: "bridal fashion", category: "Fashion" },
-            { term: "aesthetic", category: "Lifestyle" },
-            { term: "self care", category: "Skincare" },
-            { term: "dietitian", category: "Health" },
-            { term: "nutritionist", category: "Health" },
-            { term: "yoga influencer", category: "Fitness" },
-            { term: "gym influencer", category: "Fitness" },
-            { term: "fitness model", category: "Fitness" },
-            { term: "travel fashion", category: "Fashion" },
-            { term: "travel lifestyle", category: "Lifestyle" },
-            { term: "luxury lifestyle", category: "Lifestyle" },
-            { term: "indian influencer", category: "Lifestyle" },
-            { term: "micro influencer", category: "Lifestyle" },
-            { term: "ugc india", category: "UGC" },
-            { term: "ugc portfolio", category: "UGC" },
-            { term: "paid collab", category: "Lifestyle" },
-            { term: "barter collab", category: "Lifestyle" },
-            { term: "pr packages", category: "Beauty" },
-            { term: "brand collab", category: "Lifestyle" },
-            { term: "product reviewer", category: "Skincare" },
-            { term: "perfume lover", category: "Fragrance" },
-            { term: "sneakerhead", category: "Menswear" },
-            { term: "college vlog", category: "Lifestyle" },
-            { term: "couple vlog", category: "Lifestyle" },
-            { term: "actor model", category: "Fashion" },
-            { term: "dermat", category: "Skincare" },
-            { term: "ayurveda", category: "Health" },
-            { term: "holistic wellness", category: "Health" },
         ];
-        // Expanded to 120+ Tier-1, Tier-2, Tier-3 Indian Cities, States & Languages so we never exhaust fresh geos!
+
+        // Lane 1 (25% — slots 1, 5, 9, 13, 17): India-Only Creator Commerce Platforms (no city needed, ~99% Indian real creators!)
+        if (slot % 4 === 1) {
+            const INDIA_CREATOR_PLATFORMS = [
+                "wishlink", "lehlah", "hypd", "myntra studio", "nykaa", "meesho", "cosmofeed", "topmate",
+            ];
+            const pIdx = Math.floor(idx / 4);
+            const nicheObj = TIGHT_TARGET_NICHES[pIdx % TIGHT_TARGET_NICHES.length];
+            const platform = INDIA_CREATOR_PLATFORMS[Math.floor(pIdx / TIGHT_TARGET_NICHES.length) % INDIA_CREATOR_PLATFORMS.length];
+            const intent = Math.floor(pIdx / (TIGHT_TARGET_NICHES.length * INDIA_CREATOR_PLATFORMS.length)) % 2 === 0 ? "gmail.com" : "gmail";
+            const pq = `Instagram photos and videos ${nicheObj.term} ${platform} ${intent}`;
+            return {
+                id: `s5_plat_${nicheObj.term}_${platform}_${intent}_p1`,
+                query: pq,
+                endpoint: "search",
+                archetype: "email_footprint",
+                page: 1,
+                nicheHint: nicheObj.category,
+            };
+        }
+
+        // Lane 2 (25% — slots 2, 6, 10, 14, 15): India-Anchored Collab-Email Prefixes (catches the 60% without a city in bio!)
+        if (slot === 2 || slot === 6 || slot === 10 || slot === 14 || slot === 15) {
+            const COLLAB_PREFIXES = [
+                "workwith", "collabwith", "barter", "paid collab", "for collab", "pr", "enquiries", "managed by",
+            ];
+            const INDIA_ANCHORS = [
+                "india", "indian", "mumbai", "delhi", "bangalore", "hyderabad", "pune",
+                "chennai", "kolkata", "jaipur", "ahmedabad", "surat", "chandigarh", "lucknow", "indore", "kochi",
+            ];
+            const cIdx = Math.floor(idx / 4);
+            const nicheObj = TIGHT_TARGET_NICHES[cIdx % TIGHT_TARGET_NICHES.length];
+            const prefix = COLLAB_PREFIXES[Math.floor(cIdx / TIGHT_TARGET_NICHES.length) % COLLAB_PREFIXES.length];
+            const anchor = INDIA_ANCHORS[Math.floor(cIdx / (TIGHT_TARGET_NICHES.length * COLLAB_PREFIXES.length)) % INDIA_ANCHORS.length];
+            const cq = `Instagram photos and videos ${nicheObj.term} ${prefix} ${anchor} gmail.com`;
+            return {
+                id: `s5_collab_${nicheObj.term}_${prefix}_${anchor}_p1`,
+                query: cq,
+                endpoint: "search",
+                archetype: "email_footprint",
+                page: 1,
+                cityHint: anchor,
+                nicheHint: nicheObj.category,
+            };
+        }
+
+        // Lane 5 (15% — slots 3, 7, 11): Tight Target-Niche x Tier-1/2/3 Indian Cities/States
         const GEO_OR_LANG = [
             ...INDIAN_CITIES,
-            // Tier-2 & Tier-3 Indian cities
             "vadodara", "rajkot", "nashik", "aurangabad", "thane", "navi mumbai", "mysuru", "mangalore",
             "visakhapatnam", "vijayawada", "madurai", "trichy", "salem", "thiruvananthapuram", "kozhikode",
             "thrissur", "bhubaneswar", "cuttack", "ranchi", "jamshedpur", "raipur", "bilaspur", "jabalpur",
             "gwalior", "ujjain", "udaipur", "jodhpur", "kota", "ajmer", "amritsar", "jalandhar", "patiala",
             "faridabad", "ghaziabad", "meerut", "agra", "varanasi", "prayagraj", "kanpur", "gorakhpur",
-            "bareilly", "dehradun", "haridwar", "shimla", "jammu", "srinagar", "shillong", "imphal", "aizawl",
-            "agartala", "siliguri", "durgapur", "asansol", "howrah", "panaji", "margao", "puducherry",
-            "hubli", "belagavi", "warangal", "tirupati", "guntur", "nellore", "kakinada", "bhavnagar",
-            "jamnagar", "gandhinagar", "anand", "bharuch", "vapi", "kolhapur", "solapur", "sangli", "satara",
-            "amravati", "akola", "jalgaon", "rohtak", "panipat", "karnal", "hisar", "ambala", "mohali",
-            "panchkula", "zirakpur", "moradabad", "aligarh", "jhansi", "mathura", "haldwani", "rishikesh",
-            // Indian States & Languages
-            "kerala", "gujarat", "maharashtra", "rajasthan", "punjab", "haryana", "assam", "odisha",
-            "jharkhand", "chhattisgarh", "uttarakhand", "himachal", "bihar", "telangana", "andhra",
+            "bareilly", "dehradun", "haridwar", "shimla", "jammu", "srinagar", "shillong", "siliguri",
+            "panaji", "puducherry", "hubli", "warangal", "tirupati", "bhavnagar", "gandhinagar", "kolhapur",
+            "mohali", "panchkula", "kerala", "gujarat", "maharashtra", "rajasthan", "punjab", "haryana",
+            "assam", "odisha", "jharkhand", "uttarakhand", "himachal", "bihar", "telangana",
             "hindi", "marathi", "tamil", "telugu", "bengali", "kannada", "malayalam", "gujarati", "punjabi",
-            "india",
         ];
-        // Strictly gmail & gmail.com (60 new terms x 125 geos = 7,500 fresh gmail queries + 7,500 fresh gmail.com queries = 15,000!)
-        const INTENT_WORDS = ["gmail", "gmail.com"];
+        const INTENT_WORDS = ["gmail.com", "gmail"];
 
-        const termObj = CREATOR_PROFILE_TERMS[idx % CREATOR_PROFILE_TERMS.length];
-        const geo = GEO_OR_LANG[Math.floor(idx / CREATOR_PROFILE_TERMS.length) % GEO_OR_LANG.length];
-        const intent = INTENT_WORDS[Math.floor(idx / (CREATOR_PROFILE_TERMS.length * GEO_OR_LANG.length)) % INTENT_WORDS.length];
+        const gIdx = Math.floor(idx / 6);
+        const termObj = TIGHT_TARGET_NICHES[gIdx % TIGHT_TARGET_NICHES.length];
+        const geo = GEO_OR_LANG[Math.floor(gIdx / TIGHT_TARGET_NICHES.length) % GEO_OR_LANG.length];
+        const intent = INTENT_WORDS[Math.floor(gIdx / (TIGHT_TARGET_NICHES.length * GEO_OR_LANG.length)) % INTENT_WORDS.length];
         const q = `Instagram photos and videos ${termObj.term} ${geo} ${intent}`;
         return {
-            id: `prof3_${termObj.term}_${geo}_${intent}_p1`,
+            id: `s5_city_${termObj.term}_${geo}_${intent}_p1`,
             query: q,
             endpoint: "search",
             archetype: "email_footprint",

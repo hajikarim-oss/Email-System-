@@ -22,6 +22,9 @@
  */
 
 import * as crypto from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+const execFileAsync = promisify(execFile);
 import { withTenantTransaction } from "../server/pg";
 import { fetchViaBusinessDiscoveryDetailed, getMetaTokenPool } from "../server/instagram_graph";
 import { inferCategoryFromText, inferCityFromText } from "../server/creator_scout";
@@ -46,6 +49,7 @@ const MODE = process.argv.find((a) => a.startsWith("--mode="))?.split("=")[1] ||
 const QUERY_BUDGET = Number(process.argv.find((a) => a.startsWith("--queries="))?.split("=")[1] || 40);
 const HYDRATE_LIMIT = Number(process.argv.find((a) => a.startsWith("--limit="))?.split("=")[1] || 120);
 const NO_REFILL = process.argv.includes("--no-refill");
+const EMAIL_ONLY = process.argv.includes("--email-only");
 
 const BRAND_BIO_RE =
     /\b(official account|official page|official instagram|shop now|shop our|available on nykaa|available on amazon|dm to order|order via dm|free shipping|pan india delivery|worldwide shipping|india.?s #1|cruelty[\s-]?free|dermatologically tested|paraben[\s-]?free|skincare brand|haircare brand|beauty brand|grooming brand|customer care|store locator|book an appointment|skin clinic|derma clinic|beauty salon|wholesale|manufacturer|pvt\.?\s*ltd|private limited)\b/i;
@@ -168,8 +172,11 @@ async function runSerperFillWave(rotator: SerperKeyRotator, planner: DynamicQuer
         }
 
         const discovered = parseSerperOrganicResults(res.data, spec);
-        const enqueued = await enqueueDiscoveredCreators(discovered);
-        const snippetEmails = discovered.filter((d) => Boolean(d.snippetEmail)).length;
+        const filteredDiscovered = EMAIL_ONLY
+            ? discovered.filter((d) => Boolean(d.snippetEmail) && !String(d.snippetEmail).toLowerCase().includes("sentry."))
+            : discovered.filter((d) => !String(d.snippetEmail || "").toLowerCase().includes("sentry."));
+        const enqueued = await enqueueDiscoveredCreators(filteredDiscovered);
+        const snippetEmails = filteredDiscovered.filter((d) => Boolean(d.snippetEmail)).length;
 
         planner.recordYield(spec, enqueued, snippetEmails);
         queriesRun++;
@@ -198,11 +205,12 @@ async function runMetaHydrationWave(maxHandles: number) {
     }
 
     // Prioritize queued handles that ALREADY have a snippetEmail, then fresh Serper handles, before old 4-sheet leftovers
+    const emailOnlyClause = EMAIL_ONLY ? `AND "hasEmail" = true` : "";
     const queueRows = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
         tx<any>(
             `SELECT "id", "handle", "seedHandle", "targetCategory", "errorMsg"
              FROM "CreatorHarvestQueue"
-             WHERE "workspaceId" = $1 AND "status" IN ('PENDING', 'RATE_LIMITED_RETRY')
+             WHERE "workspaceId" = $1 AND "status" IN ('PENDING', 'RATE_LIMITED_RETRY') ${emailOnlyClause}
              ORDER BY ("hasEmail" = true) DESC, ("seedHandle" LIKE 'serper:%') DESC, "createdAt" ASC
              LIMIT $2`,
             [NODD_MEN_WORKSPACE_ID, maxHandles]
@@ -526,6 +534,16 @@ async function main() {
                 }
                 const hRes = await runMetaHydrationWave(100);
                 console.log(`[50K Engine] Cycle complete: active=${cur.activeCreators}/${TARGET_CREATORS}, hydrated=${hRes.processed}, admitted=+${hRes.admitted}, pending=${cur.pendingQueue}`);
+                if (hRes.admitted >= 10) {
+                    // Auto Stage-3 LLM classification on newly hydrated creators (non-fatal)
+                    await execFileAsync(
+                        "npx",
+                        ["tsx", "--env-file=.env", "scripts/nodd_llm_classifier.ts", "--limit=100", "--batch-size=25", "--concurrency=4"],
+                        { timeout: 180_000 }
+                    ).catch((llmErr) => {
+                        console.warn("[50K Engine] Auto Stage-3 LLM sweep warning:", llmErr?.message || llmErr);
+                    });
+                }
                 if (hRes.rateLimited >= 5) {
                     console.log("[50K Engine] Meta Graph tokens in cooldown — sleeping 2 minutes before next cycle...");
                     await new Promise((r) => setTimeout(r, 2 * 60_000));
