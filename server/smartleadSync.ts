@@ -417,7 +417,9 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                 const providerId = String(acc.id);
                 if (!email) continue;
 
+                const isHealthy = acc.is_smtp_success !== false;
                 const isTroops = email.endsWith("@tbmtroop.com") || email.endsWith("@tbmtroops.com") || email.includes("tbmtroop");
+                const isTbmDomain = email.endsWith("@theboredmonkey.com");
                 const isMasterMonu = !isTroops && (email === "kumar.monu@theboredmonkey.com" || email.startsWith("monu@") || acc.id === 24993809);
 
                 let targetUserId = tbmMasterId;
@@ -429,12 +431,14 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                     } else {
                         targetUserId = troopsMasterId;
                     }
-                    troopsAccountIds.push(acc.id);
+                    if (isHealthy) troopsAccountIds.push(acc.id);
                 } else if (isMasterMonu) {
                     masterAccountId = acc.id;
-                } else {
-                    tbmTeamAccountIds.push(acc.id);
+                } else if (isTbmDomain) {
+                    if (isHealthy) tbmTeamAccountIds.push(acc.id);
                 }
+
+                const dbStatus = isHealthy ? "ACTIVE" : "DISCONNECTED";
 
                 // Upsert in database
                 const existing = await pgQuery<any>(
@@ -445,30 +449,36 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                 if (existing.length > 0) {
                     await pgQuery(
                         `UPDATE "Mailbox"
-                         SET "userId" = $1, "providerMailboxId" = $2, status = 'ACTIVE', "dailySendLimit" = 200, "updatedAt" = NOW()
-                         WHERE id = $3`,
-                        [targetUserId, providerId, existing[0].id]
+                         SET "userId" = $1, "providerMailboxId" = $2, status = $3, "dailySendLimit" = 200, "updatedAt" = NOW()
+                         WHERE id = $4`,
+                        [targetUserId, providerId, dbStatus, existing[0].id]
                     );
                 } else {
                     const mbxId = `mbx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
                     await pgQuery(
                         `INSERT INTO "Mailbox" (id, "userId", "senderEmail", provider, "providerMailboxId", status, "dailySendLimit", "createdAt", "updatedAt")
-                         VALUES ($1, $2, $3, 'smartlead', $4, 'ACTIVE', 200, NOW(), NOW())`,
-                        [mbxId, targetUserId, email, providerId]
+                         VALUES ($1, $2, $3, 'smartlead', $4, $5, 200, NOW(), NOW())`,
+                        [mbxId, targetUserId, email, providerId, dbStatus]
                     );
                     console.log(`[Auto-Mailbox-Sync] + Registered new ${isTroops ? "Troops" : "TBM"} mailbox: ${email} (#${providerId})`);
                 }
             }
 
-            // Sync email accounts to live campaigns with zero cross-contamination
+            // Shared TBM pool: healthy @theboredmonkey.com (excluding Master) + healthy @tbmtroop.com
+            const tbmSharedPoolIds = Array.from(new Set([...tbmTeamAccountIds, ...troopsAccountIds]));
+
+            // Sync email accounts to live ACTIVE/DRAFTED campaigns (skip COMPLETED/PAUSED to avoid unnecessary API traffic)
             let updatedCampaigns = 0;
             const campRes = await apiCall("/campaigns");
             const campaigns: any[] = Array.isArray(campRes.data) ? campRes.data : [];
 
             for (const camp of campaigns) {
+                const statusUpper = String(camp.status || "").toUpperCase();
+                if (statusUpper !== "ACTIVE" && statusUpper !== "DRAFTED") continue;
+
                 const nameLower = (camp.name || "").toLowerCase();
 
-                // Check campaign creator in PostgreSQL database to accurately detect Master & Troops ownership
+                // Check campaign creator in PostgreSQL database to accurately detect Master, Troops, & NODD MEN ownership
                 const dbCampRes = await pgQuery<any>(
                     `SELECT c.id, c."userId", u.email as user_email, u.name as user_name, u.role as user_role FROM "Campaign" c LEFT JOIN "User" u ON u.id = c."userId" WHERE c."providerCampaignId" = $1 OR lower(c.name) = $2 LIMIT 1`,
                     [String(camp.id), nameLower]
@@ -476,18 +486,21 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                 const dbCamp = dbCampRes?.[0];
                 const campOwnerEmail = (dbCamp?.user_email || "").toLowerCase();
                 const campOwnerId = dbCamp?.userId || "";
-                const campOwnerRole = (dbCamp?.user_role || "").toUpperCase();
+
+                // NODD MEN campaigns use their own dedicated mailboxes — never overwrite
+                const isNoddCamp = nameLower.includes("nodd") || campOwnerEmail.includes("nodd");
+                if (isNoddCamp) continue;
 
                 const curAccRes = await apiCall(`/campaigns/${camp.id}/email-accounts`);
                 const curAccs: any[] = Array.isArray(curAccRes.data) ? curAccRes.data : [];
                 const curIds = new Set(curAccs.map((a: any) => a.id));
-                const curHasTroops = curAccs.some((a: any) => String(a.from_email || a.email || "").toLowerCase().includes("tbmtroop"));
 
+                // Never infer Troops from attached @tbmtroop.com accounts because TBM shared pool now routes through them too
                 const isTroopsCamp =
                     campOwnerEmail.includes("pratik") || campOwnerEmail.includes("naveen") || campOwnerEmail.includes("meenakshi") ||
                     campOwnerId === "usr_troops_0c4c79fd" || campOwnerId === "usr_troops_87e6f943" || campOwnerId === "usr_troops_4d72a76b" ||
-                    nameLower.includes("troops") || (Array.isArray(camp.tags) && camp.tags.some((t: any) => String(t).toLowerCase().includes("troops"))) ||
-                    curHasTroops;
+                    nameLower.includes("troops") || nameLower.includes("creator") || nameLower.includes("influencer") ||
+                    (Array.isArray(camp.tags) && camp.tags.some((t: any) => String(t).toLowerCase().includes("troops")));
 
                 const isMasterCamp =
                     !isTroopsCamp && (
@@ -508,7 +521,7 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                         updatedCampaigns++;
                     }
                 } else if (isTroopsCamp) {
-                    // Troops campaigns: Strictly @tbmtroop.com
+                    // Troops campaigns: Strictly healthy @tbmtroop.com
                     const unwanted = Array.from(curIds).filter((id) => !troopsAccountIds.includes(id));
                     if (unwanted.length > 0) {
                         await apiCall(`/campaigns/${camp.id}/email-accounts`, "DELETE", { email_account_ids: unwanted });
@@ -519,12 +532,15 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                         updatedCampaigns++;
                     }
                 } else {
-                    // TBM Team campaigns: Strictly @theboredmonkey.com team pool (excluding master)
-                    const unwanted = Array.from(curIds).filter((id) => !tbmTeamAccountIds.includes(id));
+                    // TBM Team campaigns: Healthy @theboredmonkey.com (excluding Master) + healthy @tbmtroop.com
+                    // Skip legacy active campaigns that intentionally have 0 mailboxes attached
+                    if (curIds.size === 0 && statusUpper === "ACTIVE" && Number(camp.id) < 4700000) continue;
+
+                    const unwanted = Array.from(curIds).filter((id) => !tbmSharedPoolIds.includes(id));
                     if (unwanted.length > 0) {
                         await apiCall(`/campaigns/${camp.id}/email-accounts`, "DELETE", { email_account_ids: unwanted });
                     }
-                    const missing = tbmTeamAccountIds.filter((id) => !curIds.has(id));
+                    const missing = tbmSharedPoolIds.filter((id) => !curIds.has(id));
                     if (missing.length > 0) {
                         await apiCall(`/campaigns/${camp.id}/email-accounts`, "POST", { email_account_ids: missing });
                         updatedCampaigns++;
@@ -532,7 +548,7 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
                 }
             }
 
-            console.log(`[Auto-Mailbox-Sync] ✓ Completed: ${accounts.length} mailboxes (${tbmTeamAccountIds.length} TBM team, ${troopsAccountIds.length} Troops, 1 Master), updated ${updatedCampaigns} campaigns.`);
+            console.log(`[Auto-Mailbox-Sync] ✓ Completed: ${accounts.length} mailboxes (${tbmTeamAccountIds.length} healthy TBM + ${troopsAccountIds.length} healthy Troops = ${tbmSharedPoolIds.length} TBM pool, 1 Master), updated ${updatedCampaigns} campaigns.`);
             return {
                 synced: accounts.length,
                 tbmAccounts: tbmTeamAccountIds.length,
