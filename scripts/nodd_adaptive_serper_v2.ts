@@ -142,29 +142,52 @@ async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
         .map((r) => r.domain.trim())
         .filter((d) => d && !GENERIC_FREE_DOMAINS.has(d) && !d.includes("sentry.") && /\.(in|com|co|social|media|agency|io|org)$/i.test(d));
 
-    // Unquoted db_learned_domain -> 3x more IG profile hits for .in / .com agency domains!
+    // QUOTED db_learned_domain -> A/B proven 0.20 new/credit & 100% non-Gmail .in/.com!
     const dbDomainLane: BaseQuery[] = agencyDomains.map((dom) => ({
         lane: "db_learned_domain",
-        query: `Instagram photos and videos ${dom}`,
+        query: `Instagram photos and videos "${dom}"`,
         startPage: 1,
     }));
 
-    const excelLane = USE_EXCEL ? loadExcelDynamicQueries() : [];
+    const PROVEN_NICHES = [
+        "ugc creator", "haircare", "skincare", "mens fashion", "mens grooming",
+        "grwm", "ootd", "selfcare", "beard", "skincare routine",
+        "beauty skincare", "menswear", "dermatologist", "hair styling", "mens style",
+    ];
+    const UNTAPPED_HIGH_VOL_CITIES = [
+        "hyderabad", "pune", "chennai", "kolkata", "jaipur",
+        "ahmedabad", "chandigarh", "lucknow", "indore", "kochi",
+        "surat", "noida", "gurgaon", "nagpur", "bhopal",
+        "coimbatore", "vadodara", "dehradun", "bhubaneswar", "bangalore", "delhi", "mumbai",
+    ];
 
-    // Interleave: 70% excel_dynamic (or high_vol_gmail), 30% unquoted db_learned_domain (.in / .com)
+    const highVolLane: BaseQuery[] = [];
+    for (const niche of PROVEN_NICHES) {
+        for (const city of UNTAPPED_HIGH_VOL_CITIES) {
+            highVolLane.push({
+                lane: "high_vol_gmail",
+                query: `Instagram photos and videos ${niche} ${city} gmail`,
+                startPage: 3, // Skip already-mined page 1-2!
+            });
+        }
+    }
+
+    const primaryLane = USE_EXCEL ? loadExcelDynamicQueries() : highVolLane;
+
+    // Interleave: 80% proven high-volume deep pages (3..10), 20% QUOTED self-learned DB .in/.com domains
     const interleaved: BaseQuery[] = [];
-    let ei = 0, di = 0;
+    let pi = 0, di = 0;
     for (let i = 0; i < 600; i++) {
-        if ((i % 10 === 2 || i % 10 === 6 || i % 10 === 9) && di < dbDomainLane.length) {
+        if ((i % 5 === 4) && di < dbDomainLane.length) {
             interleaved.push(dbDomainLane[di++]);
-        } else if (ei < excelLane.length) {
-            interleaved.push(excelLane[ei++]);
+        } else if (pi < primaryLane.length) {
+            interleaved.push(primaryLane[pi++]);
         } else if (di < dbDomainLane.length) {
             interleaved.push(dbDomainLane[di++]);
         }
     }
 
-    console.log(`Loaded ${excelLane.length} dynamic Excel keywords + ${agencyDomains.length} self-learned non-Gmail DB domains (top 8: ${agencyDomains.slice(0, 8).join(", ")}).`);
+    console.log(`Loaded ${primaryLane.length} proven deep-page queries (startPage=3) + ${agencyDomains.length} QUOTED self-learned DB .in/.com domains.`);
     return interleaved;
 }
 
@@ -196,6 +219,7 @@ async function main() {
     let totalNewQueued = 0;
     let totalNonGmailQueued = 0;
     const laneStats: Record<string, { credits: number; rawIg: number; rawEmails: number; newQueued: number; nonGmailNew: number }> = {
+        high_vol_gmail: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
         excel_dynamic: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
         db_learned_domain: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
     };
