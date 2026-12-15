@@ -39,8 +39,8 @@ const TITLE_HANDLE_RE = /\(@([a-zA-Z0-9._]{2,30})\)/;
 const SNIP_HANDLE_RE = /@([a-zA-Z0-9._]{2,30}):/;
 const RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "directory", "about", "legal", "developer", "channels"]);
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g;
-const NOISE_HANDLE_RE = /(?:makeover|bridal|mua$|_mua|salon|academy|clinic|hospital|pharmacy|store$|_store|officialstore|boutique|jewels|jewellery|memes?$|fanpage|_fp$|_fc$|wholesale|pvtltd|petshop|petspa|paws|perfumes$|fragrances$|barber|barbershop|cutz$|cuts$)/i;
-const NOISE_EMAIL_RE = /(?:sentry\.|barber|salon|clinic|academy|petshop|hospital|pharmacy|wholesale)/i;
+const NOISE_HANDLE_RE = /(?:makeover|bridal|mua$|_mua|salon|academy|clinic|hospital|pharmacy|pharma|dental|kennel|store$|_store|officialstore|boutique|jewels|jewellery|memes?$|fanpage|_fp$|_fc$|wholesale|pvtltd|petshop|petspa|paws|perfumes$|fragrances$|barber|barbershop|cutz$|cuts$)/i;
+const NOISE_EMAIL_RE = /(?:sentry\.|barber|salon|clinic|academy|petshop|hospital|pharmacy|pharma|dental|wholesale)/i;
 
 const GENERIC_FREE_DOMAINS = new Set([
     "gmail.com", "yahoo.com", "yahoo.in", "yahoo.co.in", "outlook.com", "hotmail.com",
@@ -155,10 +155,9 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         }
     }
 
-    // Lane 2 (25%): Strictly 100% India-Anchored No-City Creator Bio Footprints (zero US/UK leakage!)
+    // Lane 2 (10%): Strictly Unambiguously India-Only Creator Commerce Platforms (zero foreign leakage!)
     const NOCITY_INDIAN_FOOTPRINTS = [
-        "wishlink", "lehlah", "hypd", "myntra", "nykaa", "meesho", "barter",
-        "india", "indian", "ugc india", "cosmofeed", "topmate", "collab india", "workwith india",
+        "wishlink", "lehlah", "hypd", "myntra", "nykaa", "meesho", "cosmofeed", "topmate", "india", "indian",
     ];
     const nocityLane: BaseQuery[] = [];
     for (const fp of NOCITY_INDIAN_FOOTPRINTS) {
@@ -171,39 +170,38 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         }
     }
 
-    // Lane 4 (15%): 42 India-Only D2C Grooming / Skincare / Haircare / Menswear / Fragrance Brands
+    // Lane 4 (10%): Unambiguously Indian D2C Brands ALWAYS anchored with "india" (dropped ambiguous Villain/Plum/Hyphen/Pilgrim/Savana/Minimalist)
     const INDIA_D2C_BRANDS = [
-        "Beardo", "Ustraa", "Man Matters", "Bombay Shaving", "Man Company", "Set Wet",
-        "Wild Stone", "Villain", "Bella Vita", "Snitch", "Rare Rabbit", "Souled Store",
-        "Bewakoof", "Minimalist", "Dot and Key", "Derma Co", "Foxtale", "Deconstruct",
-        "Reequil", "Plum", "Hyphen", "Aqualogica", "Dr Sheths", "Pilgrim",
-        "mCaffeine", "Conscious Chemist", "Chemist at Play", "Suganda", "Earth Rhythm", "Juicy Chemistry",
-        "Forest Essentials", "Kama Ayurveda", "WishCare", "Traya", "Bare Anatomy", "Moxie Beauty",
-        "Nykaa", "Sugar Cosmetics", "Kay Beauty", "Mamaearth", "Myntra", "Savana",
+        "Beardo", "Ustraa", "Man Matters", "Bombay Shaving", "Man Company",
+        "Bella Vita", "Snitch", "Rare Rabbit", "Souled Store", "Bewakoof",
+        "Dot and Key", "Derma Co", "Foxtale", "Deconstruct", "Reequil",
+        "Aqualogica", "Dr Sheths", "mCaffeine", "Suganda", "WishCare",
+        "Traya", "Bare Anatomy", "Moxie Beauty", "Nykaa", "Sugar Cosmetics",
+        "Kay Beauty", "Mamaearth", "Myntra", "Forest Essentials", "Kama Ayurveda",
     ];
     const d2cBrandLane: BaseQuery[] = [];
-    for (const suffix of ["", "collab", "review", "skincare", "grooming"]) {
+    for (const suffix of ["india", "india collab", "india skincare", "india grooming"]) {
         for (const brand of INDIA_D2C_BRANDS) {
             d2cBrandLane.push({
                 lane: "india_d2c_brand",
-                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${brand}${suffix ? " " + suffix : ""}`,
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${brand} ${suffix}`,
                 startPage: 1,
             });
         }
     }
 
-    // Interleave in exact 40% city_niche / 25% nocity_india / 20% db_learned_domain / 15% india_d2c_brand ratio
+    // Interleave in exact 60% city_niche / 20% db_learned_domain / 10% nocity_india / 10% india_d2c_brand ratio
     const interleaved: BaseQuery[] = [];
     let cIdx = 0, nIdx = 0, dIdx = 0, bIdx = 0;
     const totalTarget = Math.min(8000, cityNicheLane.length + nocityLane.length + dbDomainLane.length + d2cBrandLane.length);
 
     for (let i = 0; i < totalTarget; i++) {
-        const mod = i % 20;
-        if ((mod === 3 || mod === 8 || mod === 13 || mod === 18) && dIdx < dbDomainLane.length) {
+        const mod = i % 10;
+        if ((mod === 4 || mod === 9) && dIdx < dbDomainLane.length) {
             interleaved.push(dbDomainLane[dIdx++]);
-        } else if ((mod === 4 || mod === 11 || mod === 19) && bIdx < d2cBrandLane.length) {
+        } else if (mod === 7 && bIdx < d2cBrandLane.length) {
             interleaved.push(d2cBrandLane[bIdx++]);
-        } else if ((mod === 1 || mod === 5 || mod === 9 || mod === 14 || mod === 16) && nIdx < nocityLane.length) {
+        } else if (mod === 2 && nIdx < nocityLane.length) {
             interleaved.push(nocityLane[nIdx++]);
         } else if (cIdx < cityNicheLane.length) {
             interleaved.push(cityNicheLane[cIdx++]);
