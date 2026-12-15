@@ -266,15 +266,16 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         "mini vlog", "lifestyle vlogger", "amazon finds", "myntra finds", "gym vlog",
         "college vlog", "corporate life", "couple vlog", "digital creator", "selfcare",
         "ootd", "haul", "honest review", "travel vlogger", "perfume",
-        "dermatologist", "sunscreen", "model", "menswear", "streetwear",
+        "dermatologist", "sunscreen", "menswear", "streetwear",
     ];
     const regionalLangLane: BaseQuery[] = [];
     // Interleave by term outer / language inner so every wave incrementally covers ALL Indian languages!
+    // Exclude regional movie/TV actors & Bigg Boss contestants at Google query level
     for (const term of REGIONAL_TERMS) {
         for (const lang of REGIONAL_LANGUAGES) {
             regionalLangLane.push({
                 lane: "regional_language",
-                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${lang} ${term}`,
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${lang} ${term} -actor -actress -cinema -film -biggboss`,
                 startPage: 1,
             });
         }
