@@ -147,9 +147,35 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         "himachal", "bihar", "telangana", "hindi", "marathi", "tamil", "telugu", "bengali", "kannada", "malayalam", "gujarati", "punjabi",
     ];
 
-    // Lane 1 (40%): Tight NODD Terms x 125 Indian Cities/States/Languages
+    // Incremental DB Self-Learning Cities: auto-add any newly discovered Indian towns/cities from verified NODD creators
+    const dbLearnedCities = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
+        tx<{ token: string }>(
+            `SELECT lower(trim(city)) AS token, count(*)::int AS cnt
+             FROM "Creator"
+             WHERE "workspaceId" = $1
+               AND "archivedAt" IS NULL
+               AND "brandAffinity" LIKE 'NODD_%'
+               AND "indiaSignal" = true
+               AND city IS NOT NULL AND trim(city) <> ''
+             GROUP BY 1
+             HAVING count(*) >= 2
+             ORDER BY cnt DESC
+             LIMIT 250`,
+            [NODD_MEN_WORKSPACE_ID]
+        )
+    );
+    const ALL_INDIAN_GEOS = Array.from(
+        new Set([
+            ...INDIAN_GEOS,
+            ...dbLearnedCities
+                .map((r) => r.token)
+                .filter((t) => t.length >= 3 && t.length <= 24 && /^[a-z ]+$/.test(t) && t !== "india"),
+        ])
+    );
+
+    // Lane 1 (45%): Tight NODD Terms x All Indian Cities/States/Languages (Base + DB-Learned Incremental)
     const cityNicheLane: BaseQuery[] = [];
-    for (const geo of INDIAN_GEOS) {
+    for (const geo of ALL_INDIAN_GEOS) {
         for (const term of NODD_TERMS) {
             cityNicheLane.push({
                 lane: "city_niche",
@@ -194,21 +220,56 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         }
     }
 
-    // Lane 5 (20%): Pan-India Regional Language & Native Identity Creators (100% Indian, zero foreign leakage!)
-    const REGIONAL_LANGUAGES = [
+    // Lane 5 (20%): Pan-India Regional Language, Dialect & Native Identity Creators + DB Self-Learning Incremental Expansion
+    const BASE_REGIONAL_LANGUAGES = [
+        // Major Indian Languages
         "tamil", "telugu", "kannada", "malayalam", "marathi", "gujarati", "punjabi", "bengali",
-        "hindi", "odia", "assamese", "haryanvi", "bhojpuri", "rajasthani", "pahadi", "kashmiri",
-        "konkani", "tulu", "manipuri", "bihari", "mallu", "kannadiga", "tamizhan", "marwadi",
-        "gujju", "bangla", "hinglish", "marathi mulga",
+        "hindi", "odia", "oriya", "assamese", "urdu", "kashmiri", "konkani", "manipuri",
+        "nepali", "sindhi", "maithili", "dogri",
+        // Regional Dialects & Sub-Cultures
+        "haryanvi", "bhojpuri", "rajasthani", "marwadi", "mewari", "pahadi", "garhwali", "kumaoni",
+        "himachali", "tulu", "kodava", "kathiyawadi", "awadhi", "chhattisgarhi", "sambalpuri",
+        "mizo", "khasi", "naga", "sikkimese", "ladakhi", "deccani",
+        // Authentic Indian Creator Bio Identities & Portmanteaus (100% India-native!)
+        "mallu", "malayali", "kannadiga", "tamizhan", "tamilan", "chennaite", "teluguite", "hyderabadi",
+        "punekar", "mumbaikar", "nagpurkar", "kolhapurkar", "marathi mulga", "marathi mulgi",
+        "gujju", "amdavadi", "surti", "punjabi munda", "delhite", "dilliwala", "jaipurite",
+        "indori", "bhopali", "lucknowi", "banarasi", "bihari", "bong", "bangla", "axomiya",
+        "goan", "mangalorean", "hinglish", "tanglish", "manglish", "tenglish", "kanglish",
     ];
+
+    // Incremental DB Self-Learning: auto-discover any new Indian languages/cities from verified NODD creators
+    const dbLearnedRegional = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
+        tx<{ token: string }>(
+            `SELECT DISTINCT lower(trim(lang)) AS token
+             FROM "Creator", unnest(COALESCE(languages, ARRAY[]::text[])) AS lang
+             WHERE "workspaceId" = $1
+               AND "archivedAt" IS NULL
+               AND "brandAffinity" LIKE 'NODD_%'
+               AND lower(trim(lang)) NOT IN ('', 'english', 'unknown', 'other')
+             LIMIT 100`,
+            [NODD_MEN_WORKSPACE_ID]
+        )
+    );
+    const REGIONAL_LANGUAGES = Array.from(
+        new Set([
+            ...BASE_REGIONAL_LANGUAGES,
+            ...dbLearnedRegional.map((r) => r.token).filter((t) => t.length >= 3 && /^[a-z ]+$/.test(t)),
+        ])
+    );
+
     const REGIONAL_TERMS = [
         "mens grooming", "skincare", "daily vlogger", "mens fashion", "lifestyle",
         "content creator", "ugc creator", "product reviewer", "haircare", "fitness",
         "vlogger", "grwm", "unboxing", "fashion", "influencer",
         "beard", "motovlogger", "mens style", "beauty", "day in my life",
+        "mini vlog", "lifestyle vlogger", "amazon finds", "myntra finds", "gym vlog",
+        "college vlog", "corporate life", "couple vlog", "digital creator", "selfcare",
+        "ootd", "haul", "honest review", "travel vlogger", "perfume",
+        "dermatologist", "sunscreen", "model", "menswear", "streetwear",
     ];
     const regionalLangLane: BaseQuery[] = [];
-    // Interleave by term outer / language inner so even a small test hits all 28 Indian languages!
+    // Interleave by term outer / language inner so every wave incrementally covers ALL Indian languages!
     for (const term of REGIONAL_TERMS) {
         for (const lang of REGIONAL_LANGUAGES) {
             regionalLangLane.push({
@@ -222,7 +283,7 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
     // Interleave in exact 45% city_niche / 20% regional_language / 15% db_learned_domain / 10% nocity_india / 10% india_d2c_brand ratio
     const interleaved: BaseQuery[] = [];
     let cIdx = 0, rIdx = 0, nIdx = 0, dIdx = 0, bIdx = 0;
-    const totalTarget = Math.min(10000, cityNicheLane.length + regionalLangLane.length + nocityLane.length + dbDomainLane.length + d2cBrandLane.length);
+    const totalTarget = Math.min(50000, cityNicheLane.length + regionalLangLane.length + nocityLane.length + dbDomainLane.length + d2cBrandLane.length);
 
     for (let i = 0; i < totalTarget; i++) {
         const mod = i % 20;
