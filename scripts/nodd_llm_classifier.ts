@@ -28,8 +28,22 @@ const CONCURRENCY = Math.min(12, Math.max(1, Number(process.argv.find((a) => a.s
 const DRY_RUN = process.argv.includes("--dry-run");
 const EMAIL_ONLY = process.argv.includes("--email-only");
 const NO_EMAIL_ONLY = process.argv.includes("--no-email-only");
+const RECLASSIFY_OFF_NICHE = process.argv.includes("--reclassify-off-niche");
+const RANDOM_SAMPLE = process.argv.includes("--random");
 
-const AUDIT_VERSION = "v1";
+const AUDIT_VERSION = "v2";
+
+const VALID_TIERS = [
+    "NODD_A_CORE_MEN",
+    "NODD_B_SKINCARE_UGC",
+    "NODD_D_DAILY_VLOG_LIFESTYLE",
+    "NODD_E_FITNESS_OUTDOOR",
+    "NODD_F_PRODUCT_REVIEWERS",
+    "NODD_C_FEMALE_GIFTING",
+    "OFF_NICHE",
+] as const;
+
+type NoddFitTier = (typeof VALID_TIERS)[number];
 
 const SYSTEM_PROMPT = `You are a senior Indian influencer marketing auditor for NODD MEN (an Indian men's grooming, skincare, haircare, fragrance & lifestyle D2C brand).
 Classify every Instagram profile in the input JSON array strictly into:
@@ -40,8 +54,8 @@ Classify every Instagram profile in the input JSON array strictly into:
       "entity_type": "HUMAN_CREATOR" | "THEME_PAGE" | "BRAND_STORE" | "CLINIC_SALON_AGENCY" | "PERSONAL_CONSUMER",
       "is_indian": "YES" | "NO" | "UNCERTAIN",
       "gender": "MALE" | "FEMALE" | "COUPLE" | "UNKNOWN",
-      "category": "Men's Grooming" | "Skincare" | "Haircare" | "Men's Fashion" | "Beauty" | "UGC" | "Lifestyle" | "Fitness" | "Food & Travel" | "Other",
-      "nodd_fit_tier": "NODD_A_CORE_MEN" | "NODD_B_SKINCARE_UGC" | "NODD_C_FEMALE_GIFTING" | "OFF_NICHE",
+      "category": "Men's Grooming" | "Skincare" | "Haircare" | "Men's Fashion" | "Beauty" | "UGC" | "Daily Vlogger" | "Product Reviewer" | "Lifestyle" | "Fitness & Outdoor" | "Couple & GRWM" | "Food & Travel" | "Comedy" | "Other",
+      "nodd_fit_tier": "NODD_A_CORE_MEN" | "NODD_B_SKINCARE_UGC" | "NODD_D_DAILY_VLOG_LIFESTYLE" | "NODD_E_FITNESS_OUTDOOR" | "NODD_F_PRODUCT_REVIEWERS" | "NODD_C_FEMALE_GIFTING" | "OFF_NICHE",
       "nodd_fit_score": number,
       "sub_tags": string[],
       "languages": string[],
@@ -60,22 +74,25 @@ Classify every Instagram profile in the input JSON array strictly into:
 
 STRICT RULES:
 1. entity_type:
-   - HUMAN_CREATOR: real individual content creator/influencer/blogger/reviewer/UGC creator.
-   - THEME_PAGE: faceless tips/remedies/memes/quotes/city-news/amazon-finds/repost/sports-team pages.
+   - HUMAN_CREATOR: real individual or couple content creator/influencer/vlogger/reviewer/UGC creator.
+   - THEME_PAGE: faceless tips/remedies/memes/quotes/city-news/faceless-amazon-deals/repost/sports-team pages.
    - BRAND_STORE: D2C brands, clothing shops, e-commerce stores, jewelry stores, product companies.
    - CLINIC_SALON_AGENCY: bridal MUA studios, parlours, barber shops, salons, multi-doctor clinics, hospitals, academies, talent agencies. NOTE: Individual Indian dermatologist/doctor content creators (e.g. "Dr. X | Dermatologist & Skincare Creator" educating followers) ARE HUMAN_CREATOR (NODD_B_SKINCARE_UGC), NOT CLINIC_SALON_AGENCY!
    - PERSONAL_CONSUMER: ordinary private/personal user not creating content.
-   - is_indian: YES if based in India OR primarily creating for an Indian audience (including Indian-market actors/creators like Shirley Setia, Amyra Dastur, etc.).
-2. nodd_fit_tier & nodd_fit_score (0-100):
-   - NODD_A_CORE_MEN (80-100): Male Indian HUMAN_CREATOR in Men's Grooming, Skincare, Haircare, Beard, Fragrance, Men's Fashion, or Men's Fitness/Lifestyle.
-   - NODD_B_SKINCARE_UGC (60-79): Indian HUMAN_CREATOR (any gender) focused on Skincare, Haircare, Dermat/ingredient reviews, or UGC product demos.
-   - NODD_C_FEMALE_GIFTING (40-59): Female/Couple Indian HUMAN_CREATOR in Beauty, Fashion, or Lifestyle (good for gifting/festive reels).
-   - OFF_NICHE (0-39): Food/Travel/Comedy/Gaming/Other creators OR any non-creator / non-Indian account.
+   - is_indian: YES if based in India OR primarily creating for an Indian audience (including Indian-market actors/creators).
+2. nodd_fit_tier & nodd_fit_score (0-100) — pick the BEST single launch tier for HUMAN_CREATOR (Indian):
+   - NODD_A_CORE_MEN (80-100): MALE Indian creator primarily in Men's Grooming, Skincare, Haircare, Beard, Fragrance, or Men's Fashion/Styling.
+   - NODD_B_SKINCARE_UGC (70-85): Indian creator (any gender) explicitly focused on Skincare, Haircare, Dermatologist/skin-hair education, or UGC product demos. CRITICAL: Do NOT assume "dr" or "doctor" in a handle means skincare — NEET/MBBS study educators, OB/GYNs, dentists, or travel vloggers (e.g. Dr Bro) are NOT skincare! Only actual dermatologists or skin/hair educators belong here.
+   - NODD_D_DAILY_VLOG_LIFESTYLE (60-75): Strictly MALE or COUPLE Indian creator making Daily Vlogs, "Day in My Life", GRWM, Men's Lifestyle, College/Hostel vlogs, or Corporate/9-to-5 routines. NEVER put solo female cooking/study/travel vloggers or pure singers/rappers/musicians here!
+   - NODD_E_FITNESS_OUTDOOR (55-70): Strictly MALE Indian creator in Fitness, Gym, Running, Sports/Cricket, Biking/Motovlogging, or Outdoor/Adventure Travel (great for sweat-proof sunscreen, de-tan facewash, hair-fall & post-workout care). NEVER put female fitness creators here.
+   - NODD_F_PRODUCT_REVIEWERS (55-75): Indian HUMAN creator (any gender) whose bio/content EXPLICITLY features product reviews, unboxings, Amazon/Myntra/Nykaa/Meesho hauls & finds, or Tech/EDC/Desk-Setup/Gadget reviews. Faceless deals pages are THEME_PAGE. NEVER put pure comedy, music, or generic actors here.
+   - NODD_C_FEMALE_GIFTING (40-55): Female Indian creator in Beauty, Fashion, or Lifestyle (good for gifting bundles & "fixing my boyfriend's/brother's skincare" reels).
+   - OFF_NICHE (0-39): Truly unrelated creators (pure food/cooking/recipes, study/exam prep, devotional/astrology, stock market/crypto, kids/parenting, pure memes, pure dance/singing/music/rappers, pure actors with no lifestyle/review angle, pure comedy skits) OR any non-creator / non-Indian account.
 3. Extract city & Indian state if clearly present in bio/name (use standard Indian state names like "Maharashtra", "Delhi NCR", "Karnataka", "Gujarat", "Tamil Nadu", "Uttar Pradesh", "Telangana", "West Bengal", "Rajasthan", "Punjab", "Kerala", "Haryana", "Chandigarh", "Madhya Pradesh", "Bihar", "Odisha", "Goa", "Assam"; else "").
 4. Extract agency_handle (e.g. "@theplugmedia.in") if bio says managed/represented/talent by an agency; else "".
 5. Extract whatsapp (digits only with 91 prefix if Indian 10-digit mobile found in bio/wa.me link); else "".
 6. languages: array of 1-2 likely languages (e.g. ["English"], ["English","Hindi"], ["Marathi"]).
-7. sub_tags: 1-3 short lowercase snake_case tags (e.g. ["beard_care","mens_skincare"]).
+7. sub_tags: 1-3 short lowercase snake_case tags (e.g. ["daily_vlogger","morning_routine","product_reviewer"]).
 8. summary: <= 10 words describing what the creator makes. reason: <= 8 words explaining entity_type.`;
 
 interface CreatorInputRow {
@@ -98,7 +115,7 @@ interface LlmClassification {
     is_indian: "YES" | "NO" | "UNCERTAIN";
     gender: "MALE" | "FEMALE" | "COUPLE" | "UNKNOWN";
     category: string;
-    nodd_fit_tier: "NODD_A_CORE_MEN" | "NODD_B_SKINCARE_UGC" | "NODD_C_FEMALE_GIFTING" | "OFF_NICHE";
+    nodd_fit_tier: NoddFitTier;
     nodd_fit_score: number;
     sub_tags?: string[];
     languages?: string[];
@@ -197,7 +214,17 @@ async function main() {
             ? `AND ("primaryEmail" IS NULL OR "primaryEmail" = '')`
             : "";
 
-    console.log(`=== NODD MEN Stage 3 LLM Classifier (model=${MODEL}, limit=${LIMIT}, batch=${BATCH_SIZE}, concurrency=${CONCURRENCY}, dryRun=${DRY_RUN}) ===`);
+    const selectionSql = RECLASSIFY_OFF_NICHE
+        ? `AND "brandAffinity" = 'OFF_NICHE' AND COALESCE("instagramInsights"->'llmAudit'->>'version', 'v1') <> '${AUDIT_VERSION}'`
+        : `AND ("instagramInsights"->'llmAudit') IS NULL`;
+
+    const orderSql = RANDOM_SAMPLE
+        ? `ORDER BY random()`
+        : `ORDER BY
+               (CASE WHEN "primaryEmail" IS NOT NULL AND "primaryEmail" <> '' THEN 0 ELSE 1 END) ASC,
+               COALESCE("followersCount", 0) DESC`;
+
+    console.log(`=== NODD MEN Stage 3 LLM Classifier (version=${AUDIT_VERSION}, model=${MODEL}, limit=${LIMIT}, batch=${BATCH_SIZE}, concurrency=${CONCURRENCY}, dryRun=${DRY_RUN}, reclassifyOffNiche=${RECLASSIFY_OFF_NICHE}, random=${RANDOM_SAMPLE}) ===`);
 
     const rows = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, async (tx) => {
         return tx<CreatorInputRow>(
@@ -216,11 +243,9 @@ async function main() {
              FROM "Creator"
              WHERE "workspaceId" = $1
                AND "archivedAt" IS NULL
-               AND ("instagramInsights"->'llmAudit') IS NULL
+               ${selectionSql}
                ${emailFilterSql}
-             ORDER BY
-               (CASE WHEN "primaryEmail" IS NOT NULL AND "primaryEmail" <> '' THEN 0 ELSE 1 END) ASC,
-               COALESCE("followersCount", 0) DESC
+             ${orderSql}
              LIMIT $2`,
             [NODD_MEN_WORKSPACE_ID, LIMIT]
         );
@@ -253,7 +278,11 @@ async function main() {
     const sampleByBucket: Record<string, Array<string>> = {
         NODD_A_CORE_MEN: [],
         NODD_B_SKINCARE_UGC: [],
+        NODD_D_DAILY_VLOG_LIFESTYLE: [],
+        NODD_E_FITNESS_OUTDOOR: [],
+        NODD_F_PRODUCT_REVIEWERS: [],
         NODD_C_FEMALE_GIFTING: [],
+        STILL_OFF_NICHE: [],
         ARCHIVED_BRAND: [],
         ARCHIVED_CLINIC_SALON: [],
         ARCHIVED_THEME: [],
@@ -286,9 +315,36 @@ async function main() {
                 const isInd = cls.is_indian || "YES";
                 const gender = cls.gender || "UNKNOWN";
                 const rawTier = String(cls.nodd_fit_tier || "OFF_NICHE").replace(/^NOD_/, "NODD_");
-                const tier = (["NODD_A_CORE_MEN", "NODD_B_SKINCARE_UGC", "NODD_C_FEMALE_GIFTING", "OFF_NICHE"].includes(rawTier)
-                    ? rawTier
-                    : "OFF_NICHE") as LlmClassification["nodd_fit_tier"];
+                let tier: NoddFitTier = (VALID_TIERS as readonly string[]).includes(rawTier)
+                    ? (rawTier as NoddFitTier)
+                    : "OFF_NICHE";
+
+                // Deterministic code guardrails so LLM can never violate strict gender/category boundaries
+                const bioAndSummary = `${row.publicBio} ${cls.summary || ""}`.toLowerCase();
+                const catLower = String(cls.category || "").toLowerCase();
+                if (tier === "NODD_A_CORE_MEN" && gender === "FEMALE") {
+                    tier = /beauty|fashion|lifestyle|skincare|haircare/.test(catLower) ? "NODD_C_FEMALE_GIFTING" : "OFF_NICHE";
+                } else if (tier === "NODD_D_DAILY_VLOG_LIFESTYLE") {
+                    if (gender === "FEMALE") {
+                        tier = /lifestyle|beauty|fashion/.test(catLower) && !/cook|recipe|study|neet|exam/.test(bioAndSummary)
+                            ? "NODD_C_FEMALE_GIFTING"
+                            : "OFF_NICHE";
+                    } else if (/rapper|singer|musician|playback|cooking|recipe|study|neet|exam/.test(bioAndSummary) && !/vlog|routine|grwm|lifestyle/.test(bioAndSummary)) {
+                        tier = "OFF_NICHE";
+                    }
+                } else if (tier === "NODD_E_FITNESS_OUTDOOR" && gender === "FEMALE") {
+                    tier = /lifestyle|beauty|fashion/.test(catLower) ? "NODD_C_FEMALE_GIFTING" : "OFF_NICHE";
+                } else if (tier === "NODD_F_PRODUCT_REVIEWERS") {
+                    if (catLower === "comedy" || catLower === "food & travel") {
+                        tier = "OFF_NICHE";
+                    } else if (!/review|unbox|haul|find|tech|gadget|ugc|product|recommend|amazon|myntra|nykaa|meesho|wishlink|lehlah/.test(bioAndSummary)) {
+                        tier = "OFF_NICHE";
+                    }
+                } else if (tier === "NODD_B_SKINCARE_UGC") {
+                    if (/neet|mbbs|obgyn|gynec|pregnancy|dentist|orthodont|travel vlog/.test(bioAndSummary) && !/skin|dermat|hair|acne|groom|ugc|beauty|cosmet/.test(bioAndSummary)) {
+                        tier = "OFF_NICHE";
+                    }
+                }
                 cls.nodd_fit_tier = tier;
                 const score = Math.max(0, Math.min(100, Number(cls.nodd_fit_score || 0)));
                 const shouldArchive = entity !== "HUMAN_CREATOR" || isInd === "NO";
@@ -323,7 +379,11 @@ async function main() {
                     const line = `@${key} (${row.followersCount}f${row.primaryEmail ? ", " + row.primaryEmail : ", no-email"}) | ${gender} | ${cls.category} | score=${score} | ${cls.summary || ""}`;
                     if (tier === "NODD_A_CORE_MEN" && sampleByBucket.NODD_A_CORE_MEN.length < 6) sampleByBucket.NODD_A_CORE_MEN.push(line);
                     else if (tier === "NODD_B_SKINCARE_UGC" && sampleByBucket.NODD_B_SKINCARE_UGC.length < 6) sampleByBucket.NODD_B_SKINCARE_UGC.push(line);
-                    else if (tier === "NODD_C_FEMALE_GIFTING" && sampleByBucket.NODD_C_FEMALE_GIFTING.length < 5) sampleByBucket.NODD_C_FEMALE_GIFTING.push(line);
+                    else if (tier === "NODD_D_DAILY_VLOG_LIFESTYLE" && sampleByBucket.NODD_D_DAILY_VLOG_LIFESTYLE.length < 8) sampleByBucket.NODD_D_DAILY_VLOG_LIFESTYLE.push(line);
+                    else if (tier === "NODD_E_FITNESS_OUTDOOR" && sampleByBucket.NODD_E_FITNESS_OUTDOOR.length < 8) sampleByBucket.NODD_E_FITNESS_OUTDOOR.push(line);
+                    else if (tier === "NODD_F_PRODUCT_REVIEWERS" && sampleByBucket.NODD_F_PRODUCT_REVIEWERS.length < 8) sampleByBucket.NODD_F_PRODUCT_REVIEWERS.push(line);
+                    else if (tier === "NODD_C_FEMALE_GIFTING" && sampleByBucket.NODD_C_FEMALE_GIFTING.length < 6) sampleByBucket.NODD_C_FEMALE_GIFTING.push(line);
+                    else if (tier === "OFF_NICHE" && sampleByBucket.STILL_OFF_NICHE.length < 6) sampleByBucket.STILL_OFF_NICHE.push(line);
                 }
 
                 updates.push({ row, cls, shouldArchive });
@@ -357,6 +417,9 @@ async function main() {
                         const prettyTier =
                             cls.nodd_fit_tier === "NODD_A_CORE_MEN" ? "NODD Core Men"
                             : cls.nodd_fit_tier === "NODD_B_SKINCARE_UGC" ? "NODD Skincare & UGC"
+                            : cls.nodd_fit_tier === "NODD_D_DAILY_VLOG_LIFESTYLE" ? "NODD Daily Vlog & Lifestyle"
+                            : cls.nodd_fit_tier === "NODD_E_FITNESS_OUTDOOR" ? "NODD Fitness & Outdoor"
+                            : cls.nodd_fit_tier === "NODD_F_PRODUCT_REVIEWERS" ? "NODD Product Reviewers"
                             : cls.nodd_fit_tier === "NODD_C_FEMALE_GIFTING" ? "NODD Gifting"
                             : "";
                         const prettyTags = Array.isArray(cls.sub_tags)

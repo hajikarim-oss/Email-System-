@@ -114,7 +114,7 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         startPage: 1,
     }));
 
-    // 40 Tight NODD MEN + Adjacent Grooming / Skincare / Haircare / Fashion / UGC / Men's Fitness Terms
+    // 52 Tight NODD MEN + Launch-Ready Grooming / Skincare / Haircare / Fashion / UGC / Daily Vlog / Reviewers / Fitness Terms
     const NODD_TERMS = [
         "mens grooming", "men grooming", "mens skincare", "mens fashion", "mens style",
         "menswear", "beard", "beard care", "skincare", "skincare routine",
@@ -124,6 +124,9 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         "ootd", "style blogger", "fashion creator", "fashion influencer", "streetwear creator",
         "perfume reviewer", "cologne", "lifestyle grooming", "fashion grooming", "skincare fashion",
         "men lifestyle", "mens fitness", "gym aesthetic", "indian model", "product reviewer",
+        "daily vlogger", "day in my life", "mini vlog", "lifestyle vlogger", "unboxing",
+        "amazon finds", "myntra finds", "gym vlog", "motovlogger", "college vlog",
+        "corporate life", "couple vlog",
     ];
 
     // 125 Indian Cities, States & Languages (Tier-1, Tier-2, Tier-3)
