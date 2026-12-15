@@ -353,7 +353,8 @@ async function main() {
         if (creditsUsed >= MAX_CREDITS || yieldGuardTripped) break;
         let dryStreak = 0;
 
-        for (let page = base.startPage || 1; page <= MAX_PAGES; page++) {
+        const laneMaxPages = base.lane === "regional_language" ? Math.min(5, MAX_PAGES) : MAX_PAGES;
+        for (let page = base.startPage || 1; page <= laneMaxPages; page++) {
             if (creditsUsed >= MAX_CREDITS || yieldGuardTripped) break;
             const qKey = `${base.query.toLowerCase()}|p${page}`;
             if (seenQueries.has(qKey)) continue;
