@@ -28,6 +28,7 @@ const SERPER_KEY = (process.env.SERPER_API_KEY || "").trim();
 const MAX_CREDITS = Math.max(10, Number(process.argv.find((a) => a.startsWith("--credits="))?.split("=")[1] || 100));
 const MAX_PAGES = Math.min(10, Math.max(1, Number(process.argv.find((a) => a.startsWith("--max-pages="))?.split("=")[1] || 10)));
 const MIN_YIELD = Number(process.argv.find((a) => a.startsWith("--min-yield="))?.split("=")[1] || 0.5);
+const ONLY_LANE = (process.argv.find((a) => a.startsWith("--lane="))?.split("=")[1] || "").trim() as LaneName | "";
 const DRY_STOP = 2;
 
 const PERSISTENT_STATE_DIR = path.resolve(process.cwd(), "data");
@@ -47,7 +48,7 @@ const GENERIC_FREE_DOMAINS = new Set([
     "icloud.com", "live.com", "rediffmail.com", "protonmail.com", "proton.me", "ymail.com",
 ]);
 
-type LaneName = "city_niche" | "nocity_india" | "db_learned_domain" | "india_d2c_brand";
+type LaneName = "city_niche" | "nocity_india" | "db_learned_domain" | "india_d2c_brand" | "regional_language";
 
 interface BaseQuery {
     lane: LaneName;
@@ -193,29 +194,58 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         }
     }
 
-    // Interleave in exact 60% city_niche / 20% db_learned_domain / 10% nocity_india / 10% india_d2c_brand ratio
+    // Lane 5 (20%): Pan-India Regional Language & Native Identity Creators (100% Indian, zero foreign leakage!)
+    const REGIONAL_LANGUAGES = [
+        "tamil", "telugu", "kannada", "malayalam", "marathi", "gujarati", "punjabi", "bengali",
+        "hindi", "odia", "assamese", "haryanvi", "bhojpuri", "rajasthani", "pahadi", "kashmiri",
+        "konkani", "tulu", "manipuri", "bihari", "mallu", "kannadiga", "tamizhan", "marwadi",
+        "gujju", "bangla", "hinglish", "marathi mulga",
+    ];
+    const REGIONAL_TERMS = [
+        "mens grooming", "skincare", "daily vlogger", "mens fashion", "lifestyle",
+        "content creator", "ugc creator", "product reviewer", "haircare", "fitness",
+        "vlogger", "grwm", "unboxing", "fashion", "influencer",
+        "beard", "motovlogger", "mens style", "beauty", "day in my life",
+    ];
+    const regionalLangLane: BaseQuery[] = [];
+    // Interleave by term outer / language inner so even a small test hits all 28 Indian languages!
+    for (const term of REGIONAL_TERMS) {
+        for (const lang of REGIONAL_LANGUAGES) {
+            regionalLangLane.push({
+                lane: "regional_language",
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${lang} ${term}`,
+                startPage: 1,
+            });
+        }
+    }
+
+    // Interleave in exact 45% city_niche / 20% regional_language / 15% db_learned_domain / 10% nocity_india / 10% india_d2c_brand ratio
     const interleaved: BaseQuery[] = [];
-    let cIdx = 0, nIdx = 0, dIdx = 0, bIdx = 0;
-    const totalTarget = Math.min(8000, cityNicheLane.length + nocityLane.length + dbDomainLane.length + d2cBrandLane.length);
+    let cIdx = 0, rIdx = 0, nIdx = 0, dIdx = 0, bIdx = 0;
+    const totalTarget = Math.min(10000, cityNicheLane.length + regionalLangLane.length + nocityLane.length + dbDomainLane.length + d2cBrandLane.length);
 
     for (let i = 0; i < totalTarget; i++) {
-        const mod = i % 10;
-        if ((mod === 4 || mod === 9) && dIdx < dbDomainLane.length) {
+        const mod = i % 20;
+        if ((mod === 1 || mod === 6 || mod === 11 || mod === 16) && rIdx < regionalLangLane.length) {
+            interleaved.push(regionalLangLane[rIdx++]);
+        } else if ((mod === 4 || mod === 9 || mod === 14) && dIdx < dbDomainLane.length) {
             interleaved.push(dbDomainLane[dIdx++]);
-        } else if (mod === 7 && bIdx < d2cBrandLane.length) {
+        } else if ((mod === 7 || mod === 17) && bIdx < d2cBrandLane.length) {
             interleaved.push(d2cBrandLane[bIdx++]);
-        } else if (mod === 2 && nIdx < nocityLane.length) {
+        } else if ((mod === 2 || mod === 12) && nIdx < nocityLane.length) {
             interleaved.push(nocityLane[nIdx++]);
         } else if (cIdx < cityNicheLane.length) {
             interleaved.push(cityNicheLane[cIdx++]);
         }
     }
 
+    const finalPlan = ONLY_LANE ? interleaved.filter((q) => q.lane === ONLY_LANE) : interleaved;
+
     console.log(
-        `4-Lane Plan Built: city_niche=${cityNicheLane.length}, nocity_india=${nocityLane.length}, ` +
-        `db_learned_domain=${dbDomainLane.length}, india_d2c_brand=${d2cBrandLane.length} (interleaved=${interleaved.length})`
+        `5-Lane Plan Built: city_niche=${cityNicheLane.length}, regional_language=${regionalLangLane.length}, nocity_india=${nocityLane.length}, ` +
+        `db_learned_domain=${dbDomainLane.length}, india_d2c_brand=${d2cBrandLane.length} (active=${finalPlan.length}${ONLY_LANE ? `, filter=${ONLY_LANE}` : ""})`
     );
-    return interleaved;
+    return finalPlan;
 }
 
 async function main() {
@@ -250,6 +280,7 @@ async function main() {
 
     const laneStats: Record<LaneName, { credits: number; rawIg: number; rawEmails: number; newQueued: number; nonGmailNew: number }> = {
         city_niche: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
+        regional_language: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
         nocity_india: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
         db_learned_domain: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
         india_d2c_brand: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },

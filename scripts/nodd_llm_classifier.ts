@@ -91,7 +91,7 @@ STRICT RULES:
 3. Extract city & Indian state if clearly present in bio/name (use standard Indian state names like "Maharashtra", "Delhi NCR", "Karnataka", "Gujarat", "Tamil Nadu", "Uttar Pradesh", "Telangana", "West Bengal", "Rajasthan", "Punjab", "Kerala", "Haryana", "Chandigarh", "Madhya Pradesh", "Bihar", "Odisha", "Goa", "Assam"; else "").
 4. Extract agency_handle (e.g. "@theplugmedia.in") if bio says managed/represented/talent by an agency; else "".
 5. Extract whatsapp (digits only with 91 prefix if Indian 10-digit mobile found in bio/wa.me link); else "".
-6. languages: array of 1-2 likely languages (e.g. ["English"], ["English","Hindi"], ["Marathi"]).
+6. languages: array of 1-3 likely Indian/English languages from bio, native script, handle, or regional cues — e.g. ["Tamil", "English"], ["Telugu"], ["Kannada"], ["Malayalam"], ["Marathi", "Hindi"], ["Gujarati"], ["Punjabi"], ["Bengali"], ["Odia"], ["Assamese"], ["Haryanvi"], ["Bhojpuri"], ["Rajasthani"], ["Hindi", "English"]. Always include the regional language if clearly indicated!
 7. sub_tags: 1-3 short lowercase snake_case tags (e.g. ["daily_vlogger","morning_routine","product_reviewer"]).
 8. summary: <= 10 words describing what the creator makes. reason: <= 8 words explaining entity_type.`;
 
