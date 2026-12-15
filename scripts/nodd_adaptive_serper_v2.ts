@@ -39,7 +39,8 @@ const TITLE_HANDLE_RE = /\(@([a-zA-Z0-9._]{2,30})\)/;
 const SNIP_HANDLE_RE = /@([a-zA-Z0-9._]{2,30}):/;
 const RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "directory", "about", "legal", "developer", "channels"]);
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g;
-const NOISE_HANDLE_RE = /(?:makeover|bridal|mua$|_mua|salon|academy|clinic|hospital|pharmacy|store$|_store|officialstore|boutique|jewels|jewellery|memes?$|fanpage|_fp$|_fc$|wholesale|pvtltd|petshop|petspa|paws|perfumes$|fragrances$)/i;
+const NOISE_HANDLE_RE = /(?:makeover|bridal|mua$|_mua|salon|academy|clinic|hospital|pharmacy|store$|_store|officialstore|boutique|jewels|jewellery|memes?$|fanpage|_fp$|_fc$|wholesale|pvtltd|petshop|petspa|paws|perfumes$|fragrances$|barber|barbershop|cutz$|cuts$)/i;
+const NOISE_EMAIL_RE = /(?:sentry\.|barber|salon|clinic|academy|petshop|hospital|pharmacy|wholesale)/i;
 
 const GENERIC_FREE_DOMAINS = new Set([
     "gmail.com", "yahoo.com", "yahoo.in", "yahoo.co.in", "outlook.com", "hotmail.com",
@@ -154,10 +155,10 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         }
     }
 
-    // Lane 2 (25%): No-City Indian Creator Bio Footprints (catches the ~60% of Indian creators with NO city in bio!)
+    // Lane 2 (25%): Strictly 100% India-Anchored No-City Creator Bio Footprints (zero US/UK leakage!)
     const NOCITY_INDIAN_FOOTPRINTS = [
-        "wishlink", "lehlah", "hypd", "myntra", "nykaa", "barter", "india", "indian",
-        "workwith", "collab", "paid collab", "pr", "youtube", "ugc india", "dm for collab",
+        "wishlink", "lehlah", "hypd", "myntra", "nykaa", "meesho", "barter",
+        "india", "indian", "ugc india", "cosmofeed", "topmate", "collab india", "workwith india",
     ];
     const nocityLane: BaseQuery[] = [];
     for (const fp of NOCITY_INDIAN_FOOTPRINTS) {
@@ -294,12 +295,14 @@ async function main() {
                 let validEmail = "";
                 for (const rawEm of matches) {
                     const clean = sanitizeEmail(rawEm);
-                    if (clean && !clean.includes("sentry.") && isValidNonGenericCreatorEmail(clean)) {
+                    if (clean && !NOISE_EMAIL_RE.test(clean) && isValidNonGenericCreatorEmail(clean)) {
                         validEmail = clean;
                         break;
                     }
                 }
                 if (validEmail) laneStats[base.lane].rawEmails++;
+                // If an email was extracted in snippet and matched NOISE_EMAIL_RE, skip the whole profile
+                if (!validEmail && matches.length > 0 && matches.every((m) => NOISE_EMAIL_RE.test(m))) continue;
 
                 if (seenH.has(handle)) continue;
                 if (validEmail && seenE.has(validEmail)) continue;
