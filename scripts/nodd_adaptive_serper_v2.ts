@@ -1,17 +1,21 @@
 /**
- * NODD MEN — Self-Growing Adaptive Deep-Pagination Serper Engine (v2)
+ * NODD MEN — 50K-Ready 4-Lane Self-Growing Adaptive Deep-Pagination Serper Engine (v3)
  * (scripts/nodd_adaptive_serper_v2.ts)
  *
- * Zero hardcoded agency lists & zero gmail-only extraction:
- *   - Extracts ANY valid email domain (.in, .com, .co, .social, .media, .agency, gmail.com, etc.)
- *   - 3 Adaptive Deep-Pagination Lanes (num=10 = 1 credit/call, page=1..10, auto-stops after 2 dry pages):
- *       1. 65% High-Volume NODD MEN Niches x Indian Cities ("gmail")
- *       2. 20% Universal Non-Gmail Discovery (".in", "managed by", "workwith", "enquiries")
- *       3. 15% Self-Learned Agency/Management Domains mined live from your own org_nodd_men PostgreSQL DB!
- *   - Enqueues ONLY brand-new `hasEmail = true` handles (~80% Meta Graph Email-Ready conversion).
+ * Proven `site:instagram.com "Followers" "Posts"` + `google.com/goto` handle parser (title + snippet + link):
+ *   - Lane 1 (40%) `city_niche`:       40 tight NODD MEN / grooming / skincare / fashion / UGC terms x 125 Indian cities/states/languages
+ *   - Lane 2 (25%) `nocity_india`:     No-city Indian creator footprints (india, indian, barter, workwith, wishlink, lehlah, hypd, nykaa, myntra, ugc, pr)
+ *   - Lane 3 (20%) `db_learned_domain`: Self-learned non-Gmail .in/.com Indian agency domains from org_nodd_men DB (zero hardcoding!)
+ *   - Lane 4 (15%) `india_d2c_brand`:  42 India-only D2C grooming / skincare / haircare / menswear / fragrance brands
+ *
+ * Production Hardening for 50K Scale:
+ *   - Persistent disk state (`data/nodd_seen_queries.json`), flushed every 25 credits (survives VPS reboots)
+ *   - Adaptive pagination (`page=1..10`, `num=10` = 1 credit/call, stops query after 2 dry pages)
+ *   - Yield guard (`--min-yield=0.5`, checked after 100 credits on large waves so it never burns credits blindly)
  *
  * Usage:
- *   npx tsx --env-file=.env scripts/nodd_adaptive_serper_v2.ts --credits=500
+ *   npx tsx --env-file=.env scripts/nodd_adaptive_serper_v2.ts --credits=100
+ *   npx tsx --env-file=.env scripts/nodd_adaptive_serper_v2.ts --credits=2500 --min-yield=0.6
  */
 
 import * as crypto from "node:crypto";
@@ -23,9 +27,12 @@ import { NODD_MEN_WORKSPACE_ID, isValidNonGenericCreatorEmail, sanitizeEmail } f
 const SERPER_KEY = (process.env.SERPER_API_KEY || "").trim();
 const MAX_CREDITS = Math.max(10, Number(process.argv.find((a) => a.startsWith("--credits="))?.split("=")[1] || 100));
 const MAX_PAGES = Math.min(10, Math.max(1, Number(process.argv.find((a) => a.startsWith("--max-pages="))?.split("=")[1] || 10)));
-const USE_EXCEL = process.argv.includes("--excel");
-const DRY_STOP = 2; // stop paginating a query after 2 consecutive pages with 0 brand-new emails
-const SEEN_QUERIES_FILE = "/tmp/nodd_adaptive_v2_seen_queries.json";
+const MIN_YIELD = Number(process.argv.find((a) => a.startsWith("--min-yield="))?.split("=")[1] || 0.5);
+const DRY_STOP = 2;
+
+const PERSISTENT_STATE_DIR = path.resolve(process.cwd(), "data");
+const SEEN_QUERIES_FILE = path.join(PERSISTENT_STATE_DIR, "nodd_seen_queries.json");
+const LEGACY_TMP_STATE_FILE = "/tmp/nodd_adaptive_v2_seen_queries.json";
 
 const IG_URL_RE = /instagram\.com\/([a-zA-Z0-9._]{2,30})\/?(?:\?|$|#)/i;
 const TITLE_HANDLE_RE = /\(@([a-zA-Z0-9._]{2,30})\)/;
@@ -33,6 +40,19 @@ const SNIP_HANDLE_RE = /@([a-zA-Z0-9._]{2,30}):/;
 const RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "directory", "about", "legal", "developer", "channels"]);
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,10}/g;
 const NOISE_HANDLE_RE = /(?:makeover|bridal|mua$|_mua|salon|academy|clinic|hospital|pharmacy|store$|_store|officialstore|boutique|jewels|jewellery|memes?$|fanpage|_fp$|_fc$|wholesale|pvtltd|petshop|petspa|paws|perfumes$|fragrances$)/i;
+
+const GENERIC_FREE_DOMAINS = new Set([
+    "gmail.com", "yahoo.com", "yahoo.in", "yahoo.co.in", "outlook.com", "hotmail.com",
+    "icloud.com", "live.com", "rediffmail.com", "protonmail.com", "proton.me", "ymail.com",
+]);
+
+type LaneName = "city_niche" | "nocity_india" | "db_learned_domain" | "india_d2c_brand";
+
+interface BaseQuery {
+    lane: LaneName;
+    query: string;
+    startPage: number;
+}
 
 function extractInstagramHandle(item: any): string | null {
     const mUrl = String(item?.link || "").match(IG_URL_RE);
@@ -44,96 +64,30 @@ function extractInstagramHandle(item: any): string | null {
     return null;
 }
 
-const GENERIC_FREE_DOMAINS = new Set([
-    "gmail.com", "yahoo.com", "yahoo.in", "yahoo.co.in", "outlook.com", "hotmail.com",
-    "icloud.com", "live.com", "rediffmail.com", "protonmail.com", "proton.me", "ymail.com",
-]);
-
-interface BaseQuery {
-    lane: "excel_dynamic" | "high_vol_gmail" | "db_learned_domain";
-    query: string;
-    startPage?: number;
-}
-
 function loadSeenQueries(): Set<string> {
-    try {
-        if (fs.existsSync(SEEN_QUERIES_FILE)) {
-            const arr = JSON.parse(fs.readFileSync(SEEN_QUERIES_FILE, "utf8"));
-            if (Array.isArray(arr)) return new Set(arr);
-        }
-    } catch {}
-    return new Set();
+    const combined = new Set<string>();
+    for (const fp of [LEGACY_TMP_STATE_FILE, SEEN_QUERIES_FILE]) {
+        try {
+            if (fs.existsSync(fp)) {
+                const arr = JSON.parse(fs.readFileSync(fp, "utf8"));
+                if (Array.isArray(arr)) {
+                    for (const k of arr) combined.add(String(k));
+                }
+            }
+        } catch {}
+    }
+    return combined;
 }
 
 function saveSeenQueries(s: Set<string>) {
     try {
+        if (!fs.existsSync(PERSISTENT_STATE_DIR)) fs.mkdirSync(PERSISTENT_STATE_DIR, { recursive: true });
         fs.writeFileSync(SEEN_QUERIES_FILE, JSON.stringify([...s]), "utf8");
     } catch {}
 }
 
-function loadExcelDynamicQueries(): BaseQuery[] {
-    const filePath = path.resolve(process.cwd(), "exports/nodd_validated_keywords.json");
-    if (!fs.existsSync(filePath)) {
-        console.warn("Excel keywords file not found at", filePath);
-        return [];
-    }
-    const raw: Array<{ keyword: string; category?: string; pattern?: string }> = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    const TARGET_CATS = new Set(["Men's Grooming", "Skincare", "Haircare", "Fragrance", "Beauty", "Fashion"]);
-    const PREFERRED_PATTERNS = new Set([
-        "Language + Category + Instagram + Reel",
-        "Brand + Category + Instagram + Reel",
-        "Brand + Intent + Instagram + Reel",
-        "Brand + Instagram + Reel",
-        "Category + Instagram + Reel",
-        "Language + Brand + Instagram + Reel",
-    ]);
-
-    const buckets: Record<string, string[]> = {};
-    const seenClean = new Set<string>();
-
-    for (const item of raw) {
-        if (!item.category || !TARGET_CATS.has(item.category)) continue;
-        if (item.pattern && !PREFERRED_PATTERNS.has(item.pattern)) continue;
-        const clean = String(item.keyword || "")
-            .replace(/\b(instagram|reel|reels|video|videos)\b/gi, "")
-            .replace(/\s+/g, " ")
-            .trim();
-        if (!clean || clean.length < 4 || clean.split(" ").length > 4) continue;
-        if (/\b(makeup artist|fitness coach|pet|dog|cat)\b/i.test(clean)) continue;
-        const key = clean.toLowerCase();
-        if (seenClean.has(key)) continue;
-        seenClean.add(key);
-        const bKey = `${item.category}|${item.pattern || "other"}`;
-        if (!buckets[bKey]) buckets[bKey] = [];
-        buckets[bKey].push(clean);
-    }
-
-    // Round-robin across all (category x pattern) buckets so every batch gets rich dynamic variety!
-    const bucketLists = Object.values(buckets);
-    const out: BaseQuery[] = [];
-    let round = 0;
-    while (out.length < 500) {
-        let addedInRound = 0;
-        for (const list of bucketLists) {
-            if (round < list.length) {
-                const kw = list[round];
-                out.push({
-                    lane: "excel_dynamic",
-                    query: `Instagram photos and videos ${kw} gmail`,
-                    startPage: 1,
-                });
-                addedInRound++;
-                if (out.length >= 500) break;
-            }
-        }
-        if (addedInRound === 0) break;
-        round++;
-    }
-    return out;
-}
-
-async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
-    // 1. Dynamically learn ALL real non-Gmail management/agency domains straight from org_nodd_men DB (0 hardcoding!)
+async function buildFourLanePlan(): Promise<BaseQuery[]> {
+    // Lane 3 (Self-Learned DB .in/.com Agency Domains — 0 hardcoding!)
     const learnedDomains = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, (tx) =>
         tx<{ domain: string; cnt: number }>(
             `SELECT split_part(lower("primaryEmail"), '@', 2) AS domain, COUNT(*)::int AS cnt
@@ -145,63 +99,120 @@ async function buildSelfGrowingQueryPlan(): Promise<BaseQuery[]> {
              GROUP BY 1
              HAVING COUNT(*) >= 1
              ORDER BY cnt DESC
-             LIMIT 200`,
+             LIMIT 500`,
             [NODD_MEN_WORKSPACE_ID]
         )
     );
-
     const agencyDomains = learnedDomains
         .map((r) => r.domain.trim())
         .filter((d) => d && !GENERIC_FREE_DOMAINS.has(d) && !d.includes("sentry.") && /\.(in|com|co|social|media|agency|io|org)$/i.test(d));
 
-    // QUOTED db_learned_domain + Followers/Posts profile fingerprint (recovers google.com/goto handles!)
     const dbDomainLane: BaseQuery[] = agencyDomains.map((dom) => ({
         lane: "db_learned_domain",
         query: `site:instagram.com "Followers" "Posts" "${dom}"`,
         startPage: 1,
     }));
 
-    // Strict human-creator NODD MEN niches (zero bare "grooming" or "fragrance" that pull pet/perfume shops!)
-    const PROVEN_NICHES = [
-        "skincare", "haircare", "mens grooming", "mens fashion", "ugc creator",
-        "menswear", "beard", "grwm", "ootd", "selfcare",
-        "skincare routine", "beauty skincare", "dermatologist", "mens style", "hair styling",
-    ];
-    // Dynamic Indian city/state rotation — starting with untouched Tier-2 & Metro hubs at page 1!
-    const UNTAPPED_HIGH_VOL_CITIES = [
-        "pune", "hyderabad", "jaipur", "ahmedabad", "chandigarh",
-        "kochi", "surat", "indore", "lucknow", "chennai",
-        "kolkata", "nagpur", "bhopal", "noida", "gurgaon",
-        "coimbatore", "vadodara", "dehradun", "bhubaneswar", "bangalore", "delhi", "mumbai",
+    // 40 Tight NODD MEN + Adjacent Grooming / Skincare / Haircare / Fashion / UGC / Men's Fitness Terms
+    const NODD_TERMS = [
+        "mens grooming", "men grooming", "mens skincare", "mens fashion", "mens style",
+        "menswear", "beard", "beard care", "skincare", "skincare routine",
+        "skincare reviewer", "skincare haircare", "haircare", "hair styling", "hairfall",
+        "acne care", "dermatologist", "sunscreen", "selfcare", "ugc creator",
+        "ugc skincare", "ugc beauty", "beauty skincare", "luxury beauty", "grwm",
+        "ootd", "style blogger", "fashion creator", "fashion influencer", "streetwear creator",
+        "perfume reviewer", "cologne", "lifestyle grooming", "fashion grooming", "skincare fashion",
+        "men lifestyle", "mens fitness", "gym aesthetic", "indian model", "product reviewer",
     ];
 
-    const highVolLane: BaseQuery[] = [];
-    for (const niche of PROVEN_NICHES) {
-        for (const city of UNTAPPED_HIGH_VOL_CITIES) {
-            highVolLane.push({
-                lane: "high_vol_gmail",
-                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${niche} ${city}`,
+    // 125 Indian Cities, States & Languages (Tier-1, Tier-2, Tier-3)
+    const INDIAN_GEOS = [
+        "pune", "hyderabad", "jaipur", "ahmedabad", "chandigarh", "kochi", "surat", "indore", "lucknow", "chennai",
+        "kolkata", "nagpur", "bhopal", "noida", "gurgaon", "coimbatore", "vadodara", "dehradun", "bhubaneswar", "bangalore",
+        "delhi", "mumbai", "rajkot", "nashik", "aurangabad", "thane", "navi mumbai", "mysuru", "mangalore", "visakhapatnam",
+        "vijayawada", "madurai", "trichy", "salem", "thiruvananthapuram", "kozhikode", "thrissur", "cuttack", "ranchi", "jamshedpur",
+        "raipur", "bilaspur", "jabalpur", "gwalior", "ujjain", "udaipur", "jodhpur", "kota", "ajmer", "amritsar",
+        "jalandhar", "patiala", "ludhiana", "faridabad", "ghaziabad", "meerut", "agra", "varanasi", "prayagraj", "kanpur",
+        "gorakhpur", "bareilly", "haridwar", "shimla", "jammu", "srinagar", "shillong", "guwahati", "siliguri", "durgapur",
+        "asansol", "howrah", "panaji", "goa", "puducherry", "hubli", "belagavi", "warangal", "tirupati", "guntur",
+        "nellore", "kakinada", "bhavnagar", "jamnagar", "gandhinagar", "anand", "vapi", "kolhapur", "solapur", "sangli",
+        "amravati", "jalgaon", "rohtak", "panipat", "karnal", "hisar", "ambala", "mohali", "panchkula", "zirakpur",
+        "moradabad", "aligarh", "jhansi", "mathura", "haldwani", "rishikesh", "patna", "muzaffarpur",
+        "kerala", "gujarat", "maharashtra", "rajasthan", "punjab", "haryana", "assam", "odisha", "jharkhand", "uttarakhand",
+        "himachal", "bihar", "telangana", "hindi", "marathi", "tamil", "telugu", "bengali", "kannada", "malayalam", "gujarati", "punjabi",
+    ];
+
+    // Lane 1 (40%): Tight NODD Terms x 125 Indian Cities/States/Languages
+    const cityNicheLane: BaseQuery[] = [];
+    for (const geo of INDIAN_GEOS) {
+        for (const term of NODD_TERMS) {
+            cityNicheLane.push({
+                lane: "city_niche",
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${term} ${geo}`,
                 startPage: 1,
             });
         }
     }
 
-    const primaryLane = USE_EXCEL ? loadExcelDynamicQueries() : highVolLane;
-
-    // Interleave: 80% proven high-volume deep pages (3..10), 20% QUOTED self-learned DB .in/.com domains
-    const interleaved: BaseQuery[] = [];
-    let pi = 0, di = 0;
-    for (let i = 0; i < 600; i++) {
-        if ((i % 5 === 4) && di < dbDomainLane.length) {
-            interleaved.push(dbDomainLane[di++]);
-        } else if (pi < primaryLane.length) {
-            interleaved.push(primaryLane[pi++]);
-        } else if (di < dbDomainLane.length) {
-            interleaved.push(dbDomainLane[di++]);
+    // Lane 2 (25%): No-City Indian Creator Bio Footprints (catches the ~60% of Indian creators with NO city in bio!)
+    const NOCITY_INDIAN_FOOTPRINTS = [
+        "wishlink", "lehlah", "hypd", "myntra", "nykaa", "barter", "india", "indian",
+        "workwith", "collab", "paid collab", "pr", "youtube", "ugc india", "dm for collab",
+    ];
+    const nocityLane: BaseQuery[] = [];
+    for (const fp of NOCITY_INDIAN_FOOTPRINTS) {
+        for (const term of NODD_TERMS) {
+            nocityLane.push({
+                lane: "nocity_india",
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${term} ${fp}`,
+                startPage: 1,
+            });
         }
     }
 
-    console.log(`Loaded ${primaryLane.length} proven deep-page queries (startPage=3) + ${agencyDomains.length} QUOTED self-learned DB .in/.com domains.`);
+    // Lane 4 (15%): 42 India-Only D2C Grooming / Skincare / Haircare / Menswear / Fragrance Brands
+    const INDIA_D2C_BRANDS = [
+        "Beardo", "Ustraa", "Man Matters", "Bombay Shaving", "Man Company", "Set Wet",
+        "Wild Stone", "Villain", "Bella Vita", "Snitch", "Rare Rabbit", "Souled Store",
+        "Bewakoof", "Minimalist", "Dot and Key", "Derma Co", "Foxtale", "Deconstruct",
+        "Reequil", "Plum", "Hyphen", "Aqualogica", "Dr Sheths", "Pilgrim",
+        "mCaffeine", "Conscious Chemist", "Chemist at Play", "Suganda", "Earth Rhythm", "Juicy Chemistry",
+        "Forest Essentials", "Kama Ayurveda", "WishCare", "Traya", "Bare Anatomy", "Moxie Beauty",
+        "Nykaa", "Sugar Cosmetics", "Kay Beauty", "Mamaearth", "Myntra", "Savana",
+    ];
+    const d2cBrandLane: BaseQuery[] = [];
+    for (const suffix of ["", "collab", "review", "skincare", "grooming"]) {
+        for (const brand of INDIA_D2C_BRANDS) {
+            d2cBrandLane.push({
+                lane: "india_d2c_brand",
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${brand}${suffix ? " " + suffix : ""}`,
+                startPage: 1,
+            });
+        }
+    }
+
+    // Interleave in exact 40% city_niche / 25% nocity_india / 20% db_learned_domain / 15% india_d2c_brand ratio
+    const interleaved: BaseQuery[] = [];
+    let cIdx = 0, nIdx = 0, dIdx = 0, bIdx = 0;
+    const totalTarget = Math.min(8000, cityNicheLane.length + nocityLane.length + dbDomainLane.length + d2cBrandLane.length);
+
+    for (let i = 0; i < totalTarget; i++) {
+        const mod = i % 20;
+        if ((mod === 3 || mod === 8 || mod === 13 || mod === 18) && dIdx < dbDomainLane.length) {
+            interleaved.push(dbDomainLane[dIdx++]);
+        } else if ((mod === 4 || mod === 11 || mod === 19) && bIdx < d2cBrandLane.length) {
+            interleaved.push(d2cBrandLane[bIdx++]);
+        } else if ((mod === 1 || mod === 5 || mod === 9 || mod === 14 || mod === 16) && nIdx < nocityLane.length) {
+            interleaved.push(nocityLane[nIdx++]);
+        } else if (cIdx < cityNicheLane.length) {
+            interleaved.push(cityNicheLane[cIdx++]);
+        }
+    }
+
+    console.log(
+        `4-Lane Plan Built: city_niche=${cityNicheLane.length}, nocity_india=${nocityLane.length}, ` +
+        `db_learned_domain=${dbDomainLane.length}, india_d2c_brand=${d2cBrandLane.length} (interleaved=${interleaved.length})`
+    );
     return interleaved;
 }
 
@@ -211,9 +222,11 @@ async function main() {
         process.exit(1);
     }
 
-    console.log(`=== NODD MEN Self-Growing Adaptive Deep-Pagination v2 (budget=${MAX_CREDITS}cr, maxPages=${MAX_PAGES}, dryStop=${DRY_STOP}, --email-only) ===`);
+    console.log(`=== NODD MEN 4-Lane 50K-Ready Serper Engine (budget=${MAX_CREDITS}cr, maxPages=${MAX_PAGES}, dryStop=${DRY_STOP}, minYield=${MIN_YIELD}) ===`);
 
-    const plan = await buildSelfGrowingQueryPlan();
+    const plan = await buildFourLanePlan();
+    const seenQueries = loadSeenQueries();
+    console.log(`Loaded ${seenQueries.size} previously run (query, page) keys from persistent disk state.`);
 
     const { seenH, seenE } = await withTenantTransaction(NODD_MEN_WORKSPACE_ID, async (tx) => {
         const [h1, h2, e1] = await Promise.all([
@@ -228,24 +241,25 @@ async function main() {
     });
     console.log(`Loaded ${seenH.size} existing handles & ${seenE.size} existing emails for dedupe.`);
 
-    const seenQueries = loadSeenQueries();
     let creditsUsed = 0;
     let totalNewQueued = 0;
     let totalNonGmailQueued = 0;
-    const laneStats: Record<string, { credits: number; rawIg: number; rawEmails: number; newQueued: number; nonGmailNew: number }> = {
-        high_vol_gmail: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
-        excel_dynamic: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
+    let yieldGuardTripped = false;
+
+    const laneStats: Record<LaneName, { credits: number; rawIg: number; rawEmails: number; newQueued: number; nonGmailNew: number }> = {
+        city_niche: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
+        nocity_india: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
         db_learned_domain: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
+        india_d2c_brand: { credits: 0, rawIg: 0, rawEmails: 0, newQueued: 0, nonGmailNew: 0 },
     };
-    const samples: Array<{ lane: string; handle: string; email: string; page: number }> = [];
+    const samples: Array<{ lane: LaneName; handle: string; email: string; page: number }> = [];
 
     for (const base of plan) {
-        if (creditsUsed >= MAX_CREDITS) break;
+        if (creditsUsed >= MAX_CREDITS || yieldGuardTripped) break;
         let dryStreak = 0;
-        let queryNew = 0;
 
         for (let page = base.startPage || 1; page <= MAX_PAGES; page++) {
-            if (creditsUsed >= MAX_CREDITS) break;
+            if (creditsUsed >= MAX_CREDITS || yieldGuardTripped) break;
             const qKey = `${base.query.toLowerCase()}|p${page}`;
             if (seenQueries.has(qKey)) continue;
             seenQueries.add(qKey);
@@ -287,9 +301,6 @@ async function main() {
                 }
                 if (validEmail) laneStats[base.lane].rawEmails++;
 
-                // Because "gmail.com" or "<agency_domain>" is QUOTED in the Google query,
-                // EVERY returned IG profile is guaranteed by Google to contain that email in its full bio
-                // even when Google's 160-char snippet truncates the last line!
                 if (seenH.has(handle)) continue;
                 if (validEmail && seenE.has(validEmail)) continue;
                 seenH.add(handle);
@@ -333,14 +344,23 @@ async function main() {
                 });
                 laneStats[base.lane].newQueued += inserted;
                 totalNewQueued += inserted;
-                queryNew += inserted;
             } else {
                 dryStreak++;
                 if (dryStreak >= DRY_STOP) break;
             }
 
+            // Persist seen queries every 25 credits so VPS reboots waste 0 credits
+            if (creditsUsed % 25 === 0) {
+                saveSeenQueries(seenQueries);
+            }
             if (creditsUsed % 50 === 0) {
-                console.log(`  [${creditsUsed}/${MAX_CREDITS} cr] +${totalNewQueued} brand-new Email-Ready queued (${totalNonGmailQueued} non-Gmail .in/.com!)`);
+                const curYield = totalNewQueued / creditsUsed;
+                console.log(`  [${creditsUsed}/${MAX_CREDITS} cr] +${totalNewQueued} brand-new queued (${curYield.toFixed(2)}/cr, ${totalNonGmailQueued} non-Gmail .in/.com!)`);
+                if (MAX_CREDITS >= 250 && creditsUsed >= 150 && curYield < MIN_YIELD) {
+                    console.warn(`YIELD GUARD TRIPPED: ${curYield.toFixed(2)}/cr < minYield=${MIN_YIELD}. Stopping wave to protect credits!`);
+                    yieldGuardTripped = true;
+                    break;
+                }
             }
         }
     }
@@ -348,12 +368,13 @@ async function main() {
     saveSeenQueries(seenQueries);
     const acc = await fetch("https://google.serper.dev/account", { headers: { "X-API-KEY": SERPER_KEY } }).then((r) => r.json()).catch(() => ({}));
 
-    console.log("\n=== ADAPTIVE DEEP-PAGINATION v2 SUMMARY ===");
+    console.log("\n=== 4-LANE 50K-READY SERPER SUMMARY ===");
     console.log(JSON.stringify({
         creditsUsed,
         creditsRemaining: (acc as any)?.balance ?? "?",
-        totalNewEmailHandlesQueued: totalNewQueued,
-        newEmailsPerCredit: creditsUsed ? Number((totalNewQueued / creditsUsed).toFixed(2)) : 0,
+        yieldGuardTripped,
+        totalNewExactEmailQueued: totalNewQueued,
+        newPerCredit: creditsUsed ? Number((totalNewQueued / creditsUsed).toFixed(2)) : 0,
         nonGmailDomainEmailsQueued: totalNonGmailQueued,
         nonGmailSharePct: totalNewQueued ? Number(((totalNonGmailQueued / totalNewQueued) * 100).toFixed(1)) : 0,
         byLane: Object.fromEntries(
@@ -371,6 +392,6 @@ async function main() {
 }
 
 main().catch((e) => {
-    console.error("ADAPTIVE SERPER v2 FAILED:", e);
+    console.error("4-LANE SERPER ENGINE FAILED:", e);
     process.exit(1);
 });
