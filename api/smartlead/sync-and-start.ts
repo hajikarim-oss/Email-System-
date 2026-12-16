@@ -479,7 +479,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 console.error(`   Payload:`, schedulePayload);
                 throw new Error(`Schedule configuration failed: ${schedRes.status}`);
             }
-            console.log(`[Smartlead Sync] ✅ Schedule configured: ${schedulePayload.start_hour}-${schedulePayload.end_hour} ${schedulePayload.timezone}, ${safeSendInterval}s intervals`);
+            console.log(`[Smartlead Sync] ✅ Schedule configured: ${schedulePayload.start_hour}-${schedulePayload.end_hour} ${schedulePayload.timezone}, ${safeSendInterval}m intervals`);
 
             // 5. Update Campaign Settings (Stop on Reply, Open & Click Tracking)
             try {
@@ -589,11 +589,16 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 }
 
                 const campaignStatus = startRes.data?.status || startRes.data?.campaign_status;
-                if (!campaignStatus || (campaignStatus !== "RUNNING" && campaignStatus !== "START" && campaignStatus !== "started")) {
+                const startedOk =
+                    startRes.data?.ok === true ||
+                    campaignStatus === "RUNNING" ||
+                    campaignStatus === "START" ||
+                    campaignStatus === "ACTIVE" ||
+                    campaignStatus === "started";
+                if (!startedOk) {
                     console.error(`[Smartlead Sync] CRITICAL: Campaign did not start properly`);
-                    console.error(`   Expected status: RUNNING, Got: ${campaignStatus}`);
-                    console.error(`   Full response:`, startRes.data);
-                    throw new Error(`Campaign status invalid after start: ${campaignStatus}`);
+                    console.error(`   Expected ok:true or RUNNING, Got:`, startRes.data);
+                    throw new Error(`Campaign status invalid after start: ${JSON.stringify(startRes.data)}`);
                 }
 
                 console.log(`[Smartlead Sync] ✅ Campaign ${smartleadId} SUCCESSFULLY STARTED in Smartlead`);
