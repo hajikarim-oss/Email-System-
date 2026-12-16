@@ -1,6 +1,7 @@
 import https from "https";
 import { pgQuery } from "./pg";
 import { getAllSmartleadKeys, smartleadPrimary } from "./smartleadKeys";
+import { enforceLiveBounceCircuitBreaker } from "./bounceGuard";
 
 const BASE_URL = "https://server.smartlead.ai/api/v1";
 
@@ -549,6 +550,17 @@ export async function reconcileSmartleadMailboxes(force = false): Promise<{
             }
 
             console.log(`[Auto-Mailbox-Sync] ✓ Completed: ${accounts.length} mailboxes (${tbmTeamAccountIds.length} healthy TBM + ${troopsAccountIds.length} healthy Troops = ${tbmSharedPoolIds.length} TBM pool, 1 Master), updated ${updatedCampaigns} campaigns.`);
+
+            // Layer B: Live Bounce Circuit Breaker (>=30 sent, >=3 bounces, >=3.0% bounce -> auto-pause)
+            try {
+                const bg = await enforceLiveBounceCircuitBreaker();
+                if (bg.autoPaused.length > 0) {
+                    console.warn(`[BounceGuard] Auto-paused ${bg.autoPaused.length} high-bounce campaign(s):`, bg.autoPaused);
+                }
+            } catch (bgErr: any) {
+                console.warn("[BounceGuard] Live check skipped (non-fatal):", bgErr?.message);
+            }
+
             return {
                 synced: accounts.length,
                 tbmAccounts: tbmTeamAccountIds.length,

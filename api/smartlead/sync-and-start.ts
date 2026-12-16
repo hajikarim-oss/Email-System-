@@ -4,6 +4,7 @@ import { smartleadPrimary, smartleadSecondary } from "../../server/smartleadKeys
 import { requireUser } from "../../server/handlers/auth";
 import { pgQuery } from "../../server/pg";
 import { ensureImmediateSendingSchedule } from "../../server/smartleadSync";
+import { filterLeadsWithBounceGuard } from "../../server/bounceGuard";
 
 const PRIMARY_KEY = smartleadPrimary();
 const SECONDARY_KEY = smartleadSecondary();
@@ -421,9 +422,30 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 if (decodedDays.length > 0) daysOfTheWeek = decodedDays.sort((a, b) => a - b);
             }
 
+            // Pre-Launch Bounce Guard (fail-open: strips syntax-invalid, previously bounced/suppressed, and dead-MX emails)
+            const inputLeads: any[] = Array.isArray(parsed.leads) ? parsed.leads : [];
+            const bounceGuard = parsed.bypass_bounce_guard === true
+                ? {
+                    cleanLeads: inputLeads,
+                    totalInput: inputLeads.length,
+                    removedInvalidSyntax: 0,
+                    removedPreviouslyBouncedOrSuppressed: 0,
+                    removedDeadMxDomain: 0,
+                    enterpriseDomainSpike: null,
+                    recommendedDailyCap: null,
+                    warnings: [] as string[],
+                }
+                : await filterLeadsWithBounceGuard(inputLeads);
+            if (bounceGuard.warnings.length > 0) {
+                bounceGuard.warnings.forEach((w) => console.warn(`[BounceGuard] ${w}`));
+            }
+
             const startHour = parsed.start_time || parsed.startTime || "10:00";
             const endHour = parsed.end_time || parsed.endTime || "19:00";
-            const dailyCap = Number(parsed.daily_limit) || Number(parsed.max_new_leads_per_day) || 50;
+            let dailyCap = Number(parsed.daily_limit) || Number(parsed.max_new_leads_per_day) || 50;
+            if (bounceGuard.recommendedDailyCap && dailyCap > bounceGuard.recommendedDailyCap) {
+                dailyCap = bounceGuard.recommendedDailyCap;
+            }
 
             // Support aggressive sending: 2-4 sec for ultra-fast, default 180 sec (3 min)
             let minTimeSeconds = Number(parsed.min_time_between_emails) || Number(parsed.send_interval_seconds) || 180;
@@ -495,8 +517,8 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 console.warn("[Smartlead Sync] Settings update warning:", settingsErr.message);
             }
 
-            // 5. Leads
-            const rawLeads = parsed.leads || [];
+            // 5. Leads (filtered by fail-open Bounce Guard)
+            const rawLeads = bounceGuard.cleanLeads;
             if (rawLeads.length > 0) {
                 const appOrigin = process.env.APP_URL || "https://tbmoutreach.tech";
                 const leadList = rawLeads.map((l: any) => {
@@ -740,6 +762,15 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 status: "ACTIVE",
                 leads_count: rawLeads.length,
                 mailbox_linked: mailboxIds,
+                bounce_guard: {
+                    input: bounceGuard.totalInput,
+                    clean: bounceGuard.cleanLeads.length,
+                    removed_syntax: bounceGuard.removedInvalidSyntax,
+                    removed_prior_bounce_or_suppressed: bounceGuard.removedPreviouslyBouncedOrSuppressed,
+                    removed_dead_mx: bounceGuard.removedDeadMxDomain,
+                    enterprise_domain_spike: bounceGuard.enterpriseDomainSpike,
+                    warnings: bounceGuard.warnings,
+                },
                 smartlead_response: startRes?.data || null,
             }));
         } catch (err: any) {
