@@ -440,39 +440,26 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 bounceGuard.warnings.forEach((w) => console.warn(`[BounceGuard] ${w}`));
             }
 
-            const startHour = parsed.start_time || parsed.startTime || "10:00";
-            const endHour = parsed.end_time || parsed.endTime || "19:00";
+            const startHour = parsed.start_time || parsed.startTime || "13:30";
+            const endHour = parsed.end_time || parsed.endTime || "18:30";
             let dailyCap = Number(parsed.daily_limit) || Number(parsed.max_new_leads_per_day) || 50;
             if (bounceGuard.recommendedDailyCap && dailyCap > bounceGuard.recommendedDailyCap) {
                 dailyCap = bounceGuard.recommendedDailyCap;
             }
 
-            // Support aggressive sending: 2-4 sec for ultra-fast, default 180 sec (3 min)
-            let minTimeSeconds = Number(parsed.min_time_between_emails) || Number(parsed.send_interval_seconds) || 180;
+            // Dynamic interval inside 13:30-18:30 (300 min) so up to 3,000 emails/day fit smoothly across mailboxes
+            const explicitInterval = Number(parsed.min_time_between_emails) || Number(parsed.send_interval_seconds) || 0;
+            let intervalMinutes = explicitInterval > 0
+                ? (explicitInterval > 30 ? Math.max(1, Math.round(explicitInterval / 60)) : Math.max(1, Math.round(explicitInterval)))
+                : Math.max(1, Math.min(8, Math.floor(300 / Math.max(1, dailyCap))));
 
-            // Auto-optimize interval based on mailbox count (if provided)
             const mailboxCount = parsed.mailbox_count || mailboxIds?.length || 8;
             if (parsed.auto_optimize_interval === true && mailboxCount > 0) {
-                // Calculate optimal interval: 9 hours / (max_daily_cap / mailbox_count)
-                const leadsPerMailbox = dailyCap / mailboxCount;
-                const nineHoursSeconds = 9 * 60 * 60; // 32,400 seconds
-                const calculatedInterval = Math.round(nineHoursSeconds / leadsPerMailbox);
-                minTimeSeconds = calculatedInterval;
-                console.log(`[Smartlead Sync] Auto-optimized interval: ${calculatedInterval}s for ${mailboxCount} mailboxes (${leadsPerMailbox} leads/mailbox)`);
+                const leadsPerMailbox = Math.max(1, dailyCap / mailboxCount);
+                intervalMinutes = Math.max(1, Math.min(8, Math.floor(300 / leadsPerMailbox)));
             }
 
-            // Allow 2-600 seconds (2 sec to 10 min) - WARNING: <5 sec is high-risk for ISP blocks
-            const safeSendInterval = Math.max(2, Math.min(minTimeSeconds, 600));
-
-            // Log warning for aggressive intervals
-            if (safeSendInterval < 5) {
-                console.warn(`[Smartlead Sync] ⚠️  AGGRESSIVE SENDING: ${safeSendInterval}sec interval - HIGH RISK for ISP blocks/spam filters`);
-            }
-
-            // Log optimization info
-            if (mailboxCount > 8) {
-                console.log(`[Smartlead Sync] 📊 Optimized for ${mailboxCount} mailboxes: ${safeSendInterval}s interval, ${dailyCap / mailboxCount} leads/mailbox`);
-            }
+            const safeSendInterval = Math.max(1, Math.min(intervalMinutes, 30));
 
             const schedulePayload: Record<string, any> = {
                 timezone: parsed.timezone || "Asia/Kolkata",
@@ -616,9 +603,9 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                     await ensureImmediateSendingSchedule(smartleadId, {
                         timezone: parsed.timezone || "Asia/Kolkata",
                         days: parsed.days,
-                        start_time: parsed.start_time || parsed.startTime || "10:00",
-                        end_time: parsed.end_time || parsed.endTime || "19:00",
-                        interval_minutes: Number(parsed.min_time_between_emails) || 3,
+                        start_time: startHour,
+                        end_time: endHour,
+                        interval_minutes: safeSendInterval,
                         daily_limit: dailyCap,
                         apiKey: chosenKey,
                     });

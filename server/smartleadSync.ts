@@ -99,21 +99,27 @@ export async function ensureImmediateSendingSchedule(
         if (decoded.length > 0) daysOfTheWeek = decoded;
     }
 
-    // CRITICAL: Ensure TODAY is included in active days so sending starts today
-    if (!daysOfTheWeek.includes(currentDayOfWeek)) {
+    // Only ensure TODAY is included if it is a weekday (Mon-Fri: 1..5) — never auto-add Saturday (6) or Sunday (0)
+    if (currentDayOfWeek >= 1 && currentDayOfWeek <= 5 && !daysOfTheWeek.includes(currentDayOfWeek)) {
         daysOfTheWeek.push(currentDayOfWeek);
         daysOfTheWeek.sort((a, b) => a - b);
     }
 
-    // Window logic: Default to 10:00 AM - 7:00 PM (10:00 - 19:00) unless user configured custom hours.
-    // If added at night (e.g. 11 PM - 12 AM), the window remains 10 AM - 7 PM so Smartlead waits until 10 AM morning.
-    const startHour = options.start_time || "10:00";
-    const endHour = options.end_time || "19:00";
+    // Peak Indian B2B Afternoon Window: Default 13:30 - 18:30 IST (300 min, Mon-Fri) unless user configured custom hours.
+    const startHour = options.start_time || "13:30";
+    const endHour = options.end_time || "18:30";
+    const dailyLimit = Math.max(1, Number(options.daily_limit) || 200);
 
-    // Interval: Smartlead expects minutes (e.g. 3). If seconds passed (e.g. 180), convert to minutes.
-    let intervalMinutes = options.interval_minutes || 3;
-    if (intervalMinutes > 30) {
-        intervalMinutes = Math.max(1, Math.round(intervalMinutes / 60));
+    // Dynamic interval rule: fit full daily volume (up to 3,000/day across mailboxes) cleanly inside the 300-min window.
+    // Small caps (25-50/day) space every 6-8 min; high caps (300-3,000/day) run at 1 min so Smartlead never cuts off volume.
+    let intervalMinutes: number;
+    if (options.interval_minutes && Number(options.interval_minutes) > 0) {
+        intervalMinutes = Number(options.interval_minutes);
+        if (intervalMinutes > 30) {
+            intervalMinutes = Math.max(1, Math.round(intervalMinutes / 60));
+        }
+    } else {
+        intervalMinutes = Math.max(1, Math.min(8, Math.floor(300 / dailyLimit)));
     }
 
     const payload = {
@@ -122,7 +128,7 @@ export async function ensureImmediateSendingSchedule(
         start_hour: startHour,
         end_hour: endHour,
         min_time_btw_emails: intervalMinutes,
-        max_new_leads_per_day: options.daily_limit || 200,
+        max_new_leads_per_day: dailyLimit,
     };
 
     console.log(`[Smartlead Timing] Configuring active window for campaign #${smartleadId}:`, payload);
