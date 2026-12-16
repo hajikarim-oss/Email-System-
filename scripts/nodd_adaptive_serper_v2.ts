@@ -96,10 +96,11 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
              FROM "Creator"
              WHERE "workspaceId" = $1
                AND "archivedAt" IS NULL
+               AND "brandAffinity" LIKE 'NODD_%'
                AND "primaryEmail" IS NOT NULL AND "primaryEmail" <> ''
                AND "primaryEmail" LIKE '%@%.%'
              GROUP BY 1
-             HAVING COUNT(*) >= 1
+             HAVING COUNT(*) >= 2
              ORDER BY cnt DESC
              LIMIT 500`,
             [NODD_MEN_WORKSPACE_ID]
