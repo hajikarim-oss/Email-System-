@@ -29,7 +29,7 @@ const MAX_CREDITS = Math.max(10, Number(process.argv.find((a) => a.startsWith("-
 const MAX_PAGES = Math.min(10, Math.max(1, Number(process.argv.find((a) => a.startsWith("--max-pages="))?.split("=")[1] || 5)));
 const MIN_YIELD = Number(process.argv.find((a) => a.startsWith("--min-yield="))?.split("=")[1] || 0.5);
 const ONLY_LANE = (process.argv.find((a) => a.startsWith("--lane="))?.split("=")[1] || "").trim() as LaneName | "";
-const DRY_STOP = 2;
+const DRY_STOP = 1;
 
 const PERSISTENT_STATE_DIR = path.resolve(process.cwd(), "data");
 const SEEN_QUERIES_FILE = path.join(PERSISTENT_STATE_DIR, "nodd_seen_queries.json");
@@ -116,19 +116,19 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         startPage: 1,
     }));
 
-    // 52 Tight NODD MEN + Launch-Ready Grooming / Skincare / Haircare / Fashion / UGC / Daily Vlog / Reviewers / Fitness Terms
+    // 52 Tight NODD MEN + Launch-Ready Terms (newest untouched launch terms FIRST for 0% overlap!)
     const NODD_TERMS = [
-        "mens grooming", "men grooming", "mens skincare", "mens fashion", "mens style",
-        "menswear", "beard", "beard care", "skincare", "skincare routine",
-        "skincare reviewer", "skincare haircare", "haircare", "hair styling", "hairfall",
-        "acne care", "dermatologist", "sunscreen", "selfcare", "ugc creator",
-        "ugc skincare", "ugc beauty", "beauty skincare", "luxury beauty", "grwm",
-        "ootd", "style blogger", "fashion creator", "fashion influencer", "streetwear creator",
-        "perfume reviewer", "cologne", "lifestyle grooming", "fashion grooming", "skincare fashion",
-        "men lifestyle", "mens fitness", "gym aesthetic", "indian model", "product reviewer",
         "daily vlogger", "day in my life", "mini vlog", "lifestyle vlogger", "unboxing",
         "amazon finds", "myntra finds", "gym vlog", "motovlogger", "college vlog",
-        "corporate life", "couple vlog",
+        "corporate life", "couple vlog", "product reviewer", "mens grooming", "men grooming",
+        "mens skincare", "mens fashion", "mens style", "menswear", "beard",
+        "beard care", "skincare", "skincare routine", "skincare reviewer", "skincare haircare",
+        "haircare", "hair styling", "hairfall", "acne care", "dermatologist",
+        "sunscreen", "selfcare", "ugc creator", "ugc skincare", "ugc beauty",
+        "beauty skincare", "luxury beauty", "grwm", "ootd", "style blogger",
+        "fashion creator", "fashion influencer", "streetwear creator", "perfume reviewer", "cologne",
+        "lifestyle grooming", "fashion grooming", "skincare fashion", "men lifestyle", "mens fitness",
+        "gym aesthetic", "indian model",
     ];
 
     // 125 Indian Cities, States & Languages (Tier-1, Tier-2, Tier-3)
@@ -174,10 +174,10 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         ])
     );
 
-    // Lane 1 (45%): Tight NODD Terms x All Indian Cities/States/Languages (Base + DB-Learned Incremental)
+    // Lane 1 (45%): Term-first x All 150+ Indian Cities/States (sweeps Tier-1/2/3/4 evenly, never stalls on top 15 metros!)
     const cityNicheLane: BaseQuery[] = [];
-    for (const geo of ALL_INDIAN_GEOS) {
-        for (const term of NODD_TERMS) {
+    for (const term of NODD_TERMS) {
+        for (const geo of ALL_INDIAN_GEOS) {
             cityNicheLane.push({
                 lane: "city_niche",
                 query: `site:instagram.com "Followers" "Posts" "gmail.com" ${term} ${geo}`,
