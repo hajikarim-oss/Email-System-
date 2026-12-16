@@ -26,7 +26,7 @@ import { NODD_MEN_WORKSPACE_ID, isValidNonGenericCreatorEmail, sanitizeEmail } f
 
 const SERPER_KEY = (process.env.SERPER_API_KEY || "").trim();
 const MAX_CREDITS = Math.max(10, Number(process.argv.find((a) => a.startsWith("--credits="))?.split("=")[1] || 100));
-const MAX_PAGES = Math.min(10, Math.max(1, Number(process.argv.find((a) => a.startsWith("--max-pages="))?.split("=")[1] || 10)));
+const MAX_PAGES = Math.min(10, Math.max(1, Number(process.argv.find((a) => a.startsWith("--max-pages="))?.split("=")[1] || 5)));
 const MIN_YIELD = Number(process.argv.find((a) => a.startsWith("--min-yield="))?.split("=")[1] || 0.5);
 const ONLY_LANE = (process.argv.find((a) => a.startsWith("--lane="))?.split("=")[1] || "").trim() as LaneName | "";
 const DRY_STOP = 2;
@@ -353,8 +353,7 @@ async function main() {
         if (creditsUsed >= MAX_CREDITS || yieldGuardTripped) break;
         let dryStreak = 0;
 
-        const laneMaxPages = base.lane === "regional_language" ? Math.min(5, MAX_PAGES) : MAX_PAGES;
-        for (let page = base.startPage || 1; page <= laneMaxPages; page++) {
+        for (let page = base.startPage || 1; page <= MAX_PAGES; page++) {
             if (creditsUsed >= MAX_CREDITS || yieldGuardTripped) break;
             const qKey = `${base.query.toLowerCase()}|p${page}`;
             if (seenQueries.has(qKey)) continue;
