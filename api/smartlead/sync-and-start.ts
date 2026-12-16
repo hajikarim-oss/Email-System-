@@ -447,19 +447,23 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
                 dailyCap = bounceGuard.recommendedDailyCap;
             }
 
-            // Dynamic interval inside 13:30-18:30 (300 min) so up to 3,000 emails/day fit smoothly across mailboxes
+            // Dynamic interval inside 13:30-18:30 (300 min); Smartlead strictly enforces min_time_btw_emails >= 3.
+            // At 3 min/email across 30+ mailboxes (or 60 boxes @ 50/day), 3,000 emails/day clear inside the 300-min window.
             const explicitInterval = Number(parsed.min_time_between_emails) || Number(parsed.send_interval_seconds) || 0;
             let intervalMinutes = explicitInterval > 0
-                ? (explicitInterval > 30 ? Math.max(1, Math.round(explicitInterval / 60)) : Math.max(1, Math.round(explicitInterval)))
-                : Math.max(1, Math.min(8, Math.floor(300 / Math.max(1, dailyCap))));
+                ? (explicitInterval > 30 ? Math.round(explicitInterval / 60) : Math.round(explicitInterval))
+                : Math.floor(300 / Math.max(1, dailyCap));
+            intervalMinutes = Math.max(3, Math.min(8, intervalMinutes));
 
             const mailboxCount = parsed.mailbox_count || mailboxIds?.length || 8;
             if (parsed.auto_optimize_interval === true && mailboxCount > 0) {
                 const leadsPerMailbox = Math.max(1, dailyCap / mailboxCount);
-                intervalMinutes = Math.max(1, Math.min(8, Math.floor(300 / leadsPerMailbox)));
+                intervalMinutes = Math.max(3, Math.min(8, Math.floor(300 / leadsPerMailbox)));
             }
 
-            const safeSendInterval = Math.max(1, Math.min(intervalMinutes, 30));
+            const safeSendInterval = explicitInterval > 0
+                ? Math.max(3, Math.min(explicitInterval > 30 ? Math.round(explicitInterval / 60) : Math.round(explicitInterval), 30))
+                : Math.max(3, Math.min(intervalMinutes, 30));
 
             const schedulePayload: Record<string, any> = {
                 timezone: parsed.timezone || "Asia/Kolkata",

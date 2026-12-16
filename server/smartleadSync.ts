@@ -110,16 +110,18 @@ export async function ensureImmediateSendingSchedule(
     const endHour = options.end_time || "18:30";
     const dailyLimit = Math.max(1, Number(options.daily_limit) || 200);
 
-    // Dynamic interval rule: fit full daily volume (up to 3,000/day across mailboxes) cleanly inside the 300-min window.
-    // Small caps (25-50/day) space every 6-8 min; high caps (300-3,000/day) run at 1 min so Smartlead never cuts off volume.
+    // Dynamic interval rule (Smartlead strictly requires min_time_btw_emails >= 3):
+    // Small caps (25-50/day) space every 6-8 min; high caps (100-3,000/day) use Smartlead's 3 min minimum,
+    // which sends up to 100 emails/mailbox inside the 300-min (13:30-18:30) window (30 mailboxes x 100 = 3,000/day).
     let intervalMinutes: number;
     if (options.interval_minutes && Number(options.interval_minutes) > 0) {
         intervalMinutes = Number(options.interval_minutes);
         if (intervalMinutes > 30) {
-            intervalMinutes = Math.max(1, Math.round(intervalMinutes / 60));
+            intervalMinutes = Math.round(intervalMinutes / 60);
         }
+        intervalMinutes = Math.max(3, Math.min(30, intervalMinutes));
     } else {
-        intervalMinutes = Math.max(1, Math.min(8, Math.floor(300 / dailyLimit)));
+        intervalMinutes = Math.max(3, Math.min(8, Math.floor(300 / dailyLimit)));
     }
 
     const payload = {
