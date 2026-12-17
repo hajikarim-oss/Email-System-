@@ -116,19 +116,21 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         startPage: 1,
     }));
 
-    // 52 Tight NODD MEN + Launch-Ready Terms (newest untouched launch terms FIRST for 0% overlap!)
+    // Strict Google-level negative exclusions applied across all discovery lanes (blocks celebrity/comedy/food/motovlogger leaks)
+    const NEGATIVE_EXCLUSIONS = "-actor -actress -cinema -film -biggboss -comedy -comedian -meme -anchor -singer -foodie -cooking -kitchen -motovlogger";
+
+    // 50 Tight NODD MEN + Launch-Ready Terms (removed motovlogger / couple vlog; newest launch terms FIRST)
     const NODD_TERMS = [
         "daily vlogger", "day in my life", "mini vlog", "lifestyle vlogger", "unboxing",
-        "amazon finds", "myntra finds", "gym vlog", "motovlogger", "college vlog",
-        "corporate life", "couple vlog", "product reviewer", "mens grooming", "men grooming",
-        "mens skincare", "mens fashion", "mens style", "menswear", "beard",
-        "beard care", "skincare", "skincare routine", "skincare reviewer", "skincare haircare",
-        "haircare", "hair styling", "hairfall", "acne care", "dermatologist",
-        "sunscreen", "selfcare", "ugc creator", "ugc skincare", "ugc beauty",
-        "beauty skincare", "luxury beauty", "grwm", "ootd", "style blogger",
-        "fashion creator", "fashion influencer", "streetwear creator", "perfume reviewer", "cologne",
-        "lifestyle grooming", "fashion grooming", "skincare fashion", "men lifestyle", "mens fitness",
-        "gym aesthetic", "indian model",
+        "amazon finds", "myntra finds", "gym vlog", "college vlog", "corporate life",
+        "product reviewer", "mens grooming", "men grooming", "mens skincare", "mens fashion",
+        "mens style", "menswear", "beard", "beard care", "skincare",
+        "skincare routine", "skincare reviewer", "skincare haircare", "haircare", "hair styling",
+        "hairfall", "acne care", "dermatologist", "sunscreen", "selfcare",
+        "ugc creator", "ugc skincare", "ugc beauty", "beauty skincare", "luxury beauty",
+        "grwm", "ootd", "style blogger", "fashion creator", "fashion influencer",
+        "streetwear creator", "perfume reviewer", "cologne", "lifestyle grooming", "fashion grooming",
+        "skincare fashion", "men lifestyle", "mens fitness", "gym aesthetic", "indian model",
     ];
 
     // 125 Indian Cities, States & Languages (Tier-1, Tier-2, Tier-3)
@@ -180,7 +182,7 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         for (const geo of ALL_INDIAN_GEOS) {
             cityNicheLane.push({
                 lane: "city_niche",
-                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${term} ${geo}`,
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${term} ${geo} ${NEGATIVE_EXCLUSIONS}`,
                 startPage: 1,
             });
         }
@@ -195,7 +197,7 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
         for (const term of NODD_TERMS) {
             nocityLane.push({
                 lane: "nocity_india",
-                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${term} ${fp}`,
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${term} ${fp} ${NEGATIVE_EXCLUSIONS}`,
                 startPage: 1,
             });
         }
@@ -261,22 +263,21 @@ async function buildFourLanePlan(): Promise<BaseQuery[]> {
 
     const REGIONAL_TERMS = [
         "mens grooming", "skincare", "daily vlogger", "mens fashion", "lifestyle",
-        "content creator", "ugc creator", "product reviewer", "haircare", "fitness",
-        "vlogger", "grwm", "unboxing", "fashion", "influencer",
-        "beard", "motovlogger", "mens style", "beauty", "day in my life",
-        "mini vlog", "lifestyle vlogger", "amazon finds", "myntra finds", "gym vlog",
-        "college vlog", "corporate life", "couple vlog", "digital creator", "selfcare",
-        "ootd", "haul", "honest review", "travel vlogger", "perfume",
-        "dermatologist", "sunscreen", "menswear", "streetwear",
+        "ugc creator", "product reviewer", "haircare", "fitness", "grwm",
+        "unboxing", "fashion", "beard", "mens style", "beauty",
+        "day in my life", "mini vlog", "lifestyle vlogger", "amazon finds", "myntra finds",
+        "gym vlog", "college vlog", "corporate life", "selfcare", "ootd",
+        "haul", "honest review", "perfume", "dermatologist", "sunscreen",
+        "menswear", "streetwear",
     ];
     const regionalLangLane: BaseQuery[] = [];
     // Interleave by term outer / language inner so every wave incrementally covers ALL Indian languages!
-    // Exclude regional movie/TV actors & Bigg Boss contestants at Google query level
+    // Exclude celebrity/actors, comedy/memes, food/cooking, and motovloggers at Google query level
     for (const term of REGIONAL_TERMS) {
         for (const lang of REGIONAL_LANGUAGES) {
             regionalLangLane.push({
                 lane: "regional_language",
-                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${lang} ${term} -actor -actress -cinema -film -biggboss`,
+                query: `site:instagram.com "Followers" "Posts" "gmail.com" ${lang} ${term} ${NEGATIVE_EXCLUSIONS}`,
                 startPage: 1,
             });
         }
@@ -384,12 +385,17 @@ async function main() {
 
             const freshBatch: Array<{ handle: string; email: string }> = [];
 
+            // Fast pre-queue off-category filter (blocks comedy, celebrity/TV anchors, food/cooking, motovloggers before Meta Graph!)
+            const OFF_CATEGORY_HANDLE_RE = /(?:comedy|comedian|meme|memes|roast|prank|funny|jokes|humor|humour|standup|motovlog|moto_?vlog|biker|rider|kitchen|foodie|food_?blog|chatora|rasoi|recipes?|chef|biryani|anchor_|rj_|dj_|singer|rapper|music|astro|tarot|vaastu|vastu|realty|property|travels|holidays|news|tv_?official|fanpage|fc_|_fc$)/i;
+            const OFF_CATEGORY_SNIPPET_RE = /\b(?:stand[- ]?up comedian|comedy creator|comedy videos?|meme page|roast videos?|prankster|motovlogger|moto vlogger|bike vlogger|tv anchor|news anchor|playback singer|bollywood actor|film actor|movie actor|bigg boss|food blogger|food vlogger|home chef|recipe creator|cooking channel|astrologer|tarot reader|real estate agent)\b/i;
+
             for (const it of organic) {
                 const handle = extractInstagramHandle(it);
                 if (!handle || NOISE_HANDLE_RE.test(handle)) continue;
+                const combo = `${it?.title || ""} ${it?.snippet || ""}`;
+                if (OFF_CATEGORY_HANDLE_RE.test(handle) || OFF_CATEGORY_SNIPPET_RE.test(combo)) continue;
                 laneStats[base.lane].rawIg++;
 
-                const combo = `${it?.title || ""} ${it?.snippet || ""}`;
                 const matches = combo.match(EMAIL_RE) || [];
                 let validEmail = "";
                 for (const rawEm of matches) {
