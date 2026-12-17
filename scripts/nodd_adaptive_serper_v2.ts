@@ -352,6 +352,10 @@ async function main() {
 
     for (const base of plan) {
         if (creditsUsed >= MAX_CREDITS || yieldGuardTripped) break;
+        // If this query's starting page (p1) already ran in a prior wave, skip the entire query
+        // instead of re-entering dead p3-p5 tail pages that were stopped by DRY_STOP earlier.
+        const firstPageKey = `${base.query.toLowerCase()}|p${base.startPage || 1}`;
+        if (seenQueries.has(firstPageKey)) continue;
         let dryStreak = 0;
 
         for (let page = base.startPage || 1; page <= MAX_PAGES; page++) {
