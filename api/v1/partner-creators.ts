@@ -164,6 +164,98 @@ const EDITABLE_STRING_FIELDS = [
 
 const EDITABLE_ARRAY_FIELDS = ["subGenres", "languages"] as const;
 
+const METRIC_JSON_PCT_FIELDS = ["audienceGender", "audienceTopCountries", "audienceTopCities"] as const;
+
+export function validateAndBuildMuseMetrics(raw: any): { ok: true; metrics: Record<string, any> } | { ok: false; error: string } {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { ok: false, error: "'metrics' must be a JSON object" };
+    }
+    const out: Record<string, any> = {};
+
+    const numNonNeg = (key: string, integer = false, maxVal?: number): string | null => {
+        if (raw[key] === undefined || raw[key] === null) return null;
+        const n = Number(raw[key]);
+        if (!Number.isFinite(n) || n < 0) return `'${key}' must be a non-negative finite number`;
+        if (integer && !Number.isInteger(n)) return `'${key}' must be a whole number`;
+        if (maxVal !== undefined && n > maxVal) return `'${key}' must be <= ${maxVal}`;
+        out[key] = integer ? n : Math.round(n * 100) / 100;
+        return null;
+    };
+
+    const strField = (key: string, maxLen = 80): string | null => {
+        if (raw[key] === undefined || raw[key] === null) return null;
+        const s = String(raw[key]).trim();
+        if (!s) return `'${key}' cannot be blank`;
+        if (s.length > maxLen) return `'${key}' must be <= ${maxLen} characters`;
+        out[key] = s;
+        return null;
+    };
+
+    const checks = [
+        numNonNeg("followersCount", true),
+        numNonNeg("avgReelViews", false),
+        numNonNeg("engagementRatePct", false, 100),
+        numNonNeg("avgLikes", false),
+        numNonNeg("avgComments", false),
+        numNonNeg("reelViewsSampleSize", true, 50),
+        numNonNeg("reelViewsIncludedCount", true, 50),
+        numNonNeg("reelViewsOutliersCount", true, 50),
+        strField("reelViewsCalculationMethod", 80),
+        strField("engagementPeriod", 80),
+        strField("audienceTopAgeRange", 40),
+        strField("metricsSource", 80),
+    ];
+    for (const err of checks) {
+        if (err) return { ok: false, error: err };
+    }
+
+    if (
+        out.reelViewsSampleSize !== undefined &&
+        out.reelViewsIncludedCount !== undefined &&
+        out.reelViewsIncludedCount > out.reelViewsSampleSize
+    ) {
+        return { ok: false, error: "'reelViewsIncludedCount' cannot exceed 'reelViewsSampleSize'" };
+    }
+
+    for (const key of METRIC_JSON_PCT_FIELDS) {
+        if (raw[key] === undefined || raw[key] === null) continue;
+        if (typeof raw[key] !== "object" || Array.isArray(raw[key])) {
+            return { ok: false, error: `'${key}' must be a JSON object of { label: percentage }` };
+        }
+        const entries = Object.entries(raw[key]);
+        if (entries.length === 0 || entries.length > 25) {
+            return { ok: false, error: `'${key}' must have between 1 and 25 entries` };
+        }
+        const cleanMap: Record<string, number> = {};
+        for (const [k, v] of entries) {
+            const label = String(k || "").trim();
+            const pct = Number(v);
+            if (!label || !Number.isFinite(pct) || pct < 0 || pct > 100) {
+                return { ok: false, error: `'${key}.${label}' must be a percentage between 0 and 100` };
+            }
+            cleanMap[label] = Math.round(pct * 100) / 100;
+        }
+        out[key] = cleanMap;
+    }
+
+    if (raw.metricsUpdatedAt !== undefined && raw.metricsUpdatedAt !== null) {
+        const ts = Date.parse(String(raw.metricsUpdatedAt));
+        if (Number.isNaN(ts)) {
+            return { ok: false, error: "'metricsUpdatedAt' must be a valid ISO-8601 timestamp" };
+        }
+        out.metricsUpdatedAt = new Date(ts).toISOString();
+    }
+
+    if (Object.keys(out).length === 0) {
+        return { ok: false, error: "No supported metrics fields provided" };
+    }
+
+    if (!out.metricsUpdatedAt) {
+        out.metricsUpdatedAt = new Date().toISOString();
+    }
+    return { ok: true, metrics: out };
+}
+
 export async function upsertPartnerCreator(
     query: QueryFn,
     body: any,
@@ -329,6 +421,33 @@ export async function patchPartnerCreator(
         sets.push(`"commercialRates" = $${pIdx++}::jsonb`);
         vals.push(JSON.stringify(mergedRates));
         updatedFields.push("commercialRates");
+    }
+
+    if (body.metrics !== undefined) {
+        const parsedMetrics = validateAndBuildMuseMetrics(body.metrics);
+        if (!parsedMetrics.ok) {
+            throw new Error(parsedMetrics.error);
+        }
+        const existingInsights = (existing.instagramInsights && typeof existing.instagramInsights === "object")
+            ? existing.instagramInsights
+            : {};
+        const existingMuse = (existingInsights.museMetrics && typeof existingInsights.museMetrics === "object")
+            ? existingInsights.museMetrics
+            : {};
+        const mergedMuse = { ...existingMuse, ...parsedMetrics.metrics };
+        sets.push(`"instagramInsights" = COALESCE("instagramInsights", '{}'::jsonb) || jsonb_build_object('museMetrics', $${pIdx++}::jsonb)`);
+        vals.push(JSON.stringify(mergedMuse));
+        updatedFields.push(...Object.keys(parsedMetrics.metrics).map((k) => `metrics.${k}`));
+
+        // Non-destructive backfill of top-level followersCount ONLY if currently missing/zero
+        if (
+            parsedMetrics.metrics.followersCount !== undefined &&
+            (!existing.followersCount || Number(existing.followersCount) === 0)
+        ) {
+            sets.push(`"followersCount" = $${pIdx++}`);
+            vals.push(parsedMetrics.metrics.followersCount);
+            updatedFields.push("followersCount");
+        }
     }
 
     if (sets.length === 0) {
@@ -541,19 +660,45 @@ export function createPartnerCreatorsHandler(query: QueryFn = pgQuery, opts?: { 
                 }
             }
 
-            // 7. PATCH /:idOrHandle (Allowlisted edit)
+            // 7. PATCH /:idOrHandle/metrics (Dedicated validated metrics & audience enrichment)
+            if (method === "PATCH" && subPath.startsWith("/") && subPath.endsWith("/metrics") && subPath.split("/").length === 3) {
+                const idOrHandle = subPath.split("/")[1];
+                const body = await parseBody(req);
+                const metricsPayload = body && typeof body.metrics === "object" ? body.metrics : body;
+                try {
+                    const updated = await patchPartnerCreator(query, idOrHandle, { metrics: metricsPayload }, { workspaceId });
+                    if (!updated) {
+                        return sendJson(req, res, 404, { error: "not_found", message: `Creator '${idOrHandle}' not found` });
+                    }
+                    return sendJson(req, res, 200, {
+                        ok: true,
+                        updatedFields: updated.updatedFields,
+                        museMetrics: updated.creator?.instagramInsights?.museMetrics || null,
+                        creator: updated.creator,
+                    });
+                } catch (err: any) {
+                    return sendJson(req, res, 422, { error: "validation_error", message: err?.message || "Invalid metrics payload" });
+                }
+            }
+
+            // 8. PATCH /:idOrHandle (Allowlisted edit + optional validated metrics block)
             if (method === "PATCH" && subPath.startsWith("/") && subPath.split("/").length === 2) {
                 const idOrHandle = subPath.slice(1);
                 const body = await parseBody(req);
-                const updated = await patchPartnerCreator(query, idOrHandle, body, { workspaceId });
-                if (!updated) {
-                    return sendJson(req, res, 404, { error: "not_found", message: `Creator '${idOrHandle}' not found` });
+                try {
+                    const updated = await patchPartnerCreator(query, idOrHandle, body, { workspaceId });
+                    if (!updated) {
+                        return sendJson(req, res, 404, { error: "not_found", message: `Creator '${idOrHandle}' not found` });
+                    }
+                    return sendJson(req, res, 200, {
+                        ok: true,
+                        updatedFields: updated.updatedFields,
+                        museMetrics: updated.creator?.instagramInsights?.museMetrics || null,
+                        creator: updated.creator,
+                    });
+                } catch (err: any) {
+                    return sendJson(req, res, 422, { error: "validation_error", message: err?.message || "Invalid patch payload" });
                 }
-                return sendJson(req, res, 200, {
-                    ok: true,
-                    updatedFields: updated.updatedFields,
-                    creator: updated.creator,
-                });
             }
 
             return sendJson(req, res, 404, { error: "not_found", message: `Unknown route: ${method} ${pathname}` });
