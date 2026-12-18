@@ -74,8 +74,10 @@ export async function runOneWayNoddToTroopsSync(opts?: { dryRun?: boolean; email
              FROM "Creator"
              WHERE "workspaceId" = $1
                AND "archivedAt" IS NULL
+               AND "isSuppressed" = false
                AND COALESCE("instagramInsights"->'llmAudit'->>'entityType', '') = 'HUMAN_CREATOR'
                AND COALESCE("instagramInsights"->'llmAudit'->>'isIndian', 'YES') <> 'NO'
+               AND COALESCE(("instagramInsights"->'llmAudit'->>'minorFlag')::boolean, false) = false
                ${emailSql}
              ORDER BY COALESCE("followersCount", 0) DESC`,
             [NODD_MEN_WORKSPACE_ID]
